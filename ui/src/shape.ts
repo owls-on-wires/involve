@@ -1,5 +1,5 @@
-// A body's shape as the viewer draws it (rung AH.9, 1.23.0: goal-v1.23.0's
-// item 5, the drawing; AH.8 gave the format and the transport).
+// A body's shape as the viewer draws it (1.23.0, which also
+// gave the scene format its `shape` and the server its transport).
 //
 // What.  A body may say `shape` (`bodies[].shape`, docs/scene-format.md):
 // a `box` with its three full sides, or a `cylinder` with its radius and
@@ -8,7 +8,7 @@
 // `/api/run?display=1` gives it on each body as the scene file gives it
 // (PROTOCOL.md, "The display fields"), null where it gives none.
 //
-// How it is drawn.  As a mesh is (the pass line): this module turns the
+// How it is drawn.  As a mesh is: this module turns the
 // shape into the triangles `/api/mesh` would give for it, vertices in the
 // body's frame (the offset applied), and main.ts hands them to
 // viewer.setMesh, the door every STL comes in by.  So the shape is drawn in

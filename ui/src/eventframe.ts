@@ -1,25 +1,26 @@
-// A chosen event framed in the view (rung M.5, 1.2.0; work-list item 5:
-// the shipped faults run is specks at its home view, N.4's item 12).  Pure:
+// A chosen event framed in the view (1.2.0: the shipped faults run is
+// specks at its home view, as 1.1.0 found).  Pure:
 // main.ts asks for a framing when the user does, viewer.ts gives the mark's
 // points as drawn and moves the camera.
 //
-// Since rung M.2 a chosen event is marked in 3-D - a box round the body it
+// Since 1.2.0 a chosen event is marked in 3-D - a box round the body it
 // names, a sleeve over its cord's segment, a dot at a node's point - but on
 // a run whose model is large beside the place (the faults run: eleven
 // bodies spread over a metre, a fold a few millimetres long) the mark is a
 // speck at the home view.  The user frames it: the "Frame" control on the
-// events' line under the view, or F.  The view moves only then (ground rule
-// 6: a chosen event alone moves nothing; framing is a view control, as
-// Reset view is), keeping the direction the user looks from, with the mark
-// at the centre of the part of the view no panel covers and its sphere
-// filling it as the home view fills it with the model.
+// events' line under the view, or F.  The view moves only then (the view
+// moves only when the user moves it: a chosen event alone moves nothing;
+// framing is a view control, as Reset view is), keeping the direction the
+// user looks from, with the mark at the centre of the part of the view no
+// panel covers and its sphere filling it as the home view fills it with the
+// model.
 //
 // The sphere: centred on the box of the mark's points, its radius the
 // box's half diagonal - never under a share of the model's size, so a
 // mark with no extent (a dot, a segment of a cord a micrometre long) is
 // shown with its surroundings, not zoomed to the camera's inner bound.
 //
-// What is fitted (M.6, walk 2's finding 1): the place on the cord when the
+// What is fitted (1.2.0): the place on the cord when the
 // mark draws one - the sleeve over the segment or the node's arc the event
 // names - and the body's box only when it does not.  The examples' faults
 // run's route_through_body event names the lift cord's segment 0 and the
@@ -79,7 +80,7 @@ export function eventFramePoints(parts: MarkParts): (readonly number[])[] {
 }
 
 /** A chosen event's state at the frame asked for (`want`) and the frame
- *  shown (`shown`), its own frame `at` (rung M.5, the audit's A-1): kept
+ *  shown (`shown`), its own frame `at` (1.2.0; view.spec 9 holds it): kept
  *  while the frame asked for is its frame (a step or a play away lets it
  *  go), and marked - its line, its mark in 3-D, Frame offered - only once
  *  its frame is the one shown.  While that frame loads the picture is

@@ -1,10 +1,10 @@
-// Asking again after a failed request (rung N.6a: the audit's B-12), pure
+// Asking again after a failed request (1.1.0, from an audit of the app), pure
 // logic; frames.ts and main.ts's mesh loader keep the timers.
 //
 // With the server stopped while a run's frames streamed in, then started
 // again, the chunks that failed were never asked for again: the timeline
 // stayed short of the end, the red "frames a..b: 503" line stayed, and
-// only a reload recovered (REPORT.md, the checker's B-12).  A failure the
+// only a reload recovered.  A failure the
 // server or the network may get over - no answer at all, or a 502, 503 or
 // 504, or a 429 - is now asked again after a delay that doubles from
 // RETRY_FIRST_MS up to RETRY_MAX_MS, for as long as the run is open; a

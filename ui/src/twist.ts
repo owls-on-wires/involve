@@ -1,4 +1,4 @@
-// A cord's twisted segment as the viewer draws it (rung J.6, 1.9.0).
+// A cord's twisted segment as the viewer draws it (1.9.0).
 //
 // What.  A twisted segment (`/api/nodes?twists=1`, PROTOCOL.md; the model's
 // "Twisted segments" in docs/model.md) is a cord's segment whose length is
@@ -27,18 +27,18 @@
 //   it, s_top the scene's `max_stretch` or the viewer's STRETCH_TOP; in a
 //   scene alone, or with the View's "colour cables by: scene", its cord's
 //   scene colour, the route's grey where it has none (theme.ts
-//   cableColour, rung F.9);
+//   cableColour, 1.7.0);
 // - **its slack as folds**: where the helix is shorter than the rest
 //   length by a slack d, the fabric has d more than its path takes.  The
 //   folds fill the segment's own span, from its first node's place to
-//   its second's (rung K.8, 1.10.0): a row of circumferential folds
+//   its second's (1.10.0): a row of circumferential folds
 //   whose wall is longer than the span by d (`foldPlan`).  A sleeve over
 //   runners is a route of such segments, each between the places the
 //   solve gives its two nodes (runner.ts), so the slack is drawn where
 //   each segment is and the bunch is where the runners put it.  1.9.0
-//   gathered every fold at the first node's end by a convention (its
-//   owner's ruling 5 on J.6: "where slack fabric gathers" was out of that
-//   batch); rung K.8 removed it.  The folds' shape (their count and
+//   gathered every fold at the first node's end by a convention (where
+//   slack fabric gathers was outside that release, so it was decided
+//   then to gather it there); 1.10.0 removed it.  The folds' shape (their count and
 //   height) is still a drawing, as a spring's coil is; their span and
 //   their slack are the run's.
 //
@@ -54,7 +54,7 @@ import { cableColour, deltaE, lineMarkOn, lit, litFactors, type CableColouring, 
 
 export type V3 = [number, number, number];
 
-/** One twisted segment as `/api/nodes?twists=1` gives it (rung J.5,
+/** One twisted segment as `/api/nodes?twists=1` gives it (1.9.0,
  *  PROTOCOL.md): its cord, its two nodes' bodies, the surface (`point`,
  *  `axis`, `radius`, the first node's body's frame, as the scene writes
  *  them: the axis not unit, the point null where the scene leaves it out,
@@ -84,8 +84,8 @@ export interface TwistInfo {
  *  pitch from their slope (a twisted string pair's two strands would read
  *  as a stripe). */
 export const FIBRES = 8;
-/** Points a turn of a fibre (the solver's own TWIST_PER_TURN, 24, rung
- *  J.3: a chord of a 24th of a turn sags under a hundredth of the radius). */
+/** Points a turn of a fibre (the solver's own TWIST_PER_TURN, 24,
+ *  1.9.0: a chord of a 24th of a turn sags under a hundredth of the radius). */
 export const FIBRE_POINTS_PER_TURN = 24;
 /** The fewest points a fibre is drawn with, whatever its twist: a straight
  *  fibre still follows the folds' wall. */
@@ -157,12 +157,12 @@ export interface SleeveFrame {
   slack: number;
   /** Whether the tube is closed by a disc at its second tie point: the
    *  cord's last node (the sleeve's closed end over the tip).  A section
-   *  at a runner (rung K.8) is open into the next segment's tube. */
+   *  at a runner (1.10.0) is open into the next segment's tube. */
   closed: boolean;
 }
 
 /** The world places a segment's two tie points are laid at instead of
- *  their nodes' own points (rung K.8: a runner's, at its place along its
+ *  their nodes' own points (1.10.0: a runner's, at its place along its
  *  guide from the run and its angle chained from the segment before it,
  *  runner.ts `sleeveFrames`); absent: the node's point posed by its
  *  body. */
@@ -174,7 +174,7 @@ export interface TiePlaces {
 /** The twisted segment `t` at a frame: its cord's two nodes (`nodes`,
  *  `/api/nodes`' cord, in the bodies' frames) placed by their bodies'
  *  poses (`pose`, null: the world or no pose), or at `tie`'s places where
- *  given (a runner's, rung K.8), its twist and helix length from the run's
+ *  given (a runner's, 1.10.0), its twist and helix length from the run's
  *  series at the frame (`angle`, `length`; null for a scene alone: 2 pi
  *  `turns` and the helix that gives).  Null when a body the segment names
  *  has no pose or the cord has no node there. */
@@ -236,7 +236,7 @@ export const STRAIGHT_TURN = 1e-9;
 /** The slack drawn as folds: `count` folds of `wavelength` (m) along the
  *  axis from the segment's first node's place, each a ridge `amplitude`
  *  (m) high off the tube's wall, together `zone` long: the segment's whole
- *  span (rung K.8); none (count 0) without slack. */
+ *  span (1.10.0); none (count 0) without slack. */
 export interface FoldPlan {
   count: number;
   wavelength: number;
@@ -270,7 +270,7 @@ export function foldExtra(amplitude: number, wavelength: number): number {
 }
 
 /** The folds that hold a slack `slack` (m) on a tube of radius `radius`
- *  over its span `reach` (m), filling the span (rung K.8: the segment's
+ *  over its span `reach` (m), filling the span (1.10.0: the segment's
  *  own, between the places the solve gives its two nodes): as many folds
  *  of about FOLD_WAVELENGTH_RADII radii as fit it, at least one, their
  *  wavelength stretched to fill it exactly, and their height solved (by
@@ -348,7 +348,7 @@ function wallPoint(f: SleeveFrame, z: number, phi: number, r: number): V3 {
  *  open at the first node and, where the frame is `closed` (the cord's
  *  last node), closed at the far end by a flat disc whose normal is the
  *  axis outward; a segment ending at a runner is open into the next
- *  (rung K.8: the tube's sections are at the runners). */
+ *  (1.10.0: the tube's sections are at the runners). */
 export function sleeveMesh(f: SleeveFrame, plan: FoldPlan): SleeveMesh {
   const stations = ringStations(f.reach, plan);
   const R = SLEEVE_RADIAL;
@@ -488,7 +488,7 @@ export function rampAt(ramp: readonly string[], fraction: number): string {
 }
 
 /** A sleeve's colour (the module's rule): a colour its cord's Components
- *  row was given for the session (`session`, rung AH.7: the twisted segment
+ *  row was given for the session (`session`, 1.23.0: the twisted segment
  *  is carried by its cord's row, so one cable is drawn in one colour) over
  *  every other; in a scene alone (`routeOnly`) or coloured by the scene
  *  (`by`), its cord's scene colour or the route's grey; otherwise by its
@@ -505,14 +505,14 @@ export function sleeveColour(t: Pick<TwistInfo, "color" | "max_stretch">, stretc
   return { colour: rampAt(p.ramp, fraction), source: "stretch", fraction, slack: false };
 }
 
-/** A marked tube's cage (rung J.7, 1.9.0): rings round the axis at
+/** A marked tube's cage (1.9.0): rings round the axis at
  *  MARK_CAGE_RINGS stations from the first tie point's place to the
  *  second's, and MARK_CAGE_LINES lines along the axis between the first
  *  and the last ring, each at `radius` (the wall's drawn radius, its
  *  folds' crests included, times the mark's margin).  The tube's mark as a
  *  selected body's is a box of lines (viewer.ts markBox) and not a
  *  see-through shell: a shell over a tube this wide covers the fabric it
- *  marks (attempt 1's screenshot, the light theme: the sleeve under the
+ *  marks (a first form's screenshot, the light theme: the sleeve under the
  *  selection's and the event's shells one opaque blue).  Two points a
  *  line segment, three numbers a point, the world as `a` is. */
 export function markCage(a: Pick<SleeveFrame, "centre" | "u" | "e1" | "e2" | "za" | "zb">, radius: number): number[] {
@@ -526,7 +526,7 @@ export function markCage(a: Pick<SleeveFrame, "centre" | "u" | "e1" | "e2" | "za
   return out;
 }
 
-/** A marked tube's cage colour (rung J.7): the theme's selection or
+/** A marked tube's cage colour (1.9.0): the theme's selection or
  *  event colour, moved the least step that shows on the tube's colour
  *  `tube` as drawn, opaque (lines, as a body's box), theme.ts lineMarkOn's
  *  rule for a mark over a line. */
@@ -546,7 +546,7 @@ export const MARK_CAGE_RING_POINTS = 48;
  *  lines are not hidden in the fibres', and close to it. */
 export const MARK_CAGE_RADII = 1.2;
 
-/** The legend's stretch scale (rung J.7, 1.9.0): a run with a twisted
+/** The legend's stretch scale (1.9.0): a run with a twisted
  *  segment draws it by its stretch on a scale of its own (`sleeveColour`),
  *  and the legend says so beside the cables' tension, as the tension
  *  scale says its own: the ramp from a stretch of 1 (no stretch) to its
@@ -576,13 +576,13 @@ export const FIBRE_LIGHT = "#ffffff";
 /** See FIBRE_LIGHT. */
 export const FIBRE_DARK = "#000000";
 
-/** The fibres' colour on a sleeve of colour `tube` (rung J.6, its second
- *  attempt): white or black, whichever lies further (CIEDE2000) from the
+/** The fibres' colour on a sleeve of colour `tube` (1.9.0, its
+ *  second form): white or black, whichever lies further (CIEDE2000) from the
  *  wall as drawn, its colour lit at the middle of the view's range
  *  (theme.ts `litFactors`, the rule a marked body's edges keep,
  *  `markedEdgesMark`).  The fibres are unlit lines on a Phong-lit wall, so
  *  they are chosen against the lit wall, not the colour the wall is given:
- *  the first attempt mixed 0.55 toward the end further from the unlit
+ *  the first form mixed 0.55 toward the end further from the unlit
  *  colour, and the dark theme's slack #35d0d0 (lit #1c7c7c at the middle)
  *  got fibres #185e5e, ΔE 10 off it, which the eye lost.  Pure white or
  *  black stands MIN_DELTA_E off the wall over its whole lit range (darkest,

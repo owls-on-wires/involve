@@ -1,4 +1,4 @@
-// A cord's drawn centre line as the solver models it (rung N.3): arcs on
+// A cord's drawn centre line as the solver models it (1.1.0): arcs on
 // its wraps, the winding on its drums turn by turn, fillets at the vias the
 // scene gives a radius, straight spans between.
 //
@@ -46,8 +46,8 @@
 //   at most half of either, R reduced to fit); a via without one stays a
 //   corner, as the model has it.  The solver's via is a point, so its
 //   length is the corner's: the fillet is 2 t - R beta shorter (t = R
-//   tan(beta / 2), beta the bend), and that is stated, not drawn (rung
-//   M.4a: the fillet is what the cord does over a rounded edge, and any
+//   tan(beta / 2), beta the bend), and that is stated, not drawn
+//   (1.2.0: the fillet is what the cord does over a rounded edge, and any
 //   arc tangent to both spans is shorter than the corner it cuts).
 // - a wrap come off (dth not above zero: the run's route_unwrap) is not
 //   drawn: the line runs straight from the node before it to the node
@@ -56,7 +56,7 @@
 //   longer than that straight line (the two tangent spans less an arc:
 //   on a unit circle with both neighbours 3 from it and 1.1 off the line
 //   through its centre, 6.0033 against 6.0), so no straight line between
-//   those points has the model's length (M.4a).  From N.3 to M.4a it was
+//   those points has the model's length (1.2.0).  From 1.1.0 to 1.2.0 it was
 //   drawn as a chord between its tangent points, the line folding back on
 //   itself.  The difference is stated (`undrawn`, the hover's words).
 // - a straight span stays straight, from a node's out point to the next
@@ -69,8 +69,8 @@
 // Tension (the run's, a segment of the trajectory's polyline a value): a
 // span keeps its segment's; across a wrap or a fillet the colour runs from
 // the incoming span's tension to the outgoing one's; the cord wound on a
-// drum carries none in the model and is drawn as "stored" (the owner's
-// default 1, 1.1.0: its own neutral colour, in the legend).
+// drum carries none in the model and is drawn as "stored" (a default
+// decided in 1.1.0: its own neutral colour, in the legend).
 //
 // Curves are sampled so the chord's sag stays under `chord` (default a
 // fraction of the cord's radius: CHORD_FRACTION), with a cap on the
@@ -92,10 +92,10 @@ export const CHORD_FRACTION = 0.1;
 /** The length a sampled arc may lose to its chords, as a fraction: a chord
  *  of angle dphi is short of its arc by dphi^2 / 24 of it, so the step is
  *  at most sqrt(24 x LENGTH_ERROR) = 0.069 rad (91 chords a turn).  The
- *  sag criterion alone does not hold it: on the fixture's 6 mm drum under
+ *  sag rule alone does not hold it: on the fixture's 6 mm drum under
  *  a 1 mm cord a twentieth of a millimetre of sag is a 0.26 rad step, 0.28
- *  % short, and 1.1.0's N.3 holds the drawn length to the solver's
- *  within 0.1 %. */
+ *  % short, and since 1.1.0 the e2e suite holds the drawn length to the
+ *  solver's within 0.1 %. */
 export const LENGTH_ERROR = 2e-4;
 /** Never fewer than this many chords a whole turn, whatever the point cap
  *  asks (a drum's winding stays a helix, not a polygon). */
@@ -190,7 +190,7 @@ export interface LayInput {
   chord: number;
   /** The point cap's widening of every step (layRopes; 1: none). */
   coarse?: number;
-  /** A closed cord (rung AB.7, 1.18.0; the summary's `closed: true`, a
+  /** A closed cord (1.18.0; the summary's `closed: true`, a
    *  belt): its last node joins its first, and its polyline holds the
    *  first point again after the nodes' (PROTOCOL.md, "A belt"). */
   closed?: boolean;
@@ -210,7 +210,7 @@ const unit = (a: V3): V3 | null => {
 };
 const TAU = 2 * Math.PI;
 
-/** Python's a % b for b > 0 (the result in [0, b)). */
+/** The floored a % b for b > 0 (the result in [0, b), whatever a's sign). */
 const pmod = (a: number, b: number): number => ((a % b) + b) % b;
 
 /** The angle step that keeps a chord's sag on a circle of radius r under
@@ -452,9 +452,9 @@ export function layRope(inp: LayInput): Rope {
   const coarse = inp.coarse ?? 1;
   const closed = inp.closed === true;
   const m = Math.floor(points.length / 3);
-  // a closed cord's polyline holds the first point again (rung AB.7)
+  // a closed cord's polyline holds the first point again (1.18.0)
   if (inp.nodes.length < 2 || m !== expectedPoints(inp.nodes) + (closed ? 1 : 0)) return straightRope(points, tension);
-  // A closed cord (rung AB.7, 1.18.0) is laid as the open one through its
+  // A closed cord (1.18.0) is laid as the open one through its
   // nodes from a start node s round to s again, as node K = n: the
   // closing span (node n - 1 to node 0) is a span like any other, with no
   // end (three.js's LineLoop and Blender's cyclic spline: where a loop
@@ -467,10 +467,9 @@ export function layRope(inp: LayInput): Rope {
   // fillet drawn.  So s is the first node that is neither (its drawing
   // needs no neighbour's: `plain`), node 0 where it is (every belt the
   // ladder runs); with none, the first drawn node, a via whose fillet is
-  // drawn last (`startFillet`).  Attempt 1 of AB.7 started at node 0
+  // drawn last (`startFillet`).  A first form in 1.18.0 started at node 0
   // whatever it was, and drew a node 0 come off as a chord across its
-  // pulley and a node 0 with a bend radius as a corner (its verifier's
-  // defect 1).
+  // pulley and a node 0 with a bend radius as a corner.
   //
   // The lay's indices are virtual: node k of the lay is real node
   // `base(k)` = (s + k) mod n, everything the run says (the polyline's
@@ -570,7 +569,7 @@ export function layRope(inp: LayInput): Rope {
     const w = turns?.wound.get(k);
     // the run's wound length, or the lay's angle (a scene alone; a run
     // whose tendon.npz did not list the drum: the angle laid, then the
-    // scene's own `wound`, an angle too: 1.1.0's N.0 finding 1)
+    // scene's own `wound`, an angle too, as found in 1.1.0)
     const estimate = w !== undefined && isFinite(w) ? w / xs : (n.psi ?? n.wound ?? null);
     if (estimate === null) return null;
     const omega = drumAngle(phi, anchor, estimate);
@@ -583,7 +582,7 @@ export function layRope(inp: LayInput): Rope {
     // middle.  Counted from omega (ceil(omega / 2 pi)), a drum wound a
     // whole turn and a hair said "turn 1 of 2" on every chord: winding()
     // merges the hair into the last whole step, so no chord is in turn 2
-    // (N.3's open item, closed in N.6).
+    // (1.1.0).
     const nTurns = turnsDrawn(wd.phi);
     const placeIds: number[] = [];
     const ids = new Map<number, number>();
@@ -803,12 +802,12 @@ export function parseTurns(j: unknown, names: string[]): (CordTurns | null)[][] 
   return out;
 }
 
-// ---- a cord's section: round, or flat at the scene's width (rung AH.6) --------
+// ---- a cord's section: round, or flat at the scene's width (1.23.0) --------
 //
-// goal-v1.23.0's item 3, the owner's ruling Q6 (a): every tendon cord may
+// Decided in 1.23.0, with the other turning parts: every tendon cord may
 // give a display `width` (`cords[].width`, `/api/run?display=1`'s
 // cable `width`), so a flat belt reads as one.  Without it a cord is drawn
-// round at its `diameter`, as since rung N.3 (no diameter: the hairline
+// round at its `diameter`, as since 1.1.0 (no diameter: the hairline
 // only, camera.ts cordRadius); with it, as a band `width` wide and its
 // `diameter` thick (a flat belt's thickness is its diameter: the solver's
 // cord is a line, the diameter its only size across), or
@@ -827,7 +826,7 @@ export const BAND_THICKNESS_SHARE = 0.25;
 /** A cord's drawn section (m, before the width control): `radius` its half
  *  thickness, and `half` its half width where the scene gives a `width` (a
  *  band), null where it does not (round, at `radius`).  Without a width the
- *  radius is half the diameter (0 for none), N.3's rule unchanged. */
+ *  radius is half the diameter (0 for none), 1.1.0's rule unchanged. */
 export function cordSection(diameter: number | null | undefined, width: number | null | undefined): { radius: number; half: number | null } {
   const d = typeof diameter === "number" && diameter > 0 && Number.isFinite(diameter) ? diameter : 0;
   const w = typeof width === "number" && width > 0 && Number.isFinite(width) ? width : null;
@@ -861,7 +860,7 @@ export function bandAcross(points: ArrayLike<number>): V3 | null {
   return [a[0] / l, a[1] / l, a[2] / l];
 }
 
-/** A cord's band in words (rung AH.6): "drawn as a band 12.00 mm wide, the
+/** A cord's band in words (1.23.0): "drawn as a band 12.00 mm wide, the
  *  scene's", under the pointer, in its row and on its card; null where the
  *  scene gives no `width` (nothing new). */
 export function bandWords(width: number | null | undefined, fmt: (m: number) => string): string | null {

@@ -1,4 +1,4 @@
-// Two times side by side (rung M.3, 1.2.0): a frame pinned, its bodies
+// Two times side by side (1.2.0): a frame pinned, its bodies
 // drawn as a ghost with the frame shown (viewer.ts), and the read-out and
 // the plot giving both values and their difference.  Pure: the words;
 // main.ts keeps the pinned frame and reads both frames' values.
@@ -45,19 +45,19 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
   if (now.coordinate !== null || pinned.coordinate !== null) lines.push(`${isLinear(b.kind) ? "travel" : "angle"}: ${both(now.coordinate, pinned.coordinate, num, scales.coordinate)}`);
   if (now.speed !== null || pinned.speed !== null) lines.push(`speed: ${both(now.speed, pinned.speed, (v) => `${num(v)}/s`, scales.speed)}`);
   // no drive compared for a body nothing drives at either frame: its own
-  // line says "none" (M.6, walk 2's finding 7)
+  // line says "none" (1.2.0)
   if ((now.drive !== null || pinned.drive !== null) && (now.driven || pinned.driven)) lines.push(`drive: ${both(now.drive, pinned.drive, (v) => fmtDrive(b.kind, v), scales.drive)}`);
   for (const s of now.stops) {
     const p = pinned.stops.find((x) => x.name === s.name);
     lines.push(`stop ${s.name}: ${both(s.force, p?.force ?? null, formatNewtons, scales.force)}`);
   }
-  // rung Y.8 (ruling 2 (a)): each contact on the body as a stop is, its
+  // 1.15.0: each contact on the body compared as a stop is, its
   // normal force both ways and the difference
   for (const c of now.contacts ?? []) {
     const p = pinned.contacts?.find((x) => x.name === c.name);
     lines.push(`contact ${c.name}: ${both(c.force, p?.force ?? null, formatNewtons, scales.force)}`);
   }
-  // rung Z.7: each law on the body as its peer the contact is, its force
+  // 1.16.0: each law on the body as its peer the contact is, its force
   // both ways and the difference in body_b's unit
   for (const l of now.laws ?? []) {
     const p = pinned.laws?.find((x) => x.name === l.name);
@@ -67,7 +67,7 @@ export function compareLines(b: JointBody, now: Readout, pinned: Readout, at: st
 }
 
 /** The read-out's lines for the pinned frame against the frame shown for
- *  a cable or a spring selected (rung F.8): a heading naming the pinned
+ *  a cable or a spring selected (1.7.0): a heading naming the pinned
  *  frame, then each of its values (a cord's tension and length, a spring's
  *  force and length) with both and the difference, as a body's lines are.
  *  Empty when neither frame knows any of them. */

@@ -16,23 +16,23 @@ import { SEG_STORED } from "./rope";
 import { fmtForce } from "./units";
 
 export const SLACK_COLOUR = "#35d0d0";
-// Cord wound on a drum (rung N.3): the model keeps no tension for it, so it
-// is neither loaded nor slack and must read as neither (the owner's default
-// 1, 1.1.0: "a neutral 'stored' colour of its own, in the legend,
+// Cord wound on a drum (1.1.0): the model keeps no tension for it, so it
+// is neither loaded nor slack and must read as neither (decided in
+// 1.1.0: "a neutral 'stored' colour of its own, in the legend,
 // distinct from slack").  A warm grey: no hue of the load ramp's reds and
 // yellows, none of slack's cyan, and darker than the light grey of a scene
 // alone's route as laid, so on black it reads as cord at rest.
 export const STORED_COLOUR = "#9b8f7e";
-/** The legend's words for it (rung B.2 of 1.5.0: turns on a drum take
+/** The legend's words for it (1.5.0: turns on a drum take
  *  their cable's colour, so this colour is a cable wholly wound). */
 export const STORED_TEXT = "wholly wound on a drum: stored (the model keeps no tension on it)";
-/** The legend's words for what a cable's colour means (rung B.2).  One
+/** The legend's words for what a cable's colour means (1.5.0).  One
  *  line in the View panel's column: the legend sits above the events list,
- *  which takes the panel's free height (layout.ts, eventListCap), and B.2's
+ *  which takes the panel's free height (layout.ts, eventListCap), and 1.5.0's
  *  first wording, four lines, cut the faults run's sixth event at 1400 x 860
- *  (walk4.spec's item 2).  The rest is CABLE_COLOUR_HINT, on hover. */
+ *  (walk4.spec's test 2).  The rest is CABLE_COLOUR_HINT, on hover. */
 export const CABLE_COLOUR_TEXT = "each cable at its largest tension now";
-/** The legend's line for cables drawn in the scene's colours (rung F.9:
+/** The legend's line for cables drawn in the scene's colours (1.7.0:
  *  the View's "colour cables by: scene", or a scene alone). */
 export const SCENE_COLOURS_TEXT = "each cable in its scene colour, the route's grey where it has none";
 /** The line's tooltip: what "largest" takes in and where a segment's own
@@ -52,7 +52,7 @@ export const MIN_SCALE_N = 1e-9;
 
 export type RGB = [number, number, number]; // 0..1
 
-/** What the View panel's cord legend shows (rung AN.4, 2.0.0's item 3:
+/** What the View panel's cord legend shows (2.0.0:
  *  taken out of main.ts's fillLegend so a run with no cord is held by a
  *  test): nothing for a run or a scene with no cord (a scene may have
  *  none since 2.0.0: the panel is empty, not an error); a scene alone's
@@ -78,7 +78,7 @@ export class TensionScale {
   private readonly slackRgb: RGB;
   private readonly rampRgb: RGB[];
 
-  /** `ramp` and `slackColour`: the theme's (theme.ts; rung N.7: a light
+  /** `ramp` and `slackColour`: the theme's (theme.ts; 1.1.0: a light
    *  background needs its own, the heaviest load the darkest there); the
    *  dark theme's are this file's. */
   constructor(
@@ -121,7 +121,7 @@ export class TensionScale {
 
   /** The legend's labelled ticks: n evenly spaced values from 0 to the
    *  peak, each with its label in newtons.  From 0, not from the slack
-   *  threshold (rung M.3; rounds 3 and 4 of the closing walk-through: the
+   *  threshold (1.2.0; found walking through the app: the
    *  scale's low end read "17.8 mN" on a run whose peak is 17.8 N, a
    *  number nobody could place).  The ramp starts at the threshold, a
    *  thousandth of the bar's width from its end, so the colours are where
@@ -146,7 +146,7 @@ export class TensionScale {
 }
 
 /** What a cable is drawn as in a frame: one look for its whole length
- *  (rung B.2 of 1.5.0).  `loaded`: the colour of its peak segment
+ *  (1.5.0).  `loaded`: the colour of its peak segment
  *  tension that frame on the run's scale; `slack`: every segment end
  *  of it slack; `stored`: every segment a turn wound on a drum (the
  *  model keeps no tension there, so a cable wholly wound has nothing
@@ -162,8 +162,8 @@ export interface CableLook {
 }
 
 /** A cable's one look from its drawn segments' end tensions and kinds
- *  (rope.ts: `tA`, `tB`, `kind`).  Why one look, and why the peak (the
- *  owner's decisions 2 and 3 for 1.5.0): a cord over several wraps
+ *  (rope.ts: `tA`, `tB`, `kind`).  Why one look, and why the peak (both
+ *  decided in 1.5.0): a cord over several wraps
  *  loses most of its tension along its length by friction (the
  *  cycle_no_sheath exhibit's long cables, 65 to 73 percent end to end),
  *  and coloured a segment at a time it read as several cords.  The peak
@@ -189,7 +189,7 @@ export function cableLook(scale: TensionScale, tA: ArrayLike<number>, tB: ArrayL
   return { kind: scale.isSlack(peak) ? "slack" : "loaded", peak, colour: scale.colour(peak) };
 }
 
-/** Whether a run has any loaded cord to scale (rung N.4, fault 3).  A
+/** Whether a run has any loaded cord to scale (1.1.0).  A
  *  run whose peak is at or under MIN_SCALE_N has none: the scale would be
  *  its floor, and its ticks ("1.00e-9 mN ... 0.00000100 mN") and its
  *  slack line ("slack: at most 1.00e-9 mN") would print that floor as if

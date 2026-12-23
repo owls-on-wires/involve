@@ -1,4 +1,4 @@
-// A chosen body's state at the frame shown (rung N.6, the audit's F-1):
+// A chosen body's state at the frame shown (1.1.0, from an audit of the app):
 // its joint's coordinate and speed, its drive's force or torque and the
 // force at each of its stops.  Pure: main.ts asks it for the words and
 // the numbers, and draws them in the info panel.
@@ -6,11 +6,10 @@
 // Why these and where they come from.  "How far has it moved, how fast,
 // and what holds it" is the first question a mechanism's claim asks (a
 // stage risen so far, an angle at a cord's peak, a stop holding at rest),
-// and before this nothing on screen answered it (the audit's REPORT.md,
-// F-1).
+// and before this nothing on screen answered it.
 //
 // - The coordinate and the speed come from the frames the app already
-//   has, for any run (the ruling, 1.1.0's N.5 record): a hinge's (or a
+//   has, for any run (as decided in 1.1.0): a hinge's (or a
 //   driven body's) angle is the frame's `angle`, the joint's own; a
 //   slide's travel is its centre of mass along its axis from where the
 //   run starts.  The summary's `com` is worked out from frame 0 (X0 =
@@ -31,7 +30,7 @@
 // Units on screen: mm and mm/s for a slide, degrees and deg/s for a
 // hinge, N for a slide's drive and every stop, N m for a hinge's drive -
 // as the settings' standard units; a length unit or a force unit chosen
-// in the settings is used instead (units.ts, rung N.7).
+// in the settings is used instead (units.ts, 1.1.0).
 
 import { formatStiffness } from "./spring";
 import { formatNewtons } from "./tension";
@@ -48,18 +47,18 @@ export interface JointBody {
   position: V3;
   quaternion: Q4;
   com: V3 | null;
-  /** The body its joint is on (rung M.4b, serial joints; the summary's
+  /** The body its joint is on (1.2.0, serial joints; the summary's
    *  `parent` through `/api/run?chain=1`), null or absent for the world. */
   parent?: string | null;
 }
 
-/** A body moves on a joint the read-out can measure (rung X.7, 1.14.0: a
+/** A body moves on a joint the read-out can measure (1.14.0: a
  *  screw too, its coordinate its travel). */
 export function hasJoint(kind: string): boolean {
   return kind === "slide" || kind === "hinge" || kind === "driven" || kind === "screw";
 }
 
-/** A slide measures in metres, a hinge in radians; a screw (rung X.7) is a
+/** A slide measures in metres, a hinge in radians; a screw (1.14.0) is a
  *  linear joint with a turn: its coordinate is its travel along its axis in
  *  metres (tendon.npz's `q`), its drive a force on that travel
  *  (docs/outputs.md, `drive`), and its turn beside it (screw.ts). */
@@ -85,7 +84,7 @@ function rotate(q: Q4, v: V3): V3 {
  *  slide with no axis). */
 export function coordinate(b: JointBody, X: V3, angle: number): number | null {
   if (b.kind === "hinge" || b.kind === "driven") return Number.isFinite(angle) ? angle : null;
-  // a screw's travel is a slide's (rung X.7): its turn about its axis
+  // a screw's travel is a slide's (1.14.0): its turn about its axis
   // leaves X - X0's component along the axis as it was (the frame's
   // `angle` is its turn, not its coordinate)
   if (!isLinear(b.kind) || !b.axis) return null;
@@ -128,7 +127,7 @@ export function parentIndex(bodies: readonly JointBody[], i: number): number {
 }
 
 /** Body `i`'s joint coordinate at a frame (SI), for any body of a run
- *  (rung M.4b).  A body on the world is `coordinate`'s.  A chained body's
+ *  (1.2.0).  A body on the world is `coordinate`'s.  A chained body's
  *  is its own, relative to its parent: a hinge's the frame's `angle` (the
  *  joint's own already); a slide's the travel along its axis in its
  *  parent's frame from the scene pose, which is tendon.npz's `q` - the
@@ -177,7 +176,7 @@ export function coordinateMagnitude(bodies: readonly JointBody[], i: number, f: 
 }
 
 /** The words for a body's kind in a list or a title: "hinge", or "hinge
- *  on Upper" for a chained body (rung M.4b: the read-out names the
+ *  on Upper" for a chained body (1.2.0: the read-out names the
  *  parent). */
 export function kindWords(b: { kind: string; parent?: string | null }): string {
   return b.parent ? `${b.kind} on ${b.parent}` : b.kind;
@@ -203,10 +202,10 @@ export function rate(i: number, n: number, at: (k: number) => number | null, tim
   return null;
 }
 
-/** A joint's speed at frame `i` of `n` (rung M.6): `rate`'s difference of
+/** A joint's speed at frame `i` of `n` (1.2.0): `rate`'s difference of
  *  the frames, but at the run's first and last frames, where only one
- *  neighbour exists and the one-sided difference lags half a frame (the
- *  stranger's walk 1: the counterweight's car, released from rest, read
+ *  neighbour exists and the one-sided difference lags half a frame (found by
+ *  a first-time user: the counterweight's car, released from rest, read
  *  -5.3018 mm/s at frame 0), the solver's own rate when the run's
  *  tendon.npz gave it (`solver(k)`: tendon.npz `v`, SI, or null).  Inside
  *  the run the central difference stands: it is the frames' own, and
@@ -244,8 +243,8 @@ export function f32Ulp(m: number): number {
   return 2 ** (Math.floor(Math.log2(a)) - 23);
 }
 
-/** The least rate `rate` can tell from rest at frame `i` (SI; the closing
- *  walk-through, round 5: the winch's carriage at rest read "speed:
+/** The least rate `rate` can tell from rest at frame `i` (SI; found
+ *  walking through the app: the winch's carriage at rest read "speed:
  *  -0.0014901 mm/s").  A coordinate is worked out from a frame's float32
  *  centre of mass (or angle), each component rounded to half a unit in
  *  its last place; the difference of two frames is then uncertain by up
@@ -288,8 +287,8 @@ export function axisSum(b: JointBody): number {
 /** The run's joints as tendon.npz names them: each moving body (`driven`:
  *  the scene drives it) and each stop with its two bodies. */
 export interface JointsMeta {
-  /** `coord` (rung AC.9): the column's coordinate on a run with a body of
-   *  more than one (`/api/turns?joints=1`'s `coord`, rung AC.8), each such
+  /** `coord` (1.19.0): the column's coordinate on a run with a body of
+   *  more than one (`/api/turns?joints=1`'s `coord`, 1.19.0), each such
    *  body named once a column; absent on every other run. */
   dofs: { body: string; driven: boolean; coord?: string }[];
   stops: { name: string; body_a: string; body_b: string }[];
@@ -300,7 +299,7 @@ export interface JointsMeta {
 export interface FrameJoints {
   drive: number[];
   force: number[];
-  /** Each moving body's rate (SI: m/s, rad/s; `&rates=1`, rung M.6), when
+  /** Each moving body's rate (SI: m/s, rad/s; `&rates=1`, 1.2.0), when
    *  the server sent it. */
   rate?: number[];
 }
@@ -382,15 +381,15 @@ export interface Readout {
   speed: number | null;
   drive: number | null;
   /** Whether its drive line reads a drive: false for "drive: none
-   *  (nothing drives it)", whose pinned comparison is left out (M.6, walk
-   *  2's finding 7: "drive: 0 N now, 0 N pinned" under "drive: none"). */
+   *  (nothing drives it)", whose pinned comparison is left out (1.2.0: it
+   *  read "drive: 0 N now, 0 N pinned" under "drive: none"). */
   driven: boolean;
   stops: { name: string; force: number }[];
-  /** The contacts on the body with their normal forces (rung Y.8, 1.15.0:
-   *  ruling 2 (a), a contact read and compared as a stop is; contact.ts
+  /** The contacts on the body with their normal forces (1.15.0:
+   *  a contact is read and compared as a stop is; contact.ts
    *  bodyContacts), none where the run has none or a scene alone. */
   contacts: { name: string; force: number }[];
-  /** The laws on the body with their forces (rung Z.7, 1.16.0: the
+  /** The laws on the body with their forces (1.16.0: the
    *  contact's peer, a law `q_b >= f(q_a)` a stop on body_b's coordinate
    *  that body_a's turn moves; law.ts bodyLaws), none where the run has
    *  none or a scene alone. */
@@ -421,8 +420,8 @@ export function lawForceWords(l: Pick<BodyLaw, "slideB" | "on">, v: number): str
  *  when `bodyForces` gave none): a scene alone has no run; a run drawn
  *  through its points (no cords' turns asked: a particle run) has them in
  *  no file the viewer reads (its trajectory.npz holds `motor_torque`, but
- *  the viewer reads that file's points, not its torques: the verifier of
- *  N.6 part 2 found the old words, "in none of this run's files", untrue);
+ *  the viewer reads that file's points, not its torques: the old words,
+ *  "in none of this run's files", were found untrue in 1.1.0);
  *  a turns or joints request the server refused or that failed says so,
  *  with its message; else they are still coming. */
 export function forcesWhy(o: { scene: boolean; tendon: boolean; turnsError: string | null; jointsError: string | null }): string {
@@ -436,7 +435,7 @@ export function forcesWhy(o: { scene: boolean; tendon: boolean; turnsError: stri
 /** The sizes the read-out's numbers have in the run (plot.ts,
  *  `quantityScale`), each in the unit it is shown in: a value under a
  *  millionth of its size is the solver's residue and its words read 0
- *  (units.ts, `quiet`; the closing walk-through, item 1).  Left out:
+ *  (units.ts, `quiet`; found walking through the app).  Left out:
  *  shown as it is.  Only the words: the numbers the read-out returns stay
  *  the files' own, which the e2e suite holds them to number for number. */
 export interface ReadoutScales {
@@ -475,12 +474,12 @@ export function readout(
   if (!hasJoint(b.kind)) lines.push(`${b.kind}: no joint to measure`);
   else if (scene) {
     // a scene alone has no frames: nothing has moved and nothing is
-    // loading (N.6's second pass: "travel from frame 0: -" and "speed: -
+    // loading (found in 1.1.0: "travel from frame 0: -" and "speed: -
     // (no neighbouring frame loaded)" read as if something were coming)
     lines.push(`${lin ? "travel" : "angle"}, speed and forces: none in a scene alone (open its run to see them)`);
     return { title, lines, coordinate: null, speed: null, drive: null, driven: false, stops: [], contacts: [], laws: [] };
   } else {
-    // a chained body's coordinate is its own on its parent (rung M.4b): a slide's from the scene
+    // a chained body's coordinate is its own on its parent (1.2.0): a slide's from the scene
     // pose, as tendon.npz's `q` (bodyCoordinate), a hinge's the joint's angle
     const label = b.parent ? `${lin ? "travel" : "angle"} on ${b.parent}` : lin ? "travel from frame 0" : "angle";
     lines.push(`${label}: ${c === null ? "-" : `${fmtNumber(q(c, scales.coordinate), b.kind)} ${unit}`}`);
@@ -500,18 +499,18 @@ export function readout(
     }
     for (const st of stops) lines.push(`stop ${st.name}: ${formatNewtons(q(st.force, scales.force))}`);
   }
-  // rung Y.8: each contact on the body, its normal force read as a stop's
+  // 1.15.0: each contact on the body, its normal force read as a stop's
   // (a frame not loaded: "-")
   const own = scene ? [] : [...contacts];
   for (const ct of own) lines.push(`contact ${ct.name}: ${Number.isFinite(ct.force) ? formatNewtons(q(ct.force, scales.force)) : "-"}`);
-  // rung Z.7: each law on the body after its contacts, its force read as
+  // 1.16.0: each law on the body after its contacts, its force read as
   // a stop's (the contact's peer), in body_b's unit
   const ownLaws = scene ? [] : [...laws];
   for (const l of ownLaws) lines.push(`law ${l.name}: ${lawForceWords(l, q(l.force, scales.force))}`);
   return { title, lines, coordinate: c, speed: s, drive, driven, stops, contacts: own, laws: ownLaws };
 }
 
-// ---- a cord's and a spring's read-out (rung F.8, 1.7.0) ------------------------
+// ---- a cord's and a spring's read-out (1.7.0) ------------------------
 //
 // A cable or a spring selected (selection.ts) is read out on the same card
 // as a body, at the frame shown: what a maker reads it for.  A cord: its
@@ -525,10 +524,10 @@ export function readout(
 // no run, so no tension and no run's force: a cord's card says it has no
 // tension, and a spring's gives k (L - L0) at the lay where the scene gives
 // a rest length (the elastic force the lay implies, said so) and no force
-// where it gives none; both give the length as laid (rung F.8, attempt 3:
-// the sentence said a spring's force was never given in a scene alone).
+// where it gives none; both give the length as laid (1.7.0: the
+// sentence once said a spring's force was never given in a scene alone).
 
-// ---- sizes from the scene (rung AN.10, 2.0.0's item 4) ----------------------------------
+// ---- sizes from the scene (2.0.0) -------------------------------------------
 //
 // Each symbol the viewer draws has sizes: a slot's line, a contact's and a
 // law's mark, a damper's barrel, a rack's line, a coupling's kind and its
@@ -596,12 +595,12 @@ export function cableReadout(o: {
   slack: boolean;
   length: { total: number; stored: number } | null;
   limit: number | null;
-  /** Its twisted segments at the frame (rung J.7, 1.9.0: a twisted
+  /** Its twisted segments at the frame (1.9.0: a twisted
    *  segment is read out with its cord, which carries it): each one's
    *  twist (rad) and helix length (m) from the run's series, null where
    *  not read, and its rest length at the lay. */
   twists?: readonly { segment: number; angle: number | null; length: number | null; rest: number | null }[];
-  /** Its runners at the frame (rung K.8, 1.10.0: a runner is read out
+  /** Its runners at the frame (1.10.0: a runner is read out
    *  with its cord, which carries it): each one's node, place along its
    *  guide (m), normal force and friction (N) from the run's series, null
    *  where not read. */

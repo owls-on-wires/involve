@@ -1,5 +1,5 @@
-// The grid's squares in round numbers (rung M.2, 1.2.0; the closing
-// walk-through, round 5).  Pure: viewer.ts draws the grid it plans, the
+// The grid's squares in round numbers (1.2.0, after 1.1.0's closing
+// walk-through).  Pure: viewer.ts draws the grid it plans, the
 // legend (info.ts, gridText) says the square's size.
 //
 // Why.  Since F-5 the grid was 200 display units cut in 20, so a square

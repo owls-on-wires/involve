@@ -1,4 +1,4 @@
-// What to draw for a body that has no mesh (rung N.4): its cords' wraps
+// What to draw for a body that has no mesh (1.1.0): its cords' wraps
 // and drums from the nodes' own geometry, its cords' ends and holes, and
 // a marker for a moving body - each sized to the mechanism it belongs to.
 //
@@ -24,17 +24,17 @@
 // diagonal of the box round its cords' nodes and its moving bodies at the
 // lay.  A body no cord touches is sized to the whole scene, as before.
 //
-// The scene's own sizes (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the
-// turning parts).  A `wrap` node may give its sheave's `width` along its
-// axis and a `drum` node its barrel's `length`, each with a `color` (its
-// display fields, `/api/nodes?display=1`).  Where given, the sheave is
-// drawn that wide (centred on its node's point, as the rule's is) and the
-// barrel that long, centred on the winding's span at the lay as the rule's
-// is, and not widened in a run: it is the scene's part, and a take-off
-// past it is drawn leaving it (extendDrum); each in its `color`, else its
-// body's.  Where not, the rule's sizes below, as before (turningcases.ts,
-// the record).  As before, only a body with no mesh is drawn by its
-// glyphs: a meshed body's sheave is its mesh.
+// The scene's own sizes (1.23.0, the turning parts' display fields).  A `wrap`
+// node may give its sheave's `width` along its axis and a `drum` node its
+// barrel's `length`, each with a `color` (its display fields,
+// `/api/nodes?display=1`).  Where given, the sheave is drawn that wide
+// (centred on its node's point, as the rule's is) and the barrel that long,
+// centred on the winding's span at the lay as the rule's is, and not widened
+// in a run: it is the scene's part, and a take-off past it is drawn leaving
+// it (extendDrum); each in its `color`, else its body's.  Where not, the
+// rule's sizes below, as before (turningcases.ts's recorded cases).  As
+// before, only a body with no mesh is drawn by its glyphs: a meshed body's
+// sheave is its mesh.
 //
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (glyphs.test.ts); viewer.ts turns a plan into objects.
@@ -69,7 +69,7 @@ export const DRUM_PAD_RADIUS = 0.1;
  *  evenly round it; a drum's first, at its anchor's angle, is drawn solid
  *  so its turning is seen (viewer.ts draws them: `generators`). */
 export const GLYPH_GENERATORS = 8;
-/** A toothed wrap's generators (rung AB.7, 1.18.0: a timing belt's
+/** A toothed wrap's generators (1.18.0: a timing belt's
  *  pulley, `teeth: true`), every one solid: its teeth as ridges across its
  *  face, as a CAD timing pulley shows them.  A sign that it is toothed,
  *  not its tooth count: the scene gives none (nor a pitch). */
@@ -100,16 +100,16 @@ export interface Glyph {
    *  axis from the node's point (m) - extendDrum widens it. */
   anchor?: number;
   span?: [number, number];
-  /** A toothed wrap (rung AB.7: the node's `teeth: true`); absent on any
+  /** A toothed wrap (1.18.0: the node's `teeth: true`); absent on any
    *  other glyph. */
   teeth?: true;
-  /** A sheave's or drum's colour as the scene gives it (rung AH.5, its
+  /** A sheave's or drum's colour as the scene gives it (1.23.0, its
    *  `color`, "#rrggbb"); absent: its body's. */
   colour?: string;
-  /** A drum whose barrel's length the scene gives (rung AH.5, its
+  /** A drum whose barrel's length the scene gives (1.23.0, its
    *  `length`): drawn at it, never widened; absent: the rule's. */
   barrel?: number;
-  /** A sheave whose width the scene gives (rung AH.5, its `width`);
+  /** A sheave whose width the scene gives (1.23.0, its `width`);
    *  absent: the rule's. */
   width?: number;
 }
@@ -204,7 +204,7 @@ export function drumSpan(n: NodeInfo): [number, number] {
 }
 
 /** The plan for a run's or a scene's bodies and cords (module header). */
-/** `curvedDrawn` (rung AN.8, symbols.ts): whether cord `ci`'s node `k`, a
+/** `curvedDrawn` (2.0.0, symbols.ts): whether cord `ci`'s node `k`, a
  *  wrap or a drum on a body with a mesh or a shape (`onPart`) or without,
  *  is drawn as its sheave or barrel: the scene's `draw`, the default and
  *  the View's switch.  Left out, the rule before it: drawn on a body
@@ -252,10 +252,10 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[], curvedDraw
       const bi = n.body_index!;
       const b = bodies[bi]!;
       if (curvedDrawn && (n.type === "wrap" || n.type === "drum")) {
-        // rung AN.8: a sheave or a barrel as its symbol says
+        // 2.0.0: a sheave or a barrel as its symbol says
         if (!curvedDrawn(ci, k, b.hasMesh)) return;
       } else if (b.hasMesh) return; // the part itself shows it
-      // a runner (rung K.8, 1.10.0) is not fixed to its body: the solve
+      // a runner (1.10.0) is not fixed to its body: the solve
       // moves it along its guide, and its sleeve draws it there a frame at
       // a time (runner.ts, a collar).  A knot at its laid point would stay
       // where the scene laid it while the sleeve's section moved away.
@@ -270,12 +270,12 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[], curvedDraw
         const rs = r - d / 2 > 0 ? r - d / 2 : r;
         curved.add(bi);
         if (n.type === "wrap") {
-          // rung AH.5: the scene's width and colour where it gives them
+          // 1.23.0: the scene's width and colour where it gives them
           const look = decodeDisplay("wrap", n);
           const g: Glyph = { body: bi, role: "wrap", cable: ci, node: k, centre: n.point, point: n.point, axis, e1, radius: rs, length: look.width ?? Math.max(r, WRAP_DIAMETERS * d) };
           if (look.width !== null) g.width = look.width;
           if (look.color !== null) g.colour = look.color;
-          // a timing belt's pulley drawn toothed (rung AB.7)
+          // a timing belt's pulley drawn toothed (1.18.0)
           if (n.teeth === true) g.teeth = true;
           glyphs.push(g);
         } else {
@@ -314,8 +314,8 @@ export function planGlyphs(bodies: GlyphBody[], cables: CableNodes[], curvedDraw
 
 /** A wrap's or drum's generators: each one's angle from e1 (rad) and
  *  whether it is drawn solid (else dashed).  A drum's first, at its
- *  anchor, solid; a toothed wrap's TOOTH_GENERATORS, all solid (rung
- *  AB.7); every other GLYPH_GENERATORS dashed. */
+ *  anchor, solid; a toothed wrap's TOOTH_GENERATORS, all solid
+ *  (1.18.0); every other GLYPH_GENERATORS dashed. */
 export function generators(g: Pick<Glyph, "role" | "anchor" | "teeth">): { angle: number; solid: boolean }[] {
   const toothed = g.role === "wrap" && g.teeth === true;
   const n = toothed ? TOOTH_GENERATORS : GLYPH_GENERATORS;
@@ -325,7 +325,7 @@ export function generators(g: Pick<Glyph, "role" | "anchor" | "teeth">): { angle
 
 /** A drum's cylinder over its span, padded (module constants), its centre
  *  on the axis at the span's middle, measured from the node's point; a
- *  barrel the scene gives (rung AH.5, `barrel`) at its own length about
+ *  barrel the scene gives (1.23.0, `barrel`) at its own length about
  *  that middle. */
 export function fitDrum(g: Glyph, diameter: number): Glyph {
   const [lo, hi] = g.span ?? [0, 0];
@@ -344,11 +344,11 @@ export function fitDrum(g: Glyph, diameter: number): Glyph {
 /** A drum widened to hold a take-off seen at `axial` (m along its axis
  *  from the node's point): a run that winds on more than the lay held
  *  must not leave the drawn drum.  The glyph itself when the take-off is
- *  inside the span already, or when the scene gives its barrel (rung
- *  AH.5). */
+ *  inside the span already, or when the scene gives its barrel
+ *  (1.23.0). */
 export function extendDrum(g: Glyph, axial: number, diameter: number): Glyph {
   const [lo, hi] = g.span ?? [0, 0];
-  // rung AH.5: the scene's barrel is a part, as long as it says
+  // 1.23.0: the scene's barrel is a part, as long as it says
   if (g.barrel !== undefined) return g;
   if (!isFinite(axial) || (axial >= lo && axial <= hi)) return g;
   return fitDrum({ ...g, span: [Math.min(lo, axial), Math.max(hi, axial)] }, diameter);
@@ -367,8 +367,8 @@ export function axialOf(p: V3, point: V3, axis: V3): number {
   return dot(sub(p, point), axis);
 }
 
-/** What the scene says of body `body`'s sheaves and drums, in words (rung
- *  AH.5: its hover and read-out name its display fields): a line each
+/** What the scene says of body `body`'s sheaves and drums, in words
+ *  (1.23.0: its hover and read-out name its display fields): a line each
  *  for a glyph whose width, length or colour the scene gives, "sheave of
  *  hoist: width 8 mm, colour #2e8b57, the scene's"; none for a glyph drawn
  *  by the rule, so a body without the fields reads as it did.  `cables`

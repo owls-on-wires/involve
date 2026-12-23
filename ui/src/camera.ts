@@ -1,4 +1,4 @@
-// The camera's arithmetic (rung N.6a: the audit's U-2, U-3, U-4 and U-8),
+// The camera's arithmetic (1.1.0; ui/e2e/audit.spec.ts's U-2, U-3, U-4, U-8),
 // pure and on plain arrays; viewer.ts applies it to three.js's camera and
 // OrbitControls.  Everything here is in display units (viewer.ts: the
 // model fitted into FIT_UNITS, gravity's up turned to +y).
@@ -9,23 +9,23 @@
 //   (`largestFree`, layout.ts measures the panels), and the picture's
 //   centre is moved there (`viewOffset`, three.js's setViewOffset): the
 //   view's projection is the same, its window shifted, so nothing but
-//   where the model sits on the screen changes.  F-4's standard views
-//   (rung N.6b) fit with the same two functions.
+//   where the model sits on the screen changes.  The standard views
+//   (features.spec's F-4, 1.1.0) fit with the same two functions.
 // - U-8: the wheel zoomed without bound: out past the far plane to a black
 //   screen with nothing to say why, in to a dead stop at the orbit target.
 //   The distance is now bounded both ways by the model's size
 //   (`zoomBounds`), the far plane follows the outer bound (`farPlane`),
 //   and zooming in at the inner bound moves the target forward instead of
 //   stopping (`zoomStep`, `dolly`), so a part beyond the target can be
-//   approached.  Rung F.2 (1.7.0's item 14): until then only the keys kept
+//   approached.  Until 1.7.0 only the keys kept
 //   that promise; the wheel, a pinch and the middle-drag went through the
 //   vendored OrbitControls' own clamp, which at the inner bound moved the
-//   camera 0 (the owner scrolled and the view sat still).  Every zoom path
+//   camera 0 (a scroll in left the view sitting still).  Every zoom path
 //   now takes its step from `zoomStep` (the middle-drag through
 //   `axisStep`, which is `zoomStep` without a grab; the vendored file
 //   imports both, a
 //   patch named in its header and in vendor/README.md).
-// - The grab (rung F.2, 1.7.0's item 15): a pan or a zoom started over a
+// - The grab (1.7.0): a pan or a zoom started over a
 //   surface takes its depth from the hover's pick of what is under the
 //   pointer, so the grabbed point stays under the pointer: OrbitControls
 //   scaled a pan by the target's distance, and after zooms toward the
@@ -45,7 +45,7 @@
 // - U-4: the camera from the keyboard: `orbit`, `pan` and `dolly` are what
 //   the 3-D view's keys do (keys.ts says which key is which).
 // - U-3: a cord thinner than a pixel showed no colour at the home view.
-//   N.6a drew it never thinner than 3 px at the target; rung F.7 draws
+//   1.1.0 drew it never thinner than 3 px at the target; 1.7.0 draws
 //   every tube at its true size (`cordRadius`) and a screen-space
 //   hairline where the tube is under a couple of pixels (`hairlineShown`).
 
@@ -151,7 +151,7 @@ export function farPlane(max: number, radius: number, grid: number): number {
   return (max + Math.max(radius, grid)) * 1.5;
 }
 
-/** One zoom step (U-8; rung F.2 made it every path's): the camera moved
+/** One zoom step (U-8; 1.7.0 made it every path's): the camera moved
  *  toward its target (`factor` < 1) or away from it, `r` its distance to
  *  the target now.  Returns the target's new distance (`radius`: r times
  *  the factor within [min, max], and `min` when that is under min), how
@@ -162,7 +162,7 @@ export function farPlane(max: number, radius: number, grid: number): number {
  *  arithmetic, except at the inner bound, where it is r - r * factor:
  *  all the zoom asked, never 0, so zooming in never stops dead.
  *
- *  `grab` (rung F.2): zooming in over a surface, its depth along the view
+ *  `grab` (1.7.0): zooming in over a surface, its depth along the view
  *  (`depth`, display units, what the hover's pick reads) and the cosine of
  *  the pointer's ray with the view direction (`cos`).  The camera travels
  *  down the ray so that the grabbed point's depth goes to depth * factor,
@@ -171,7 +171,7 @@ export function farPlane(max: number, radius: number, grid: number): number {
  *  distance, and once it is within the inner bound the camera goes on at
  *  min (1 - factor) a step, through it.  Zooming out keeps the travel
  *  without a grab: the outer bound is the target's (U-8), and a step out
- *  is the distance over 0.95 (view.spec's item 7). */
+ *  is the distance over 0.95 (view.spec 7). */
 export function zoomStep(
   r: number,
   factor: number,
@@ -190,8 +190,8 @@ export function zoomStep(
   return { radius, ahead, travel: r - (carried ? want : radius) };
 }
 
-/** The middle-drag's step (rung F.2, attempt 3): a dolly straight ahead,
- *  toward the target (view.spec's B.3 and walk.spec 4 hold its direction
+/** The middle-drag's step (1.7.0): a dolly straight ahead,
+ *  toward the target (view.spec 12 and walk.spec 4 hold its direction
  *  and the target), `r` the target's distance now.  Without a grab it is
  *  `zoomStep`'s.  Zooming in with a grab (`depth`, the grabbed point's
  *  depth along the view when the drag started, less the camera's travel
@@ -199,7 +199,7 @@ export function zoomStep(
  *  max(depth, min) (1 - factor) along the view, so that point's depth goes
  *  to depth * factor: the drag closes on the part under the pointer at the
  *  part's rate, not the target's, which after zooms toward the pointer can
- *  sit close to the camera (the crawl item 15 names, in the drag's zoom).
+ *  sit close to the camera (the crawl the grab cures, in the drag's zoom).
  *  The target stays where it is while the camera stays outside the inner
  *  bound; past it the target is carried ahead (`ahead`), as U-8 carries
  *  it.  Returns the target's new distance, how far the target goes ahead,
@@ -225,7 +225,7 @@ export function axisStep(
  *  the target is carried forward instead, by what the zoom would have
  *  taken, so zooming in never stops dead (U-8).  The keys' zoom; the
  *  step is `zoomStep`'s, as the wheel's, a pinch's and the middle-drag's
- *  are (rung F.2). */
+ *  are (1.7.0). */
 export function dolly(pos: V3, target: V3, factor: number, min: number, max: number): { pos: V3; target: V3 } {
   const d = sub(pos, target);
   const r = len(d);
@@ -238,7 +238,7 @@ export function dolly(pos: V3, target: V3, factor: number, min: number, max: num
   return { pos: add(t2, scale(d, s.radius / r)), target: t2 };
 }
 
-/** The depth a pan's pixel is measured at (rung F.2): the grabbed point's
+/** The depth a pan's pixel is measured at (1.7.0): the grabbed point's
  *  (`grab`, along the view, display units) when the pan started over a
  *  surface, so that point follows the pointer to the pixel; else the
  *  target's distance (`r`), OrbitControls' own, where a point at the
@@ -266,7 +266,7 @@ export function orbit(pos: V3, target: V3, across: number, up: number): V3 {
   return add(target, [r * s * Math.sin(theta), r * Math.cos(phi), r * s * Math.cos(theta)]);
 }
 
-// ---- the orbit about a pivot the user fixes (rung B.3) ----------------------
+// ---- the orbit about a pivot the user fixes (1.5.0) ----------------------
 
 /** The camera turned about a fixed point (`pivot`) rather than about the
  *  point it looks at: `dTheta` radians about the world's up (+y, the
@@ -282,9 +282,9 @@ export function orbit(pos: V3, target: V3, across: number, up: number): V3 {
  *  with the same up gives the old camera turned by the same rotation R,
  *  and every point's coordinates in the camera's frame (the pivot's, R
  *  leaves it in place) are unchanged.  With pivot = target it is
- *  OrbitControls' own orbit, the target unmoved.  (Prior art: the
- *  report of rung B.3; camera-controls' setOrbitPoint keeps the picture
- *  still with a focal offset instead.) */
+ *  OrbitControls' own orbit, the target unmoved.  (Prior art:
+ *  camera-controls' setOrbitPoint keeps the picture still with a focal
+ *  offset instead.) */
 export function orbitAbout(pos: V3, target: V3, pivot: V3, dTheta: number, dPhi: number, margin = 1e-3): { pos: V3; target: V3 } {
   const d = sub(pos, target);
   const r = len(d);
@@ -314,7 +314,7 @@ export function orbitAbout(pos: V3, target: V3, pivot: V3, dTheta: number, dPhi:
  *  Raycaster sets them from the camera: the eye for a perspective camera,
  *  the near plane for an orthographic one) whose depth along the view
  *  direction is `depth`: (p - eye) . forward = depth, `forward` the
- *  camera's unit view direction.  Rung B.3, attempt 3: a double-click on a
+ *  camera's unit view direction.  A double-click on a
  *  cord fixes the pivot there, under the pointer at the depth the cord's
  *  pick reports (viewer.ts `pick`, the depth of the cord's centre line at
  *  its nearest point), so the pivot is on the cord as the hover reads it.
@@ -335,9 +335,9 @@ export function pan(pos: V3, target: V3, right: V3, upV: V3, dx: number, dy: num
   return { pos: add(pos, m), target: add(target, m) };
 }
 
-// ---- a cord's size, and its hairline (U-3, rung F.7) ------------------------
+// ---- a cord's size, and its hairline (U-3, 1.7.0) ------------------------
 
-/** The width of the hairline in CSS pixels (rung F.7). A cord or a spring
+/** The width of the hairline in CSS pixels (1.7.0). A cord or a spring
  *  wire whose tube is thinner than a couple of pixels on screen gets this
  *  screen-space line along its centre line, in its colour, so the colour
  *  still reads at the home view. The line has a width in pixels, not in
@@ -359,7 +359,7 @@ export function pixelSize(distance: number, fovDeg: number, heightPx: number): n
 
 /** The radius a cord's (or a spring wire's) tube is drawn with: its own
  *  `radius` times the width control's `factor` (1x by default), at any
- *  distance. Rung F.7 removes N.6a's U-3 floor (never under 3 px across,
+ *  distance. 1.7.0 removes 1.1.0's U-3 floor (never under 3 px across,
  *  measured at the orbit target's distance). On the radiant-strike saber
  *  that floor drew a 0.36 mm cord about 4.3 mm wide, which misstates what
  *  a maker reads a cord for: whether it clears a part or fits a groove.
@@ -380,7 +380,7 @@ export function hairlineShown(drawn: number, pixel: number): boolean {
   return (2 * drawn) / pixel < HAIRLINE_BELOW_PX;
 }
 
-// ---- standard views (F-4, rung N.6) ------------------------------------------
+// ---- standard views (features.spec's F-4, 1.1.0) ----------------------------
 
 /** The unit vector from the target to the camera (world frame) for the
  *  view looking along -X, -Y or -Z of the world (`axis` 0, 1, 2): the
@@ -408,7 +408,7 @@ export function standardOffset(axis: 0 | 1 | 2, up: V3): V3 {
   return [e[0] * c - side[0] * s, e[1] * c - side[1] * s, e[2] * c - side[2] * s];
 }
 
-// ---- the corner axes (F-5, rung N.6) ---------------------------------------------
+// ---- the corner axes (features.spec's F-5, 1.1.0) ---------------------------
 
 /** One arrow of the corner triad: a world direction as the camera sees
  *  it, on the screen (`x` right, `y` down, unit length for a direction in
@@ -473,15 +473,14 @@ export function triadMarks(t: ReturnType<typeof triad>, L: number): TriadMark[] 
   return out;
 }
 
-// ---- orthographic, and sizes on screen (rung M.2) ------------------------------
+// ---- orthographic, and sizes on screen (1.2.0) ------------------------------
 
-/** The orthographic view (rung M.2; the minimum list's "an orthographic
- *  camera").  The perspective camera stays the one the controls, the keys
- *  and the framing move (its pose, its distance to the target, the zoom's
- *  bounds); the orthographic one is laid over it at each draw: the same
- *  direction and view offset, and the picture's height at the target the
- *  perspective one's there (`orthoHalfHeight`), so the model at the
- *  target is the same size in either and a zoom is a change of distance
+/** The orthographic view (1.2.0).  The perspective camera stays the one the
+ *  controls, the keys and the framing move (its pose, its distance to the
+ *  target, the zoom's bounds); the orthographic one is laid over it at each
+ *  draw: the same direction and view offset, and the picture's height at the
+ *  target the perspective one's there (`orthoHalfHeight`), so the model at
+ *  the target is the same size in either and a zoom is a change of distance
  *  in both.  So Reset, the standard views, the keys and the wheel keep
  *  working as they do, and the toggle keeps the view where it is. */
 export function orthoHalfHeight(distance: number, fovDeg: number): number {
@@ -496,9 +495,9 @@ export function pixelAt(depth: number, fovDeg: number, heightPx: number, ortho: 
   return pixelSize(Math.max(depth, 0), fovDeg, heightPx);
 }
 
-/** Markers are never drawn smaller than this many pixels in radius (rung
- *  M.2; round 4: the reference faults run's markers were about 2 px at
- *  home, smaller than the cords through them, 3 px across). */
+/** Markers are never drawn smaller than this many pixels in radius
+ *  (1.2.0: the reference faults run's markers were about 2 px at home,
+ *  smaller than the cords through them, 3 px across). */
 export const MIN_MARKER_PX = 4;
 
 /** The scale a marker of `radius` (display units) is drawn at so that it

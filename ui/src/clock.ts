@@ -1,6 +1,6 @@
-// The timeline's clock (rung N.6a), pure; main.ts puts it on the page.
+// The timeline's clock (1.1.0), pure; main.ts puts it on the page.
 
-/** What the clock says after the time and frame shown (rung N.6a): how much
+/** What the clock says after the time and frame shown (1.1.0): how much
  *  is loaded while the run streams in, and why the picture is not where it
  *  was asked to be.
  *  - B-3: after playback it said "(loading this frame ...)" for good: the

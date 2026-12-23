@@ -1,9 +1,9 @@
-// The two themes' colours for the 3-D view (rung N.7), and the colour
+// The two themes' colours for the 3-D view (1.1.0), and the colour
 // arithmetic that holds them apart.  Pure.  The panels' colours are CSS
 // tokens (style.css, under [data-theme]); these are the ones three.js
 // draws with, which CSS cannot reach.
 //
-// Both designed, not one inverted (rung N.7, 1.1.0).  The dark theme is the
+// Both designed, not one inverted (1.1.0).  The dark theme is the
 // viewer's as it always was (Serenity's black, its grid and edges, the
 // tension ramp of tension.ts): its committed reference images (rope.spec)
 // hold it.  The light theme is chosen for a light background on the same
@@ -24,7 +24,7 @@
 // - The grid stays quiet (its lines a little off the background), the
 //   edges dark on white as they are light on black.
 //
-// The checks are measured, not judged (1.1.0's pass, N.7): theme.test.ts
+// The checks are measured, not judged (1.1.0): theme.test.ts
 // holds every pair of loaded, slack, stored and background in each theme
 // at least MIN_DELTA_E apart (CIEDE2000), and polish.spec.ts measures the
 // same in the rendered picture.
@@ -41,8 +41,8 @@ export interface Palette {
   gridLines: string;
   /** A mesh's feature edges. */
   edges: string;
-  /** A marked body's feature edges (hovered, or chosen for the read-out;
-   *  the closing walk-through, round 5, item 3).  The mark lightens a
+  /** A marked body's feature edges (hovered, or chosen for the read-out).
+   *  The mark lightens a
    *  body's surface (viewer.ts, an emissive colour added to its lighting);
    *  on black the edges are lighter than the surfaces they outline, and a
    *  lightened surface came up to their #666 - the relay's frame, hovered,
@@ -63,7 +63,7 @@ export interface Palette {
   outlineMix: string;
   /** The corner axes (F-5): X, Y, Z and gravity. */
   axes: { X: string; Y: string; Z: string; g: string };
-  /** Rung M.2's marks, drawn over everything (no depth test): the box
+  /** 1.2.0's marks, drawn over everything (no depth test): the box
    *  round the body chosen (the selection blue of the chrome, VS Code's
    *  focus colour), the event chosen (the timeline's event marks' amber,
    *  or on white a violet the light ramp's oranges and reds are not), and
@@ -71,19 +71,19 @@ export interface Palette {
   selection: string;
   eventMark: string;
   ruler: string;
-  /** A linear spring's coil (spring.ts, rung E.3 of 1.6.0): a magenta no
+  /** A linear spring's coil (spring.ts, 1.6.0): a magenta no
    *  cord is drawn in (the ramp's reds and oranges, slack's cyan, the
    *  route's grey), so a spring is not taken for a loaded cord. */
   spring: string;
-  /** A coupling's pitch circles and lines (coupling.ts, rung U.7 of
-   *  1.12.0): a brass, the gears' own metal, searched over the sRGB cube
+  /** A coupling's pitch circles and lines (coupling.ts, 1.12.0):
+   *  a brass, the gears' own metal, searched over the sRGB cube
    *  for the most CIEDE2000 from every colour a theme keeps apart
    *  (`distinctColours`) and from its selection, event, ruler, route and
    *  edge colours, at a contrast with the background of at least 6 on
    *  the dark theme and 4.5 on the light (WCAG's text ratio: a line two
    *  pixels wide is read as text is); theme.test.ts holds it apart. */
   coupling: string;
-  /** A pin's drawn pin and a slot's line (pin.ts, rung W.7 of 1.13.0):
+  /** A pin's drawn pin and a slot's line (pin.ts, 1.13.0):
    *  searched as the coupling's brass was, over an 18-level sRGB grid for
    *  the most CIEDE2000 from every colour a theme keeps apart (the
    *  coupling's now among them) and from its selection, event, ruler,
@@ -91,7 +91,7 @@ export interface Palette {
    *  (6 on the dark theme, 4.5 on the light): a pink on the dark, a deep
    *  green on the light; theme.test.ts holds it apart. */
   pin: string;
-  /** The theme's ink and paper (rung F.9): near white and near black,
+  /** The theme's ink and paper (1.7.0): near white and near black,
    *  two of the candidates a mark that no step of its palette colour
    *  shows on falls back to (`fallbackCandidates`, after the palette's
    *  own mark).  The paper is the background's side (the dark theme's is
@@ -147,7 +147,7 @@ export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
 };
 
 /** The least colour difference (CIEDE2000) between any two of a theme's
- *  loaded (the ramp's ends and middle), slack, stored, spring (rung E.3)
+ *  loaded (the ramp's ends and middle), slack, stored, spring (1.6.0)
  *  and background colours.  20 is two colours no one takes for one another at a glance
  *  (a just-noticeable difference is about 2.3). */
 export const MIN_DELTA_E = 20;
@@ -234,8 +234,8 @@ export function contrast(a: RGB | string, b: RGB | string): number {
 
 /** The colours a theme must keep apart, by name: the ramp's light end,
  *  middle and peak (each a loaded cord), slack, stored, background, and
- *  since rung E.3 a spring's coil, since rung U.7 a coupling's lines,
- *  since rung W.7 a pin. */
+ *  since 1.6.0 a spring's coil, since 1.12.0 a coupling's lines,
+ *  since 1.13.0 a pin. */
 export function distinctColours(p: Palette): { name: string; colour: string }[] {
   const r = p.ramp;
   return [
@@ -246,9 +246,9 @@ export function distinctColours(p: Palette): { name: string; colour: string }[] 
     { name: "stored", colour: p.stored },
     { name: "background", colour: p.background },
     { name: "spring", colour: p.spring },
-    // rung U.7: a coupling's pitch circles
+    // 1.12.0: a coupling's pitch circles
     { name: "coupling", colour: p.coupling },
-    // rung W.7: a pin and a slot's line
+    // 1.13.0: a pin and a slot's line
     { name: "pin", colour: p.pin },
   ];
 }
@@ -292,24 +292,24 @@ export function withEmissive(surface: RGB, emissive: string): RGB {
  *  as far (CIEDE2000) from the marked surface as the edges are from the
  *  surface unmarked, and at least `floor` (a difference seen at a glance
  *  on a thin line).  `marked`: the marked edges' colour, the palette's
- *  unless a scene's colour chose another (rung F.9, markedEdgesFor). */
+ *  unless a scene's colour chose another (1.7.0, markedEdgesFor). */
 export function markHoldsEdges(p: Palette, surface: RGB, emissive: string, floor = 15, marked: string = p.markedEdges): { before: number; after: number; holds: boolean } {
   const before = deltaE(p.edges, surface);
   const after = deltaE(marked, withEmissive(surface, emissive));
   return { before, after, holds: after >= Math.max(before, floor) };
 }
 
-// ---- the scene's colours (rung F.9, 1.7.0) ---------------------------------------
+// ---- the scene's colours (1.7.0) ---------------------------------------
 //
 // A scene may give a body, a cable or a spring its own `color` ("#rrggbb",
-// rung F.3; served with `looks=1`, F.4).  It is drawn as given (the owner's
-// ruling on question 5, (a)): the viewer never moves a scene's colour, even
+// served with `looks=1`; both 1.7.0).  It is drawn as given (decided in
+// 1.7.0): the viewer never moves a scene's colour, even
 // one that would vanish against a background, because a maker who chose a
 // part's colour reads it as that part.  What must still show on any colour
 // are the marks drawn over it (a hovered or selected body's edges, the
 // boxes, a hovered spring, a selected cord's sleeve), so the marks adapt:
 // each keeps its palette colour where that holds, and otherwise moves the
-// least step toward white or black that holds (the search F.5's
+// least step toward white or black that holds (the search 1.7.0's
 // springMarkColour began).  theme.test.ts and walk5.test.ts measure every
 // rule over `colourSpread()` as well as the palettes, in both themes.
 
@@ -377,13 +377,12 @@ export function mixHex(from: string, to: string, t: number): string {
   return rgbToHex(a.map((v, i) => v + t * (b[i]! - v)) as unknown as RGB);
 }
 
-/** The levels a channel of `colourSpread`'s grid takes (the owner's
- *  delegate's ruling on attempt 2 of F.9: at least 16, 16 ** 3 = 4096
- *  colours; the 6 levels before it missed the light theme's blue-greys
+/** The levels a channel of `colourSpread`'s grid takes (1.7.0: at least
+ *  16, 16 ** 3 = 4096 colours; the 6 levels before it missed the light theme's blue-greys
  *  that defeat every step of the selection blue, #6d92b6 among them). */
 export const SPREAD_LEVELS = 16;
 
-/** The colours the tests measure the marks over (rung F.9): every sRGB
+/** The colours the tests measure the marks over (1.7.0): every sRGB
  *  colour whose channels are each one of `levels` evenly spaced from 0 to
  *  255 (SPREAD_LEVELS ** 3 colours, black, white and the greys among
  *  them), and each theme's own colours (its background, the kinds' and
@@ -405,7 +404,7 @@ export function colourSpread(levels = SPREAD_LEVELS): string[] {
  *  kind (the server's palette), the cable's tension (the ramp), the
  *  route's grey (a cable drawn by the scene's colours that gives none), or
  *  the viewer's spring colour (a spring that gives none). */
-// rung AH.7: "session", a colour the user chose for the row in Components
+// 1.23.0: "session", a colour the user chose for the row in Components
 // for this tab (partchoices.ts), over every other
 export type ColourSource = "scene" | "kind" | "tension" | "route" | "viewer" | "moment" | "normal" | "force" | "session";
 
@@ -420,7 +419,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const sceneHex = (v: unknown): string | null => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : null);
 
 /** A body's colour: the scene's when it gives one, its kind's otherwise
- *  (`colour`, the server's palette, as before rung F.9). */
+ *  (`colour`, the server's palette, as before 1.7.0). */
 export function bodyColour(b: { colour: string; color?: string | null }): ColourUse {
   const c = sceneHex(b.color);
   return c ? { colour: c, source: "scene" } : { colour: b.colour, source: "kind" };
@@ -439,30 +438,30 @@ export function cableColour(color: string | null | undefined, by: CableColouring
   return c ? { colour: c, source: "scene" } : { colour: p.route, source: "route" };
 }
 
-/** A coupling's colour (rung U.7): the palette's brass; since rung AH.5
+/** A coupling's colour (1.12.0): the palette's brass; since 1.23.0
  *  (1.23.0) the scene's `color` where it gives one (its display field). */
 export function couplingColour(p: Palette, color: string | null | undefined = null): ColourUse {
   const c = sceneHex(color);
   return c ? { colour: c, source: "scene" } : { colour: p.coupling, source: "viewer" };
 }
 
-/** A pin's or slot's colour (rung W.7): the palette's; the scene gives a
+/** A pin's or slot's colour (1.13.0): the palette's; the scene gives a
  *  pin none. */
 export function pinColour(p: Palette): ColourUse {
   return { colour: p.pin, source: "viewer" };
 }
 
-/** A joint spring's colour (rung X.7, 1.14.0): in a run, a colour a frame
+/** A joint spring's colour (1.14.0): in a run, a colour a frame
  *  on the cords' ramp at its moment (jointspring.ts); in a scene alone (no
  *  moment), a spring's: the scene's, else the palette's magenta. */
 export function jointSpringColour(color: string | null | undefined, run: boolean, p: Palette): ColourUse {
   return run ? { colour: null, source: "moment" } : springColour(color, p);
 }
 
-/** A contact's colour (rung Y.8, 1.15.0): a colour a frame on the cords'
+/** A contact's colour (1.15.0): a colour a frame on the cords'
  *  ramp at its normal force (contact.ts), as a joint spring's at its
  *  moment; a scene alone draws no contact (no force), so its row shows the
- *  ramp either way; since rung AH.6 the scene's `color` where it gives one
+ *  ramp either way; since 1.23.0 the scene's `color` where it gives one
  *  (its display field; contact.ts markColour), its mark's size still its
  *  force's. */
 export function contactColour(color: string | null | undefined = null): ColourUse {
@@ -470,7 +469,7 @@ export function contactColour(color: string | null | undefined = null): ColourUs
   return c ? { colour: c, source: "scene" } : { colour: null, source: "normal" };
 }
 
-/** A law's colour (rung Z.7, 1.16.0): in a run, a colour a frame on the
+/** A law's colour (1.16.0): in a run, a colour a frame on the
  *  cords' ramp at its force (law.ts), as a joint spring's at its moment;
  *  in a scene alone (no force), the palette's coupling colour (the scene
  *  gives a law none). */
@@ -478,10 +477,10 @@ export function lawColour(run: boolean, p: Palette): ColourUse {
   return run ? { colour: null, source: "force" } : couplingColour(p);
 }
 
-/** A force law's colour (rung AD.7, 1.20.0, the spring's peer): its kind's,
+/** A force law's colour (1.20.0, the spring's peer): its kind's,
  *  the server's (`/api/nodes?forces=1&looks=1`'s `color`, `FORCE_COLOURS`),
  *  as a body's kind colour is; the palette's spring colour where the answer
- *  gives none; since rung AH.6 the scene's own `color` before either
+ *  gives none; since 1.23.0 the scene's own `color` before either
  *  (`display=1`'s `scene_color`), as a body's scene colour comes before its
  *  kind's. */
 export function forceLawColour(color: string | null | undefined, p: Palette, sceneColor: string | null | undefined = null): ColourUse {
@@ -491,10 +490,10 @@ export function forceLawColour(color: string | null | undefined, p: Palette, sce
   return c ? { colour: c, source: "kind" } : { colour: p.spring, source: "viewer" };
 }
 
-/** A stop's colour (rung AH.1, 1.23.0): in a run, a colour a frame on the
+/** A stop's colour (1.23.0): in a run, a colour a frame on the
  *  cords' ramp at its force (stop.ts stopShare, the law's rule); in a scene
- *  alone (no force), the palette's route grey, the viewer's; since rung
- *  AH.6 the scene's `color` where it gives one (its display field), in a
+ *  alone (no force), the palette's route grey, the viewer's; since
+ *  1.23.0 the scene's `color` where it gives one (its display field), in a
  *  run and a scene alone alike. */
 export function stopColour(run: boolean, p: Palette, color: string | null | undefined = null): ColourUse {
   const c = sceneHex(color);
@@ -502,7 +501,7 @@ export function stopColour(run: boolean, p: Palette, color: string | null | unde
   return run ? { colour: null, source: "force" } : { colour: p.route, source: "viewer" };
 }
 
-/** A load's colour (rung AN.11): the scene's `color` when it gives one,
+/** A load's colour (2.0.0): the scene's `color` when it gives one,
  *  else the loads' colour, the corner's gravity arrow's (the scene's other
  *  load), the viewer's. */
 export function loadColour(p: Palette, color: string | null | undefined = null): ColourUse {
@@ -518,7 +517,7 @@ export function springColour(color: string | null | undefined, p: Palette): Colo
 }
 
 /** What the side column, the hover and the export say of a colour used
- *  (rung F.9: wherever they name the kind, they name the colour). */
+ *  (1.7.0: wherever they name the kind, they name the colour). */
 export function colourWords(u: ColourUse): string {
   switch (u.source) {
     case "scene":
@@ -531,17 +530,17 @@ export function colourWords(u: ColourUse): string {
       return `colour ${u.colour}, the route's grey (the scene gives it none)`;
     case "viewer":
       return `colour ${u.colour}, the viewer's (the scene gives it none)`;
-    // rung X.7: a joint spring in a run, its coil on the tension ramp at
+    // 1.14.0: a joint spring in a run, its coil on the tension ramp at
     // its moment (jointspring.ts)
     case "moment":
       return "coloured by its moment";
-    // rung Y.8: a contact's mark on the tension ramp at its normal force
+    // 1.15.0: a contact's mark on the tension ramp at its normal force
     case "normal":
       return "coloured by its normal force";
-    // rung Z.7: a law's profile on the tension ramp at its force
+    // 1.16.0: a law's profile on the tension ramp at its force
     case "force":
       return "coloured by its force";
-    // rung AH.7: the row's own choice in Components, for this tab only;
+    // 1.23.0: the row's own choice in Components, for this tab only;
     // the scene is not changed
     case "session":
       return `colour ${u.colour}, chosen for this session (the scene is not changed)`;
@@ -554,8 +553,7 @@ export function markHoldsEdgesLit(p: Palette, colour: string, emissive: string, 
   return litFactors().every((f) => markHoldsEdges(p, lit(colour, f), emissive, 15, marked).holds);
 }
 
-/** Which a mark is (rung F.9, the owner's delegate's ruling on attempt
- *  2): the palette's own colour where it shows, a step of it toward white
+/** Which a mark is (1.7.0): the palette's own colour where it shows, a step of it toward white
  *  or black, or, where no step shows, the first of the fallback's
  *  candidates that stands off both what it is drawn over and the
  *  background (`fallbackMark`; never silent: the tests count the
@@ -568,27 +566,26 @@ export interface ChosenMark {
   chosen: MarkChoice;
 }
 
-/** The candidates a mark's last resort is taken from (rung F.9, the
- *  owner's delegate's ruling on attempt 3's question 4), each drawn
+/** The candidates a mark's last resort is taken from (1.7.0), each drawn
  *  opaque, in this order: the palette's mark (`mark`: the selection blue,
  *  the event's colour or the marked edges' grey), the theme's ink, its
- *  paper, its event mark, then FALLBACK_HUES.  Attempt 3 offered only ink
- *  and paper: where neither stood off both the line and the background
+ *  paper, its event mark, then FALLBACK_HUES.  An earlier version offered only
+ *  ink and paper: where neither stood off both the line and the background
  *  it took the paper, the background's own colour, and the opaque sleeve
  *  hid the selected cord (a black cable on the light theme). */
 export function fallbackCandidates(p: Palette, mark: string): string[] {
   return [...new Set([mark, p.ink, p.paper, p.eventMark, ...FALLBACK_HUES])];
 }
 
-/** Saturated hues appended to the candidates (the ruling allows it "if
- *  the grid needs them"); theme.test prints how many colours take each.
- *  The four ruled candidates left unserved 58 of the dark theme's grid
+/** Saturated hues appended to the candidates, where the grid needs
+ *  them; theme.test prints how many colours take each.
+ *  The four other candidates left unserved 58 of the dark theme's grid
  *  colours (pale yellows as a hairline: the white ink too near, the blue
  *  and the amber too) and 149 of the light theme's (blue-greys lit as a
  *  tube, from about L 30 to 70: the black too near the darkest light, the
  *  white paper the background's, the blue and the violet the tube's own
- *  hues).  Searched over the 16-level grid (rung F.9, attempt 4's scratch
- *  probe), the one pure red serves every one of them in both themes: a
+ *  hues).  Searched over the 16-level grid (1.7.0, a one-off
+ *  search), the one pure red serves every one of them in both themes: a
  *  hue no blue-grey or pale yellow is near, light enough on black and
  *  dark enough on the light grey.  It is taken only where the four fail. */
 export const FALLBACK_HUES: readonly string[] = ["#ff0000"];
@@ -602,7 +599,7 @@ export function fallbackMargin(p: Palette, candidate: string, seen: readonly RGB
   return Math.min(dE / MIN_DELTA_E, contrast(candidate, p.background) / BOX_MIN_CONTRAST);
 }
 
-/** A mark's last resort (rung F.9, the ruling on attempt 3's question 4):
+/** A mark's last resort (1.7.0):
  *  the first of `fallbackCandidates` that stands, opaque, MIN_DELTA_E off
  *  every colour in `seen` and BOX_MIN_CONTRAST off the background
  *  (`fallbackMargin` >= 1); where none does, the one with the largest
@@ -616,7 +613,7 @@ export function fallbackMark(p: Palette, mark: string, seen: readonly RGB[]): st
   return list.reduce((best, c) => (fallbackMargin(p, c, seen) > fallbackMargin(p, best, seen) ? c : best));
 }
 
-/** A marked body's edges (rung F.9), and which they are: the palette's
+/** A marked body's edges (1.7.0), and which they are: the palette's
  *  `markedEdges` where they hold on the body's colour lit every way, for
  *  both marks; else white or black, whichever holds (the one farther from
  *  the colour lit at its middle first: the step); else the first of the
@@ -650,15 +647,15 @@ export const MARK_STEP = 0.05;
  *  least BOX_MIN_CONTRAST from the background.  The middle, not every
  *  light: the box's lines are one pixel, crossing the body wherever its
  *  projection falls, and no one colour stands MIN_DELTA_E off the whole
- *  range of a light body (white lit from L 47 to L 75 on the dark theme:
- *  rung F.9's probe); the box's outer outline is always on what lies
+ *  range of a light body (white lit from L 47 to L 75 on the dark theme,
+ *  measured in 1.7.0); the box's outer outline is always on what lies
  *  beyond the body, which the background's contrast holds. */
 export function boxShows(p: Palette, box: string, colour: string, emissive: string): boolean {
   if (contrast(box, p.background) < BOX_MIN_CONTRAST) return false;
   return deltaE(box, withEmissive(lit(colour, litFactors()[1]!), emissive)) >= MIN_DELTA_E;
 }
 
-/** A box's colour round a body of `colour` (rung F.9), and which it is:
+/** A box's colour round a body of `colour` (1.7.0), and which it is:
  *  `mark` (the palette's selection blue or event colour) where it shows
  *  (`boxShows`), else `mark` moved the least multiple of MARK_STEP toward
  *  white or black that shows, so the box keeps its hue's meaning, else the
@@ -681,7 +678,7 @@ export function boxColour(p: Palette, mark: string, colour: string, emissive = "
   return boxMark(p, mark, colour, emissive).colour;
 }
 
-/** A line's mark colour (rung F.9; F.5's springMarkColour for any base):
+/** A line's mark colour (1.7.0: springMarkColour's rule for any base):
  *  `base` moved away from the background (lighter on black, darker on
  *  white) the least multiple of MARK_STEP that sets it MIN_DELTA_E from
  *  `base`, and where that way runs out (a white spring on black) toward
@@ -698,10 +695,10 @@ export function lineMarkColour(base: string, p: Palette): string {
   return mixHex(base, ways[0]!, 1);
 }
 
-/** The marks drawn over a body (rung F.9): its marked edges, the
+/** The marks drawn over a body (1.7.0): its marked edges, the
  *  selection box and the event's box, each measured on the colour the body
  *  is drawn in (`markedEdgesFor`, `boxColour`), whatever that colour's
- *  source.  A kind's colour is a colour like any other: attempt 1 of F.9
+ *  source.  A kind's colour is a colour like any other: an early version
  *  kept 1.6.0's fixed marks for it, and by these same measures they were
  *  lost (the light theme's #005fb8 box ΔE 3.3 off a selected slide body's
  *  #4f8fd8, the dark free kind's #e0a040 edges at its brightest light), so
@@ -732,18 +729,18 @@ export function tensionColours(p: Palette): string[] {
   return [...out];
 }
 
-/** How a line is seen where a mark is laid over it (rung F.7): a tube
+/** How a line is seen where a mark is laid over it (1.7.0): a tube
  *  lit as a body is, or, where the tube is under HAIRLINE_BELOW_PX across
  *  on screen, the unlit hairline in its colour as given. */
 export type LineDrawn = "tube" | "hairline";
 
 /** The opacity a sleeve is drawn at (the selection's over a cable or a
- *  spring, the event's over a cord; rung M.2): see-through, so the line's
+ *  spring, the event's over a cord; 1.2.0): see-through, so the line's
  *  own colour reads through it.  Here, not in viewer.ts, since a sleeve is
  *  measured as it is seen, blended at this opacity (`lineMarkShows`). */
 export const MARK_SLEEVE_OPACITY = 0.55;
 
-/** `mark` at `opacity` over `under`, as the canvas blends it (rung F.9):
+/** `mark` at `opacity` over `under`, as the canvas blends it (1.7.0):
  *  Porter-Duff "over", per channel in sRGB-encoded values (three.js r160
  *  draws straight to the canvas, its shaders encode to sRGB before the
  *  GPU's blend). */
@@ -773,11 +770,11 @@ export function lineMarkStandsOff(mark: string, colour: string, drawn: LineDrawn
  *  at every light of its range (stricter than a body's box, measured at
  *  the middle, since a sleeve lies along the whole tube), a hairline off
  *  `colour` as given (`lineMarkStandsOff`).  Measured as it is seen, on
- *  the blend (the owner's delegate's ruling on attempt 2's question 2: the
- *  opaque mark measured 17.3 off #6d92b6 where its 0.55 blend is nearer
- *  still).  On what is drawn, not on both at once: over the dark ramp's
+ *  the blend (decided in 1.7.0: the opaque mark measured 17.3 off
+ *  #6d92b6 where its 0.55 blend is nearer still).  On what is drawn, not
+ *  on both at once: over the dark ramp's
  *  pale yellows no step of the event's amber stands MIN_DELTA_E off both
- *  the colour as given and lit (rung F.9's probe: #fedea3 as given is L
+ *  the colour as given and lit (measured in 1.7.0: #fedea3 as given is L
  *  89, lit at the middle L 57). */
 export function lineMarkShows(p: Palette, mark: string, colour: string, drawn: LineDrawn, opacity = MARK_SLEEVE_OPACITY): boolean {
   if (contrast(seenOver(mark, hexToRgb(p.background), opacity), p.background) < BOX_MIN_CONTRAST) return false;
@@ -789,15 +786,14 @@ export interface LineMark extends ChosenMark {
   opacity: number;
 }
 
-/** A mark over a line of `colour` (rung F.9): `mark` where it shows at
+/** A mark over a line of `colour` (1.7.0): `mark` where it shows at
  *  `opacity` (`lineMarkShows`), else `mark` moved the least multiple of
  *  MARK_STEP toward white or black that does, so it keeps its hue's
  *  meaning; and where no step does, the first of the fallback's candidates
  *  that stands MIN_DELTA_E off the line as seen and BOX_MIN_CONTRAST off
- *  the background, drawn opaque (`fallbackMark`; the owner's delegate's
- *  rulings on attempt 2's defect 1, some light-theme blue-greys, #6d92b6,
- *  defeat every step of the selection blue, and on attempt 3's question
- *  4).  The sleeve then covers the line in that colour and stands off both
+ *  the background, drawn opaque (`fallbackMark`: some light-theme blue-greys,
+ *  #6d92b6 among them, defeat every step of the selection blue).  The
+ *  sleeve then covers the line in that colour and stands off both
  *  it and the background (theme.test asks both of every grid colour). */
 export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: LineDrawn, opacity = MARK_SLEEVE_OPACITY): LineMark {
   for (let k = 0; k * MARK_STEP <= 1 + 1e-9; k++) {
@@ -813,15 +809,14 @@ export function lineMarkOn(p: Palette, mark: string, colour: string, drawn: Line
  *  colour): the palette's or a step shows by `lineMarkShows` at its
  *  opacity; the fallback is one of `fallbackCandidates`, opaque, and
  *  stands MIN_DELTA_E off the line as seen and BOX_MIN_CONTRAST off the
- *  background (`fallbackMargin` >= 1: both, the ruling on attempt 3's
- *  question 4; attempt 3 asked the line alone, and passed a sleeve in the
- *  background's colour). */
+ *  background (`fallbackMargin` >= 1: both; asked of the line alone, it
+ *  once passed a sleeve in the background's colour). */
 export function lineMarkHolds(p: Palette, m: LineMark, mark: string, colour: string, drawn: LineDrawn): boolean {
   if (m.chosen === "fallback") return m.opacity === 1 && fallbackCandidates(p, mark).includes(m.colour) && fallbackMargin(p, m.colour, lineSeen(colour, drawn)) >= 1;
   return lineMarkShows(p, m.colour, colour, drawn, m.opacity);
 }
 
-/** The marks drawn over a line of `colour` drawn as `drawn` (rung F.9):
+/** The marks drawn over a line of `colour` drawn as `drawn` (1.7.0):
  *  the sleeve over a selected cable or spring and the event's sleeve on a
  *  cord, each at MARK_SLEEVE_OPACITY (opaque where it fell back), and the
  *  event's dot (where no segment is drawn round the event's point), which
@@ -839,28 +834,28 @@ export function cordMarks(p: Palette, colour: string, drawn: LineDrawn): { selec
   };
 }
 
-// ---- a line drawn over its own body (rung AE.5, 1.21.0) ---------------------------
+// ---- a line drawn over its own body (1.21.0) ---------------------------
 //
 // A joint's mark (coords.ts jointMark: a ball's socket, a universal's cross,
 // a cylindrical's rail and ring) and a screw's pitch line are drawn over
 // everything, at the joint's point, where what lies behind them is mostly
-// their own body.  Before AE.5 each was drawn in its body's colour, so on
+// their own body.  Before 1.21.0 each was drawn in its body's colour, so on
 // the body it read only where the body's lighting set the two apart: the
 // gimbal's cross over the olive Platform (the universal kind's #9a8a30)
 // in the dark theme stood 16.3 (CIEDE2000; deltaE(olive, lit(olive,
-// litFactors()[2]))) off the Platform's brightest face, below MIN_DELTA_E
-// (goal-v1.19.0, AC.9's note 3).  The box's rule (`boxShows`, the body lit
+// litFactors()[2]))) off the Platform's brightest face, below
+// MIN_DELTA_E.  The box's rule (`boxShows`, the body lit
 // at the middle of its range) passes that olive at 22.9 (deltaE(olive,
 // lit(olive, litFactors()[1]))), which is why the mark is measured here at
-// every light of the range instead (theme.test's AE.5 red holds both
-// sides of MIN_DELTA_E and prints the first): a box crosses its body as one pixel's outline, a joint's
-// mark sits on it.
+// every light of the range instead (theme.test's 1.21.0 red holds both
+// sides of MIN_DELTA_E and prints the first): a box crosses its body as
+// one pixel's outline, a joint's mark sits on it.
 
 /** How many lights, evenly spaced from the darkest to the brightest of
- *  `litFactors`, a line over its own body is measured at (rung AE.5,
- *  attempt 2).  Three (`litFactors` itself) missed a dip between them: the
+ *  `litFactors`, a line over its own body is measured at (1.21.0).
+ *  Three (`litFactors` itself) missed a dip between them: the
  *  light theme's hovered ball mark stood 20.19 off at the three and 19.99
- *  at a light between (AE.5's verifier, minor note 3).  theme.test sweeps
+ *  at a light between.  theme.test sweeps
  *  ON_BODY_SWEEP lights, independent of this count, over every kind and
  *  the spread, and fails if the floor is lost at any of them. */
 export const ON_BODY_LIGHTS = 17;
@@ -875,7 +870,7 @@ export function onBodyFactors(n: number = ON_BODY_LIGHTS): number[] {
 /** The body of `body` as drawn under a line over it: lit at each of
  *  `factors`, with `emissive` added where the body is marked while the
  *  line is drawn in that colour (a hovered body, MARK_EMISSIVE.hovered;
- *  rung AE.5, attempt 2: the hovered mark had been measured against the
+ *  1.21.0: the hovered mark had first been measured against the
  *  body unhovered, and on the light theme stood 12.2 to 16.5 off the body
  *  as it is drawn hovered). */
 export function onBodySurfaces(body: string, emissive?: string, factors: readonly number[] = onBodyFactors()): RGB[] {
@@ -915,10 +910,10 @@ export function onBodyMark(p: Palette, body: string, start: string = body, apart
 
 /** `jointMarkColours`' answers by palette and body colour: the viewer
  *  lays the joints' lines at every frame, and the answer depends on these
- *  two alone (AE.5's verifier, note 8). */
+ *  two alone. */
 const jointMarkCache = new WeakMap<Palette, Map<string, { line: ChosenMark; hovered: ChosenMark }>>();
 
-/** A joint's mark's colours over its body of `body` (rung AE.5), for every
+/** A joint's mark's colours over its body of `body` (1.21.0), for every
  *  joint kind alike and for a screw's pitch line (the screw's rule: drawn
  *  in its body's colour, the hovered one in its line's mark colour, the
  *  chosen one sleeved by `cordMarks` as a hairline): `line` the mark as

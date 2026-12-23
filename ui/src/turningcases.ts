@@ -1,11 +1,11 @@
-// The turning parts' default cases (rung AH.5, 1.23.0): each geometry
+// The turning parts' default cases (1.23.0): each geometry
 // module's inputs for a scene that gives no display field, and what each
 // pure function makes of them, as one JSON-able record.
 //
-// Why.  AH.5 draws the coupling, the sheave, the drum, the screw, the pin
+// Why.  1.23.0 draws the coupling, the sheave, the drum, the screw, the pin
 // and the slot from their display fields where the scene gives them, and
-// by the rule where not; the rule must stay what it was (the batch's
-// boundary: "a new field's default is what the rule draws today").  So the
+// by the rule where not; the rule must stay what it was (the
+// release's bound: "a new field's default is what the rule draws today").  So the
 // record below was written once by the code before the change
 // (`fixtures/turning_defaults.json`, from a8a50c37's modules, by
 // `INVOLVE_WRITE_DEFAULTS=1 npx vitest run src/turningcases.test.ts`), and
@@ -160,12 +160,12 @@ export const PINS: PinInfo[] = [
 const plain = (a: Float32Array): number[] => Array.from(a);
 
 /** Every case's output, as the fixture holds it: the scene's display
- *  fields not given at all (as before the rung), or (`nulls`) every one
+ *  fields not given at all (as before 1.23.0), or (`nulls`) every one
  *  null, as `decodeDisplay` reads an answer without them; both must make
  *  the same record. */
 export function defaults(nulls = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  // rung AH.5: every display field null, as decodeDisplay reads an answer
+  // 1.23.0: every display field null, as decodeDisplay reads an answer
   // that gives none (the record was written before the fields existed)
   const COUPLINGS_ = nulls ? COUPLINGS.map((c) => ({ ...c, display: { face_width: null, teeth_a: null, teeth_b: null, radius_a: null, radius_b: null, color: null } })) : COUPLINGS;
   const SCREWS_ = nulls ? SCREWS.map((x) => ({ ...x, display: { diameter: null } })) : SCREWS;

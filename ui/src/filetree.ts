@@ -1,4 +1,4 @@
-// The file panel (rung N.2): the tree of what the server serves, drawn and
+// The file panel (1.1.0): the tree of what the server serves, drawn and
 // driven.  The tree itself - its shape, the filter, the rows, what a key
 // does - is `tree.ts`'s, pure and unit-tested; this file only puts its
 // rows on the page and turns clicks and keys into its calls, as
@@ -14,9 +14,9 @@
 //
 // What is remembered per browser (localStorage, which may be absent or
 // refuse: then nothing is): the folders opened or shut.  Whether the tree
-// is shown is the workbench shell's (rung M.1: the Files view in the side
+// is shown is the workbench shell's (1.2.0: the Files view in the side
 // column, chosen on the activity bar; layout.ts and main.ts), not this
-// file's: until M.1 the panel folded itself to a strip and remembered it.
+// file's: until 1.2.0 the panel folded itself to a strip and remembered it.
 
 import type { RunListing } from "./api";
 import {
@@ -236,7 +236,7 @@ export class FileTree {
   }
 
   /** The folder just opened, whose rows come in with a short transition
-   *  (rung N.7; style.css, .entering; none under reduced motion). */
+   *  (1.1.0; style.css, .entering; none under reduced motion). */
   private entering: string | null = null;
 
   private setOpen(key: string, open: boolean): void {
@@ -323,7 +323,7 @@ export class FileTree {
       g.className = "tree-guide";
       el.append(g);
     }
-    // the chevron an icon, turned down when open (style.css; rung M.1: it
+    // the chevron an icon, turned down when open (style.css; 1.2.0: it
     // was a text glyph turned, text written down the screen)
     const chev = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     chev.setAttribute("class", "tree-chev");

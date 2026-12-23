@@ -1,4 +1,4 @@
-// Where a key goes (rung N.6: the audit's B-2, U-4 and U-5), pure logic;
+// Where a key goes (1.1.0; ui/e2e/audit.spec.ts's B-2, U-4, U-5), pure logic;
 // main.ts's one keydown handler asks this and acts.
 //
 // The timeline's keys (Space plays and pauses, the arrows step a frame,
@@ -6,7 +6,7 @@
 // text field, a menu or the file tree, and the default action cancelled.
 // So on a focused slider the arrows stepped the frame and the slider did
 // not move; on a checkbox or a button Space started playback instead of
-// ticking the box or pressing the button (N.6's audit, 1.1.0, B-2).
+// ticking the box or pressing the button (B-2, found by 1.1.0's audit).
 // With the keyboard alone a body could not be hidden, nor an opacity, the
 // cable width or the section's turn changed.
 //
@@ -71,17 +71,17 @@ export const BIG_STEP = 10;
 /** What a key does to the timeline: a step of some frames (Home and End
  *  an infinite one, clamped to the run's ends), play or pause, the loop
  *  on or off (L), the frame shown pinned or let go (P), the chosen event
- *  framed in the view (F, the events' line's control: rung M.5), or
+ *  framed in the view (F, the events' line's control: 1.2.0), or
  *  nothing. */
 export type TimelineAction = { kind: "step"; frames: number } | { kind: "toggle" } | { kind: "loop" } | { kind: "pin" } | { kind: "frameEvent" };
 
 export function timelineKey(key: string, shift: boolean, slider?: { page: number }): TimelineAction | null {
   const big = shift ? BIG_STEP : 1;
   if (slider) {
-    // the track itself focused (the closing walk-through, round 2, item 3:
-    // it took no focus, so a keyboard could seek only frame by frame): a
-    // slider's keys as ARIA's slider pattern gives them, up and right
-    // forward, the page keys a page at a time
+    // the track itself focused (until 1.1.0 it took no focus, so a keyboard
+    // could seek only frame by frame): a slider's keys as ARIA's slider
+    // pattern gives them, up and right forward, the page keys a page at a
+    // time
     switch (key) {
       case "ArrowUp":
         return { kind: "step", frames: big };
@@ -104,7 +104,7 @@ export function timelineKey(key: string, shift: boolean, slider?: { page: number
       return { kind: "step", frames: Infinity };
     case " ":
       return { kind: "toggle" };
-    // the player's two toggles of rung M.3, as their titles name them
+    // the player's two toggles of 1.2.0, as their titles name them
     case "l":
     case "L":
       return { kind: "loop" };
@@ -128,11 +128,11 @@ export function pageStep(frames: number): number {
   return Math.max(BIG_STEP, Math.round(Math.max(frames - 1, 0) / 10));
 }
 
-/** Where Tab goes inside a dialog that keeps the focus (the settings: the
- *  closing walk-through, round 2, item 4, where Tab past the last control
- *  went on to the Bodies panel hidden under it): from the last control
- *  forward to the first, from the first back to the last; anywhere else
- *  null, the browser's own order.  `at` is the focused control's index
+/** Where Tab goes inside a dialog that keeps the focus (the settings, where
+ *  until 1.1.0 Tab past the last control went on to the Bodies panel hidden
+ *  under it): from the last control forward to the first, from the first back
+ *  to the last; anywhere else null, the browser's own order.  `at` is the
+ *  focused control's index
  *  among the dialog's `count` (-1 when the focus is not on one of them,
  *  which goes to the first, or with Shift the last). */
 export function wrapFocus(at: number, count: number, shift: boolean): number | null {
@@ -156,7 +156,7 @@ export const ORBIT_STEP = Math.PI / 36;
 /** One key press's pan: a twentieth of the distance to the target. */
 export const PAN_STEP = 0.05;
 /** One key press's zoom: the distance times this (in) or over it (out).
- *  A tenth a press (rung M.2; walk 6: at 0.8 "four presses go from the
+ *  A tenth a press (1.2.0: at 0.8 "four presses go from the
  *  whole winch to the carriage filling the window", 0.8^4 = 0.41 of the
  *  distance); ten presses still close in to about a third. */
 export const ZOOM_STEP = 0.9;
@@ -177,9 +177,9 @@ export function cameraKey(key: string, shift: boolean): CameraMove | null {
   return null;
 }
 
-/** What Escape does (rung M.2; rounds 1 and 3: Escape did not clear a
- *  body's read-out), the innermost thing first: inside the side column it
- *  closes the column (M.1's, the focus given back to its icon); elsewhere
+/** What Escape does (1.2.0: until then Escape did not clear a body's
+ *  read-out), the innermost thing first: inside the side column it
+ *  closes the column (the focus given back to its icon); elsewhere
  *  a measure under way loses its points, then the ruler is put away, then
  *  the chosen body is let go, then the column closes.  Null: nothing to
  *  do (the key is the page's). */
@@ -193,7 +193,7 @@ export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerO
   return s.columnOpen ? "column" : null;
 }
 
-// ---- the mouse's and the touch screen's bindings (rung B.3) -------------------
+// ---- the mouse's and the touch screen's bindings (1.5.0) -------------------
 //
 // Two schemes, chosen in Settings: Involve's, the bindings 1.4.1 had
 // (three's OrbitControls' defaults: a drag orbits, a right-drag pans, a
@@ -204,14 +204,14 @@ export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerO
 // both (Fusion has no touch binding to copy).  A double-click (or a double
 // tap) fixes the point the view turns about: on a body or a cord, at the
 // point under the pointer on what is drawn in front there (pick.ts's
-// pickWinner, as the hover and a click read it; attempt 2's defect 1: a
-// cord over a body gave the body behind); on empty space, at the model's
+// pickWinner, as the hover and a click read it, so a cord over a body
+// gives the cord, not the body behind); on empty space, at the model's
 // centre.
 //
 // OrbitControls swaps an orbit and a pan while Shift, Ctrl or Meta (Cmd)
 // is held (its onMouseDown); a dolly ignores them.  That swap is a binding
-// like any other (attempt 1's verifier, defect 2: Shift and a right-drag
-// orbited and no row said so), so every scheme has a row for each button
+// like any other (in 1.5.0 Shift and a right-drag orbited and no row said
+// so), so every scheme has a row for each button
 // with and without a modifier held (`mod`), and keys.test.ts holds the
 // table to `dragAction` both ways: every row does what it says, and every
 // (button, modifier) pair is exactly one row.
@@ -318,7 +318,7 @@ export function dragAction(scheme: MouseScheme, button: 0 | 1 | 2, held: boolean
 }
 
 /** A press that moves no further than this (CSS px) is a click or a tap,
- *  not a drag (main.ts's, before rung B.3). */
+ *  not a drag (main.ts's, before 1.5.0). */
 export const TAP_PIXELS = 10;
 
 /** Two presses that are one double-click (or double tap): the second
@@ -337,9 +337,9 @@ export function isDouble(prev: { x: number; y: number; t: number } | null, cur: 
 /** The double-click (or double tap) on the view, as main.ts feeds it:
  *  `click` at each click or tap, true on the second of a double one;
  *  `cancel` at anything between that is not a click (a drag, a press of
- *  another button), so the next click is a first one.  Attempt 1's
- *  verifier, note 7: a click, an orbit, then a click back at the first
- *  place within DOUBLE_MS was taken for a double-click and fixed a pivot. */
+ *  another button), so the next click is a first one.  Without it a click,
+ *  an orbit, then a click back at the first place within DOUBLE_MS was
+ *  taken for a double-click and fixed a pivot (1.5.0). */
 export class DoubleClick {
   private last: { x: number; y: number; t: number } | null = null;
 

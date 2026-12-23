@@ -1,18 +1,17 @@
-// The settings (rung N.7): one panel, remembered per browser, each with a
+// The settings (1.1.0): one panel, remembered per browser, each with a
 // reset.  Pure: what there is to set, its choices and default, reading a
 // stored copy back (anything unknown or garbled is the default, never an
 // error), and what "system" means for the theme and for motion; main.ts
 // draws the panel from SETTING_FIELDS and applies the values.
 //
-// The list is 1.1.0's (N.7, owner item 11's default) with the audit's
-// one addition, the defaults the controls open with (the U-7 ruling:
-// speed, cord width, mesh detail, edges; rung F.9 added the cables'
-// colouring beside them, a View control as they are), and nothing else: each is a
-// thing someone would change - a light room, a small or a large screen, a
-// shop that works in inches, a slow machine (mesh detail), a reader who
-// gets seasick (reduced motion).  It is not a place for every control:
-// the section, the camera and what is hidden stay where they are and are
-// not remembered (the U-7 ruling).
+// The list is 1.1.0's with one addition an audit of the app asked for, the
+// defaults the controls open with (playback speed, cord width, mesh detail,
+// edges; 1.7.0 added the cables' colouring beside them, a View control as
+// they are), and nothing else: each is a thing someone would change - a
+// light room, a small or a large screen, a shop that works in inches, a
+// slow machine (mesh detail), a reader who gets seasick (reduced motion).
+// It is not a place for every control: the section, the camera and what is
+// hidden stay where they are and are not remembered.
 //
 // Storage.  localStorage, which a browser may refuse (a private window, a
 // sandboxed frame, storage switched off: reading it then throws).  Every
@@ -33,7 +32,7 @@ export type MotionChoice = "system" | "reduce" | "full";
  *  cables and the springs' wire drawn this many times their diameter. */
 export const CORD_WIDTHS = ["1", "1.5", "2", "3", "4", "6", "8"];
 
-/** What the width control reads (rung F.7: an explicit "drawn N× its
+/** What the width control reads (1.7.0: an explicit "drawn N× its
  *  diameter", 1× by default, since every cable and spring is drawn at its
  *  true size; until then "Nx", over a 3 px floor). */
 export function widthLabel(v: string | number): string {
@@ -41,7 +40,7 @@ export function widthLabel(v: string | number): string {
 }
 
 /** What the cables' colouring does, in a sentence (the setting's and the
- *  View control's title, rung F.9). */
+ *  View control's title, 1.7.0). */
 export const CABLE_COLOURING_HELP =
   "Cables coloured by their tension (each at its largest now), or in the scene's colours, the route's grey where the scene gives a cable none; a scene alone, with no tension to show, is drawn in the scene's colours";
 
@@ -70,19 +69,19 @@ export interface Settings {
   /** Index into the mesh detail menu (main.ts's DETAIL_FRACTIONS). */
   detail: "0" | "1" | "2";
   edges: "on" | "off";
-  /** How a run's cables open coloured (rung F.9, the View's "colour
+  /** How a run's cables open coloured (1.7.0, the View's "colour
    *  cables by"): by their tension, a run's main reading, or by the
    *  scene's colours (the route's grey where a cable has none). */
   cableColours: CableColouring;
   /** Whether each part is drawn at the sizes the scene gives it or at the
-   *  viewer's rule's (rung AH.7, the owner's ruling Q3 (a): beside "Cable
-   *  colours" and kept as it is; partchoices.ts ruleSized). */
+   *  viewer's rule's (1.23.0, one choice for every
+   *  kind: beside "Cable colours" and kept as it is; partchoices.ts ruleSized). */
   partsDrawn: PartsDrawn;
   /** The world's direction drawn up the screen: against gravity (the
    *  scene's own up), or a world axis whatever gravity says. */
   up: "gravity" | "z" | "y" | "x";
   grid: "on" | "off";
-  /** How the mouse moves the 3-D view (rung B.3, keys.ts's table): the
+  /** How the mouse moves the 3-D view (1.5.0, keys.ts's table): the
    *  bindings 1.4.1 had, or Fusion 360's. */
   mouse: MouseScheme;
   motion: MotionChoice;
@@ -123,8 +122,8 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
     { id: "cordWidth", group: "Controls open with", label: "Cable width", help: "The cables and the springs' wire drawn this many times their diameter when a run opens (1×: their true size; under a couple of pixels a hairline carries the colour)", options: CORD_WIDTHS.map((v) => ({ value: v, label: widthLabel(v) })) },
     { id: "detail", group: "Controls open with", label: "Mesh detail", help: "The mesh detail a run opens with: each body at most that share of the server's faces, and fewer faces draw faster on a slow machine (a mesh already under a level's cap is drawn whole, so on a small run the levels can draw alike)", options: detailLabels.map((l, i) => ({ value: String(i), label: l })) },
     { id: "cableColours", group: "Controls open with", label: "Cable colours", help: CABLE_COLOURING_HELP, options: opts([["tension", "By tension"], ["scene", "The scene's"]]) },
-    // rung AH.7 (ruling Q3 (a)): beside the cables' colours, kept as they
-    // are; it applies to the run open at once, as they do
+    // 1.23.0: one choice for every kind, beside the cables' colours, kept
+    // as they are; it applies to the run open at once, as they do
     { id: "partsDrawn", group: "Controls open with", label: "Parts drawn", help: PARTS_DRAWN_HELP, options: opts([["scene", "As the scene says"], ["rule", "As the rule sizes"]]) },
     { id: "edges", group: "Controls open with", label: "Edges", help: "Whether a run opens with the parts' edges drawn", options: opts([["on", "Drawn"], ["off", "Hidden"]]) },
     { id: "up", group: "View", label: "Up", help: "The world's direction drawn up the screen: against gravity (the scene's up), or a world axis", options: opts([["gravity", "Against gravity"], ["z", "+Z"], ["y", "+Y"], ["x", "+X"]]) },
@@ -134,14 +133,14 @@ export function settingFields(speedLabels: readonly string[], detailLabels: read
 }
 
 /** The mouse setting's words: each scheme's bindings, from keys.ts's
- *  table (rung B.3), then the touch screen's. */
+ *  table (1.5.0), then the touch screen's. */
 export function mouseHelp(): string {
   const schemes = Object.keys(CAMERA_SCHEMES) as MouseScheme[];
   return `How the mouse moves the 3-D view. ${schemes.map(bindingsText).join(" ")} ${touchText()}`;
 }
 
-/** A setting's name for a screen reader (rung M.6, the stranger's walk 3,
- *  finding 12: Settings' "Playback speed" and the player's were two
+/** A setting's name for a screen reader (1.2.0, found
+ *  by a first-time user: Settings' "Playback speed" and the player's were two
  *  comboboxes of one name; so were the View's cable width, mesh detail and
  *  edges).  A control a run opens with says so; its visible label is the
  *  start of the name, as WCAG's label-in-name asks. */
@@ -243,8 +242,8 @@ export function saveSettings(store: Store | null, s: Settings): boolean {
 }
 
 /** What Settings' Up says beside the choice when the scene's gravity is
- *  not along the axis chosen (rung M.2; walk 6: "+Y" on a Z-up scene laid
- *  the relay's back plate flat over the mechanism, a grey slab, with
+ *  not along the axis chosen (1.2.0; found walking through the app: "+Y"
+ *  on a Z-up scene laid the relay's back plate flat over the mechanism, a grey slab, with
  *  nothing to say why).  Null when Up follows gravity, when the axis is
  *  gravity's (either way along it), and when there is no run or no
  *  gravity to compare with.  `gravity` is the scene's vector. */

@@ -1,9 +1,9 @@
-// The scene's couplings as the viewer draws and names them (rung U.7,
-// 1.12.0: item 5's app half; the peer is the spring, CONTRIBUTING's peer
+// The scene's couplings as the viewer draws and names them (1.12.0, the
+// viewer's half of the coupling; the peer is the spring, CONTRIBUTING's peer
 // table).
 //
-// What.  A coupling (`couplings[]`, `/api/nodes?couplings=1`, rung
-// U.6) holds `q_b - ratio q_a = d` between two bodies' joint coordinates,
+// What.  A coupling (`couplings[]`, `/api/nodes?couplings=1`,
+// 1.12.0) holds `q_b - ratio q_a = d` between two bodies' joint coordinates,
 // `d` within the backlash's band: two gears, a rack and its pinion, a
 // worm and its wheel.  It is drawn as what a maker draws for a gear pair:
 // each hinge's pitch circle about its axis, a rack's pitch line along its
@@ -16,15 +16,14 @@
 // still.  Each pitch circle carries one spoke, from its centre toward
 // the mesh point at the lay, and a rack's line carries ticks across it:
 // the spokes turn by each body's own angle (the ratio between them seen),
-// the ticks slide by the rack's travel.  Prior art (notes.md): Adams'
+// the ticks slide by the rack's travel.  Prior art: Adams'
 // gear joint draws the two pitch circles through the contact marker, its
 // rack-and-pinion joint a circle and a line; CAD gear mates draw nothing.
 //
 // The radii.  The scene gives a hinge's pitch radius (`pitch_radius_a`,
-// `pitch_radius_b`) when the ratio comes from the teeth (the owner's
-// ruling 2 (a) of 1.12.0); a coupling given by a typed `ratio` has none
-// (PROTOCOL.md).  So the radius drawn is, first that applies
-// (`pitchRadii`, and the tooltip says which):
+// `pitch_radius_b`) when the ratio comes from the teeth (1.12.0); a coupling
+// given by a typed `ratio` has none (PROTOCOL.md).  So the radius drawn is,
+// first that applies (`pitchRadii`, and the tooltip says which):
 // 1. the scene's;
 // 2. a rack's pinion with a typed ratio: the ratio itself, metres of rack
 //    a radian (its inverse written slide first) - exact, not a drawing's
@@ -41,13 +40,13 @@
 // lead over its wheel, not a quotient of radii): the tooltip says the
 // radii came from the centre distance.
 //
-// The gears (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the turning
-// parts).  The scene may say how a coupling is drawn (its display fields,
-// `CouplingInfo.display`): each side's pitch radius beside a typed ratio
-// (the owner's ruling Q2 (a): the ratio rules the solver, the radii are
-// drawn; rule 1 above takes them, and rule 3 the other side's from the
-// ratio when one is given), each side's `teeth`, the gears' `face_width`
-// and a `color`.  Where it gives them a hinge's side is drawn as a gear:
+// The gears (1.23.0, the turning parts' display fields).  The scene may
+// say how a coupling is drawn (its display fields, `CouplingInfo.display`):
+// each side's pitch radius beside a typed ratio (decided in 1.23.0: the ratio
+// rules the solver, the radii are drawn; rule 1 above takes them, and rule 3
+// the other side's from the ratio when one is given), each side's `teeth`,
+// the gears' `face_width` and a `color`.  Where it gives them a hinge's side
+// is drawn as a gear:
 // - teeth: a tooth outline round the pitch circle, `z` teeth of module
 //   m = 2 r / z, addendum m and dedendum 1.25 m (ISO 53's basic rack),
 //   each a trapezoid (a drawing that reads as a gear and counts right,
@@ -61,13 +60,13 @@
 //   across its slide;
 // - colour: its lines in it (viewer.ts), the palette's brass otherwise.
 // Every field left out is drawn by the rule above, so a scene without them
-// is drawn point for point as before (turningcases.ts, the record).
+// is drawn point for point as before (held by turningcases.ts's recorded cases).
 //
-// Sizes from the scene (rung AN.10, 2.0.0's item 4).  A coupling says what
+// Sizes from the scene (2.0.0).  A coupling says what
 // it is drawn as (`kind`: gear, rack, worm, bevel, belt) and where along its
 // axes (`z`, or a `point` of its gears' plane), and a rack or a worm its
 // `length`; each left out is the rule's, and the read-out says whose
-// (readout.ts sizeWords).  Prior art in the rung's notes: Chrono's gear
+// (readout.ts sizeWords).  Prior art: Chrono's gear
 // frames (the axial place is the coupling's, not the body's: one arbor, two
 // gears, two couplings), its pulley's two spans, Shigley's bevel cones and
 // worm's centre distance.
@@ -76,7 +75,7 @@
 //   on its own axis (a compound arbor's second gear on its gear); with
 //   `point` (body_a's frame), each hinge's centre is its foot; a rack's line
 //   moves along its pinion's axis into that plane.  Left out, the server's
-//   pitch points (U.6: the plane through body_b's origin), and a worm's
+//   pitch points (1.12.0: the plane through body_b's origin), and a worm's
 //   centres the feet of its axes' common perpendicular.
 // - The kind (`drawnKind`): the scene's where its axes fit it (a rack a
 //   hinge and a slide, a gear or a belt parallel axes, a worm or a bevel
@@ -122,7 +121,7 @@ export interface CouplingPitch {
  *  body with none, a scene the model refuses). */
 export type CouplingJoint = "hinge" | "slide" | null;
 
-/** One coupling as `/api/nodes?couplings=1` gives it (rung U.6). */
+/** One coupling as `/api/nodes?couplings=1` gives it (1.12.0). */
 export interface CouplingInfo {
   name: string;
   body_a: string;
@@ -141,13 +140,13 @@ export interface CouplingInfo {
   pitch_radius_b: number | null;
   pitch_a: CouplingPitch | null;
   pitch_b: CouplingPitch | null;
-  /** How the scene says to draw it (rung AH.5, 1.23.0: `/api/nodes?
+  /** How the scene says to draw it (1.23.0: `/api/nodes?
    *  couplings=1&display=1`, api.ts decodeDisplay): its face width, each
    *  side's teeth and pitch radius, its colour, each null where the scene
    *  gives none.  Absent (an answer asked without `display`, a server
-   *  before AH.4) is every field null: drawn by the rule. */
+   *  before 1.23.0) is every field null: drawn by the rule. */
   display?: CouplingDisplay;
-  /** What the scene says it is drawn as and where (rung AN.10: `/api/
+  /** What the scene says it is drawn as and where (2.0.0: `/api/
    *  nodes?couplings=1&sizes=1`, api.ts decodeSizes): its kind, a rack's or
    *  a worm's length, its gears' plane by `z` or `point`, each null where
    *  the scene gives none.  Absent (an answer asked without `sizes`) is
@@ -191,7 +190,7 @@ export function couplingsOf(j: unknown): CouplingInfo[] {
       pitch_a: pitch(o.pitch_a),
       pitch_b: pitch(o.pitch_b),
       display: decodeDisplay("coupling", o),
-      // rung AN.10: its sizes, where the answer was asked them
+      // 2.0.0: its sizes, where the answer was asked them
       ...(["kind", "length", "z", "point"].some((k) => k in o) ? { sizes: decodeSizes("coupling", o) } : {}),
     });
   }
@@ -277,7 +276,7 @@ export const WORM_LENGTH_RADII = 1.5;
  *  distance (r_a + r_b), split by the ratio, so they do not touch. */
 export const BELT_RADII_SHARE = 0.5;
 
-/** What a coupling is drawn as (rung AN.10): one of the scene's kinds, or
+/** What a coupling is drawn as (2.0.0): one of the scene's kinds, or
  *  the rule's two that are no kind of the scene's (pitch circles on crossed
  *  axes the scene gives no kind, two pitch lines on two slides). */
 export type DrawnKind = CouplingKindWord | "circles" | "lines";
@@ -328,7 +327,7 @@ export function closestPoints(p: V3, u: V3, q: V3, v: V3): [V3, V3] | null {
 }
 
 /** Coupling `c` with its pitch points moved to where the scene places its
- *  gears (rung AN.10, the module's header): by its `z`, or its `point`, or
+ *  gears (2.0.0, the module's header): by its `z`, or its `point`, or
  *  (a worm left unplaced) the feet of its axes' common perpendicular;
  *  otherwise `c` itself.  Everything downstream (the radii's centre
  *  distance, the shape, the mesh point) reads the moved points. */
@@ -369,7 +368,7 @@ export function placed(c: CouplingInfo, lay: (i: number) => BodyPose | null, kin
 
 /** Each side's pitch radius as drawn (null: a slide, or a side with no
  *  pitch to draw): the module's header's rules 1 to 5, in order, rule 4 by
- *  the drawn `kind` (rung AN.10: a belt's, a worm's, a bevel's).  `lay`
+ *  the drawn `kind` (2.0.0: a belt's, a worm's, a bevel's).  `lay`
  *  gives a body's pose at the lay (the scene's), `sceneSize` the model's
  *  largest extent (m). */
 export function pitchRadii(c: CouplingInfo, lay: (i: number) => BodyPose | null, sceneSize: number, kind: DrawnKind | null = null): { a: PitchRadius | null; b: PitchRadius | null } {
@@ -378,8 +377,8 @@ export function pitchRadii(c: CouplingInfo, lay: (i: number) => BodyPose | null,
   const rho = c.ratio !== null && c.ratio !== 0 ? Math.abs(c.ratio) : null;
   const fallback = DEFAULT_PITCH_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1);
   const given = (r: number | null | undefined): number | null => (r !== null && r !== undefined && r > 0 ? r : null);
-  // 1: the scene's, the radii its ratio is derived from or (rung AH.5,
-  // ruling Q2 (a)) those it draws beside a typed ratio
+  // 1: the scene's, the radii its ratio is derived from or (1.23.0)
+  // those it draws beside a typed ratio
   const ra = given(c.pitch_radius_a) ?? given(c.display?.radius_a);
   const rb = given(c.pitch_radius_b) ?? given(c.display?.radius_b);
   let a: PitchRadius | null = hingeA && ra !== null ? { radius: ra, from: "scene" } : null;
@@ -393,7 +392,7 @@ export function pitchRadii(c: CouplingInfo, lay: (i: number) => BodyPose | null,
   const pa = c.body_a_index === null ? null : lay(c.body_a_index);
   const pb = c.body_b_index === null ? null : lay(c.body_b_index);
   const d = len(sub(endAt(c.pitch_a!.point, pa), endAt(c.pitch_b!.point, pb)));
-  // rung AN.10: a worm's radii are its axes' distance, not a quotient of radii
+  // 2.0.0: a worm's radii are its axes' distance, not a quotient of radii
   if (kind === "worm") {
     const rest = (r: PitchRadius): PitchRadius => (d > r.radius ? { radius: d - r.radius, from: "centres" } : { radius: fallback, from: "viewer" });
     if (a && !b) b = rest(a);
@@ -436,7 +435,7 @@ function acrossToward(v: V3, axis: V3): V3 | null {
   return unit(sub(v, mul(axis, dot(v, axis))));
 }
 
-/** A gear's addendum and dedendum in modules (rung AH.5; ISO 53's basic
+/** A gear's addendum and dedendum in modules (1.23.0; ISO 53's basic
  *  rack): its tip circle r + m, its root circle r - 1.25 m, m = 2 r / z. */
 export const ADDENDUM_MODULES = 1;
 export const DEDENDUM_MODULES = 1.25;
@@ -497,12 +496,12 @@ export function crossedAxes(c: CouplingInfo, lay: (i: number) => BodyPose | null
  *  other side at the lay; each slide a line along its axis through its
  *  point, RACK_TURNS turns of its pinion long (of the viewer's radius for
  *  a slide coupled to a slide), ticked across toward the other side.
- *  With the scene's display fields (rung AH.5, the module's header): a
+ *  With the scene's display fields (1.23.0, the module's header): a
  *  hinge's teeth round its circle, and the face width's two faces joined
  *  along the axis (a rack's line and ticks on both faces).  None for a
  *  side whose body or pitch the answer does not give. */
 export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b: PitchRadius | null }, lay: (i: number) => BodyPose | null, sceneSize: number, kind: DrawnKind | null = null): CouplingSide[] {
-  // rung AN.10: a worm and a bevel pair are drawn as themselves
+  // 2.0.0: a worm and a bevel pair are drawn as themselves
   if (kind === "worm") return wormShape(c, radii, lay) ?? couplingShape(c, radii, lay, sceneSize);
   if (kind === "bevel") return bevelShape(c, radii, lay) ?? couplingShape(c, radii, lay, sceneSize);
   const fallback = DEFAULT_PITCH_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1);
@@ -544,7 +543,7 @@ export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b
         out.push({ body: s.body, kind: "circle", lines: plane(p) });
         return;
       }
-      // a gear (rung AH.5): a's tooth on its spoke toward b, b's gap on
+      // a gear (1.23.0): a's tooth on its spoke toward b, b's gap on
       // its spoke toward a
       const z = !crossed && s.teeth !== null ? s.teeth : null;
       const centres = faces ? faces.map((h) => add(p, mul(axis, h))) : [p];
@@ -564,7 +563,7 @@ export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b
       out.push({ body: s.body, kind: "circle", lines });
       return;
     }
-    // rung AN.10: the scene's `length`, else RACK_TURNS of its pinion
+    // 2.0.0: the scene's `length`, else RACK_TURNS of its pinion
     const half = rackLength(c, pinion) / 2;
     const rack = (q: V3): V3[][] => {
       const lines: V3[][] = [[add(q, mul(axis, -half)), add(q, mul(axis, half))]];
@@ -576,20 +575,20 @@ export function couplingShape(c: CouplingInfo, radii: { a: PitchRadius | null; b
       return lines;
     };
     // a rack's face width lies across its slide, along its pinion's axis
-    // (rung AH.5)
+    // (1.23.0)
     const e2 = cross(axis, e1);
     out.push({ body: s.body, kind: "line", lines: faces ? faces.flatMap((h) => rack(add(p, mul(e2, h)))) : rack(p) });
   });
   return out;
 }
 
-/** A rack's drawn line (m): the scene's `length` (rung AN.10), else
+/** A rack's drawn line (m): the scene's `length` (2.0.0), else
  *  RACK_TURNS turns of its pinion of radius `pinion`. */
 export function rackLength(c: Pick<CouplingInfo, "sizes">, pinion: number): number {
   return c.sizes?.length ?? RACK_TURNS * 2 * Math.PI * pinion;
 }
 
-/** A worm's drawn length (m): the scene's `length` (rung AN.10), else
+/** A worm's drawn length (m): the scene's `length` (2.0.0), else
  *  WORM_LENGTH_RADII of its wheel's pitch radius. */
 export function wormLength(c: Pick<CouplingInfo, "sizes">, wheel: number): number {
   return c.sizes?.length ?? WORM_LENGTH_RADII * wheel;
@@ -606,7 +605,7 @@ function ring(q: V3, e1: V3, e2: V3, r: number): V3[] {
   return out;
 }
 
-/** A worm and its wheel (rung AN.10), `c` placed (`placed`: its pitch
+/** A worm and its wheel (2.0.0), `c` placed (`placed`: its pitch
  *  points the feet of its axes' common perpendicular, or the scene's
  *  place): body_a the worm, a cylinder of its pitch radius about its axis
  *  through its point, `wormLength` long, its two end circles joined by
@@ -645,7 +644,7 @@ export function wormShape(c: CouplingInfo, radii: { a: PitchRadius | null; b: Pi
   ];
 }
 
-/** A bevel pair's cones at the poses `pose` (rung AN.10; Shigley, ch.
+/** A bevel pair's cones at the poses `pose` (2.0.0; Shigley, ch.
  *  13-6), `c` placed: the apex where the two axes meet (the midpoint of
  *  their common perpendicular), each side's direction from the apex along
  *  its axis toward its placed point (+axis where the point is the apex),
@@ -686,7 +685,7 @@ export function bevelCones(
   return { apex, centreA: add(apex, mul(da, A * Math.cos(ga))), centreB: add(apex, mul(db, A * Math.cos(gb))), axisA: da, axisB: db, mesh };
 }
 
-/** A bevel pair (rung AN.10): each side its pitch circle about its cone's
+/** A bevel pair (2.0.0): each side its pitch circle about its cone's
  *  centre (`bevelCones` at the lay) with a spoke toward the mesh point, and
  *  GEAR_GENERATORS lines from the apex to the circle (its pitch cone), in
  *  its body's frame.  Null where `bevelCones` is. */
@@ -710,7 +709,7 @@ export function bevelShape(c: CouplingInfo, radii: { a: PitchRadius | null; b: P
   });
 }
 
-/** A belt's two spans (rung AN.10; Chrono's pulley): the lines tangent to
+/** A belt's two spans (2.0.0; Chrono's pulley): the lines tangent to
  *  the pulleys of radius `ra` about `centreA` and `rb` about `centreB` in
  *  the plane normal to `normal` (the world, m).  With d the centres'
  *  distance, e the unit from a's to b's and f = n x e: an open belt's
@@ -769,7 +768,7 @@ export function sideAt(side: CouplingSide, pose: BodyPose | null): V3[][] {
  *  drawn here, and the popup's anchor. */
 export function meshPoint(c: CouplingInfo, radii: { a: PitchRadius | null; b: PitchRadius | null }, pose: (i: number) => BodyPose | null, kind: DrawnKind | null = null): V3 | null {
   if (c.body_a_index === null || c.body_b_index === null || !c.pitch_a || !c.pitch_b) return null;
-  // rung AN.10: a bevel pair's on the generator its cones share; a worm's on its wheel's
+  // 2.0.0: a bevel pair's on the generator its cones share; a worm's on its wheel's
   // circle toward the worm's axis
   if (kind === "bevel") {
     const g = bevelCones(c, radii, pose);
@@ -803,7 +802,7 @@ export function meshPoint(c: CouplingInfo, radii: { a: PitchRadius | null; b: Pi
 /** A coupling's state in its band at a frame (the run's `coupling_force`
  *  and `coupling_d`): with no backlash, meshed; with one, "in the band"
  *  where the row is open (its multiplier exactly 0: the solver writes
- *  0.0 there, rung U.4, so no tolerance is needed), else at the edge the
+ *  0.0 there, 1.12.0, so no tolerance is needed), else at the edge the
  *  sign of d names.  Null where the frame's numbers are not known. */
 export type BandState = "meshed" | "in the band" | "at the upper edge" | "at the lower edge";
 
@@ -856,7 +855,7 @@ export function radiiWords(radii: { a: PitchRadius | null; b: PitchRadius | null
   return `${what} ${sizes}, from the ratio`;
 }
 
-/** How the scene says the coupling is drawn, in words (rung AH.5): its
+/** How the scene says the coupling is drawn, in words (1.23.0): its
  *  face width, each side's teeth (with "not drawn on crossed axes" where
  *  they are not), its colour (not `colour`: the tooltip, whose last line
  *  says the colour and whose); null where the scene gives none of them, so
@@ -886,7 +885,7 @@ export const KIND_WORDS: Readonly<Record<DrawnKind, string>> = {
   lines: "two pitch lines",
 };
 
-/** The scene's fields each kind's drawing reads (rung AN.10): what
+/** The scene's fields each kind's drawing reads (2.0.0): what
  *  `docs/viewer.md`'s "What the scene controls" lists as its sizes, one row
  *  a kind (symbols.ts).  `kind` and `draw` change every row. */
 export const COUPLING_KIND_SIZES: Readonly<Record<CouplingKindWord, readonly string[]>> = {
@@ -897,7 +896,7 @@ export const COUPLING_KIND_SIZES: Readonly<Record<CouplingKindWord, readonly str
   belt: ["pitch_radius_a", "pitch_radius_b", "face_width", "z", "point"],
 };
 
-/** The sizes coupling `c` is drawn at (rung AN.10), each the scene's or the
+/** The sizes coupling `c` is drawn at (2.0.0), each the scene's or the
  *  rule's (readout.ts): its kind (`kd`, `drawnKind`), its gears' plane (`z`
  *  along its first hinge's axis, a `point` in body_a's frame, or the rule's:
  *  the plane through body_b's origin, a worm's at its axes' closest
@@ -947,7 +946,7 @@ export function couplingTip(
   lines.push(bandWords(bandState(c.backlash, force, at?.d ?? null), c.backlash, fmt.d));
   const r = radii ? radiiWords(radii, fmt.length) : null;
   if (r) lines.push(r);
-  // rung AN.10: its kind, place and length, each the scene's or the rule's (before its gear
+  // 2.0.0: its kind, place and length, each the scene's or the rule's (before its gear
   // words, which main.ts's colour line follows)
   if (sizes) lines.push(sizes);
   const drawn = drawnWords(c, fmt.length, crossed, false);
@@ -962,8 +961,8 @@ export function effWords(eta: number): string {
 
 /** A coupling's d (and its backlash) in its driven body's coordinate's
  *  unit: a length on a slide, in the settings' unit (`fmtLength`), and on a
- *  hinge degrees to three significant figures (rung U.8: U.7's verifier's
- *  minor note 4 moved it here from main.ts, which only wires). */
+ *  hinge degrees to three significant figures (1.12.0: here, not in
+ *  main.ts, which only wires). */
 export function fmtCouplingD(c: CouplingInfo, fmtLength: (m: number) => string): (v: number) => string {
   return (v) => (c.joint_b === "slide" ? fmtLength(v) : `${Number(((v * 180) / Math.PI).toPrecision(3))} deg`);
 }
@@ -973,7 +972,7 @@ export function fmtCouplingD(c: CouplingInfo, fmtLength: (m: number) => string):
 export function couplingWords(c: CouplingInfo, fmtLength: (m: number) => string, fmtD: (v: number) => string): { detail: string; title: string } {
   const joint = (j: CouplingJoint): string => j ?? "no joint";
   const parts = [`coupling from ${c.body_a} (${joint(c.joint_a)}) to ${c.body_b} (${joint(c.joint_b)})`, ratioWords(c, fmtLength), `efficiency ${effWords(c.efficiency)}`, c.backlash > 0 ? `backlash ${fmtD(c.backlash)}` : "no backlash"];
-  // rung AH.5: how the scene draws it, where it says
+  // 1.23.0: how the scene draws it, where it says
   const drawn = drawnWords(c, fmtLength);
   if (drawn) parts.push(drawn);
   return { detail: ratioWords(c, fmtLength), title: `${c.name}: ${parts.join(", ")}` };
@@ -988,7 +987,7 @@ export interface FrameCouplings {
   loss: number[];
 }
 
-/** `/api/turns?couplings=1`'s `couplings` (rung U.6, PROTOCOL.md "The
+/** `/api/turns?couplings=1`'s `couplings` (1.12.0, PROTOCOL.md "The
  *  couplings' series"), a frame at a time as the runners' are: null when
  *  the answer has no `couplings` list; a value that is not a number, or a
  *  column shorter than the answer's `count`, is NaN. */
@@ -1003,7 +1002,7 @@ export function decodeCouplings(j: unknown): { names: string[]; frames: FrameCou
   return { names: list.map((s) => (typeof s?.name === "string" ? s.name : "")), frames };
 }
 
-/** A coupling's read-out at a frame (rung U.7, the spring's peer: selected,
+/** A coupling's read-out at a frame (1.12.0, the spring's peer: selected,
  *  it is read out on the card as a spring is, and compared with the pinned
  *  frame, compare.ts): what it carries (`force`, N or N m on body_b), its
  *  `d` and band state, its loss since t = 0 (J), its ratio and efficiency;
@@ -1030,12 +1029,12 @@ export function couplingReadout(
     `loss since t = 0: ${loss === null ? (o.scene ? "none in a scene alone" : "-") : fmtJ(loss)}`,
     `${ratioWords(c, fmt.length)}, efficiency ${effWords(c.efficiency)}`,
   ];
-  // rung AH.5: its display fields named, where the scene gives them
+  // 1.23.0: its display fields named, where the scene gives them
   const r = radii ? radiiWords(radii, fmt.length) : null;
   if (r && radii && [radii.a, radii.b].some((x) => x?.from === "scene") && c.display && (c.display.radius_a !== null || c.display.radius_b !== null)) lines.push(r);
   const drawn = drawnWords(c, fmt.length, crossed);
   if (drawn) lines.push(drawn);
-  // rung AN.10: its kind, place and length, each the scene's or the rule's
+  // 2.0.0: its kind, place and length, each the scene's or the rule's
   if (sizes) lines.push(sizes);
   const values: ElementValue[] = [
     { label: what, value: force, fmt: fmtF },

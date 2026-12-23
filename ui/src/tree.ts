@@ -1,4 +1,4 @@
-// The file tree (rung N.2): what the server serves, as folders on disk.
+// The file tree (1.1.0): what the server serves, as folders on disk.
 //
 // The run drop-down this replaces was a flat list of names; with a folder
 // of sweeps, containers and scenes it did not show where anything was.
@@ -28,7 +28,7 @@
 // its name and expands on its arrow, as any tree in a file manager does.
 // So does a folder holding one run and the scenes it was made from (an
 // example's `.isim`, `.iscene` and unpacked `scene/`): the folder opens the
-// run, the scenes are its parts (`group`, rung M.3).
+// run, the scenes are its parts (`group`, 1.2.0).
 //
 // Everything here is pure: the DOM is `filetree.ts`'s, the wiring
 // `main.ts`'s.  Ids are kept exactly as the server gives them (they may
@@ -107,8 +107,8 @@ const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 
 /** A container's extension, in lower case only, as the server reads one
  *  (`involve-container`'s `Format::of_path`): a `.ISIM` is not a
- *  container there, so it is not one here (N.2 lowered the case; N.6
- *  made the two agree). */
+ *  container there, so it is not one here (1.1.0 first lowered the case,
+ *  then made the two agree). */
 function extOf(name: string): ContainerExt | null {
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
@@ -242,15 +242,15 @@ export function buildTree(roots: readonly string[], runs: readonly RunListing[])
   return out;
 }
 
-/** A folder that is one run and its scenes made one item (rung M.3; walk
- *  6: each of the examples showed three rows, `arm.iscene`, `arm.isim` and
- *  the unpacked `scene/`, with nothing to say they are one mechanism).  A
- *  folder below a root, not itself an item, whose children are all items
- *  with nothing under them, one of them with frames (the run) and the rest
- *  scenes alone (the scene it was made from, unpacked or packed), opens
- *  that run on a click of its name and holds the scenes as its parts.  A
- *  folder of several runs (a sweep), of scenes alone, or of a run alone is
- *  as it was. */
+/** A folder that is one run and its scenes made one item (1.2.0;
+ *  found walking through the app: each of the examples showed three rows,
+ *  `arm.iscene`, `arm.isim` and the unpacked `scene/`, with nothing to say
+ *  they are one mechanism).  A folder below a root, not itself an item,
+ *  whose children are all items with nothing under them, one of them with
+ *  frames (the run) and the rest scenes alone (the scene it was made from,
+ *  unpacked or packed), opens that run on a click of its name and holds the
+ *  scenes as its parts.  A folder of several runs (a sweep), of scenes
+ *  alone, or of a run alone is as it was. */
 function group(nodes: TreeNode[]): void {
   for (const n of nodes) {
     group(n.children);
@@ -284,7 +284,7 @@ function matcher(query: string): ((n: TreeNode) => boolean) | null {
  *  items that match, not those kept only as a way to one (a folder that
  *  is itself an item, a sweep that is a run, kept for a match under it).
  *  Counted with countLeaves on the filtered tree, such a folder was a
- *  match too (N.2's count; closed in N.6).  An empty query: every item. */
+ *  match too (the first count, fixed within 1.1.0).  An empty query: every item. */
 export function countMatches(nodes: readonly TreeNode[], query: string): number {
   const matches = matcher(query);
   if (!matches) return countLeaves(nodes);
@@ -506,9 +506,8 @@ export class OpenFolders {
  *  Tops are on the page (getBoundingClientRect's).  The file tree scrolls
  *  to the open run with this rather than `scrollIntoView`, because in
  *  Chromium that moves the page's Tab starting point to the item: the
- *  first Tab after a run opened went to the panel after the tree (the
- *  closing walk-through, round 3, item 3: "the first Tab lands in the
- *  Bodies panel"). */
+ *  first Tab after a run opened went to the panel after the tree (found
+ *  walking through the app: "the first Tab lands in the Bodies panel"). */
 export function nearestScroll(scrollTop: number, boxTop: number, boxHeight: number, itemTop: number, itemHeight: number): number {
   const above = itemTop - boxTop;
   const below = itemTop + itemHeight - (boxTop + boxHeight);

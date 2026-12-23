@@ -1,5 +1,5 @@
-// The panels over the 3-D view drawn into a picture of it (rung M.3, "image
-// out ... with or without panels").  The browser gives a page no picture
+// The panels over the 3-D view drawn into a picture of it (1.2.0: the
+// image out, with or without the panels).  The browser gives a page no picture
 // of its own DOM, so the panels are drawn again here from what the page
 // has laid out: each element's box (its background, a gradient's stops, a
 // border), each line of its text where the browser put it (a word at a

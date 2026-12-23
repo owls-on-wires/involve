@@ -1,4 +1,4 @@
-// The ruler (rung M.2, 1.2.0; the minimum list's "a ruler: measure a
+// The ruler (1.2.0; asked for as "a ruler: measure a
 // distance or an angle in the picture").  Pure: main.ts feeds it the
 // pointer's candidates and clicks, viewer.ts draws the points and lines,
 // the View's Measure section and a label in the 3-D view read it out.
@@ -41,8 +41,8 @@ export interface Candidate extends Snap {
   y: number;
 }
 
-/** A cord's points the ruler offers to snap to (rung AE.5, goal-v1.18.0's
- *  AB.7 note 4): its polyline's points (x, y, z in a row, as a frame and a
+/** A cord's points the ruler offers to snap to (1.21.0, after
+ *  1.18.0's closed cords): its polyline's points (x, y, z in a row, as a frame and a
  *  route give them), each once.  A closed cord's polyline holds its first
  *  point again at its end (PROTOCOL.md, "A belt"; rope.ts layRope), which
  *  offered point 0 twice, the second named as the last point; so a closed
@@ -169,7 +169,7 @@ export function rulerText(r: Ruler, at: readonly V3[], length: (m: number) => st
     };
   }
   // an angle whose corner lies on one of its ends (three clicks on one
-  // frame): no angle to read, and said so (M.2's verifier: the prompt
+  // frame): no angle to read, and said so (found in 1.2.0: the prompt
   // indexed past its list and asked for "a point" again)
   if (r.mode === "angle" && r.points.length === n) {
     return {

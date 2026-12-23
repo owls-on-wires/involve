@@ -1,6 +1,6 @@
 // The Involve viewer: wires the server's data (api.ts, frames.ts) to the
 // 3-D view (viewer.ts), the file tree (filetree.ts) and the workbench shell
-// (rung M.1: the activity bar, the side column, the player).  View only: nothing here changes a
+// (1.2.0: the activity bar, the side column, the player).  View only: nothing here changes a
 // run.  ?run=ID&frame=N in the address bar opens a run at a frame (and is
 // kept up to date, so a view can be shared or reloaded; address.ts says
 // when it is written and when a run adds a history entry).  What a key
@@ -100,9 +100,9 @@ interface State {
   asked: { id: string; frame: number } | null; // the run and frame last asked for (a retry asks again: B-7)
   meshNote: string | null; // the meshes' progress, or why some did not load (U-11, B-8)
   meshNoteError: boolean;
-  // rung N.6 (F-3, F-1): the body under the pointer in the view, and the
+  // 1.1.0 (F-3, F-1): the body under the pointer in the view, and the
   // one whose row the pointer (or the keyboard's focus) is on - either
-  // marks it.  Rung F.8: what is selected for the read-out, a body, a
+  // marks it.  1.7.0: what is selected for the read-out, a body, a
   // cable or a spring (selection.ts), and whether the plot's quantity is
   // the selection's default (the user's own choice is never replaced)
   selection: Selection | null;
@@ -111,37 +111,37 @@ interface State {
   rowHover: number | null;
   plot: Quantity | null; // F-2: what the strip plots, or nothing
   eventShown: number | null; // the event chosen, written under the track
-  // rung M.2: what the run's events are matched against (eventmark.ts)
+  // 1.2.0: what the run's events are matched against (eventmark.ts)
   markNames: MarkNames | null;
   // the ruler (ruler.ts): its mode and points
   ruler: Ruler;
-  // rung M.3: playback goes round from the end; the frame pinned beside
+  // 1.2.0: playback goes round from the end; the frame pinned beside
   // the one shown (compare.ts), or none
   loop: boolean;
   pin: number | null;
-  // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), drawn
+  // 1.6.0: the scene's springs (/api/nodes?springs=1), drawn
   // and named under the pointer
   springs: SpringInfo[];
-  // rung F.5 (1.7.0): the spring whose row the pointer (or the keyboard's
+  // 1.7.0: the spring whose row the pointer (or the keyboard's
   // focus) is on in the column, and the spring under the pointer in the
   // view; either marks it in both (components.ts, hovered)
   springRowHover: number | null;
   springViewHover: number | null;
-  // rung J.6 (1.9.0): the scene's twisted segments (/api/nodes?twists=1),
+  // 1.9.0: the scene's twisted segments (/api/nodes?twists=1),
   // each drawn as its fabric's tube and named under the pointer
   twists: TwistInfo[];
-  // rung K.8 (1.10.0): the scene's runners (runner.ts runnersOf, from the
+  // 1.10.0: the scene's runners (runner.ts runnersOf, from the
   // cords' nodes), each drawn as a collar at its place on its sleeve and
   // named under the pointer
   runners: RunnerInfo[];
-  // rung U.7 (1.12.0): the scene's couplings (/api/nodes?couplings=1),
+  // 1.12.0: the scene's couplings (/api/nodes?couplings=1),
   // drawn as their pitch circles and lines (coupling.ts), the spring's
   // peer: named under the pointer, listed with show and hide, selected,
   // plotted and exported; the one whose row or lines the pointer is on
   couplings: CouplingInfo[];
   couplingRowHover: number | null;
   couplingViewHover: number | null;
-  // rung W.7 (1.13.0): the scene's pins and slots (/api/nodes?pins=1,
+  // 1.13.0: the scene's pins and slots (/api/nodes?pins=1,
   // pin.ts pinsOf: the pins then the slots), each drawn as its pin and a
   // slot's line, the spring's peer: named under the pointer with its
   // reaction, listed with show and hide, selected, plotted and exported;
@@ -150,19 +150,19 @@ interface State {
   pins: PinInfo[];
   pinRowHover: number | null;
   pinViewHover: number | null;
-  // rung X.7 (1.14.0): the scene's screws (/api/nodes?screws=1, screw.ts),
+  // 1.14.0: the scene's screws (/api/nodes?screws=1, screw.ts),
   // each drawn as its pitch line, carried by its body's row; and its joint
   // springs (/api/nodes?joint_springs=1, jointspring.ts), each a coil about
   // its joint's axis, the spring's peer: rows in Springs after the point
   // springs', the one whose row or coil the pointer is on
   screws: ScrewInfo[];
   /** The glyphs drawn for the bodies with no mesh (glyphs.ts planGlyphs):
-   *  their sheaves' and drums' display fields named (rung AH.5). */
+   *  their sheaves' and drums' display fields named (1.23.0). */
   glyphs: Glyph[];
   jointSprings: JointSpringInfo[];
   jsRowHover: number | null;
   jsViewHover: number | null;
-  // rung Y.8 (1.15.0): the scene's contacts (/api/nodes?contacts=1,
+  // 1.15.0: the scene's contacts (/api/nodes?contacts=1,
   // contact.ts), each drawn as a mark at its point while closed, the
   // spring's peer: named under the pointer with its normal force, friction
   // and gap, listed with show and hide, selected, plotted and exported;
@@ -170,7 +170,7 @@ interface State {
   contacts: ContactInfo[];
   contactRowHover: number | null;
   contactViewHover: number | null;
-  // rung Z.7 (1.16.0): the scene's laws (/api/nodes?laws=1, law.ts), each
+  // 1.16.0: the scene's laws (/api/nodes?laws=1, law.ts), each
   // drawn as its profile on body_a with the follower's point on body_b,
   // the contact's peer: named under the pointer with its force and state,
   // listed with show and hide, selected, plotted and exported; the one
@@ -178,7 +178,7 @@ interface State {
   laws: LawInfo[];
   lawRowHover: number | null;
   lawViewHover: number | null;
-  // rung AD.7 (1.20.0): the scene's force laws (/api/nodes?forces=1,
+  // 1.20.0: the scene's force laws (/api/nodes?forces=1,
   // forcelaw.ts), each drawn as its glyph between its points, the spring's
   // peer: named under the pointer with its force and length, listed with
   // show and hide, selected, plotted and exported; the one whose row or
@@ -186,21 +186,21 @@ interface State {
   forces: ForceInfo[];
   forceRowHover: number | null;
   forceViewHover: number | null;
-  // rung AH.1 (1.23.0): the scene's stops (/api/nodes?stops=1, stop.ts),
+  // 1.23.0: the scene's stops (/api/nodes?stops=1, stop.ts),
   // each drawn as a block behind each of its faces, the contact's peer:
   // named under the pointer with its force, listed with show and hide,
   // selected and read out; the one whose row or blocks the pointer is on
   stops: StopInfo[];
   stopRowHover: number | null;
   stopViewHover: number | null;
-  // rung AN.11 (2.0.0's item 4): the scene's loads (/api/nodes?loads=1,
+  // 2.0.0: the scene's loads (/api/nodes?loads=1,
   // loads.ts), each drawn as an arrow at its point, the stop's peer: named
   // under the pointer with its force, listed with show and hide; the one
   // whose row or arrow the pointer is on
   loads: LoadInfo[];
   loadRowHover: number | null;
   loadViewHover: number | null;
-  // attempt 4: the span the loads are read over (the run's frames', or a
+  // 2.0.0: the span the loads are read over (the run's frames', or a
   // scene alone's [0, duration]) and the largest load over it, F_max, one
   // number for the arrows, the rows, the tooltip and the read-out
   loadSpan: LoadSpan;
@@ -225,7 +225,7 @@ const S: State = {
 
 // ---- status line ---------------------------------------------------------
 
-// The progress shown under the status line (rung N.7: a loading state
+// The progress shown under the status line (1.1.0: a loading state
 // shows progress rather than a blank): a fraction done, "busy" while
 // waiting with nothing to count (a run's first frames), or none.
 let progress: number | "busy" | null = null;
@@ -260,7 +260,7 @@ function status(msg: string | null, error = false): void {
 
 const errText = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 
-// ---- the error page (rung V.5) ---------------------------------------------
+// ---- the error page (1.0.0) ---------------------------------------------
 
 /** The error page over the view: the run, the server's own words, what it
  *  means, and a retry; `null` hides it. */
@@ -278,8 +278,8 @@ function runError(id: string | null, e: unknown = null): void {
   $("runErrorRun").textContent = id;
   $("runErrorDetail").textContent = errText(e);
   $("runErrorHint").textContent = errorHint(code, errText(e), id, what);
-  // an address that names no run opens the files, where the runs are (rung
-  // M.6); a wide window only, as a narrow one's column covers the page
+  // an address that names no run opens the files, where the runs are
+  // (1.2.0); a wide window only, as a narrow one's column covers the page
   if (runNotFound(code, errText(e)) && !narrow && activeOf(panels) !== "files") {
     panels = only("files");
     applyPanels();
@@ -291,7 +291,7 @@ function runError(id: string | null, e: unknown = null): void {
   console.warn(`${id}: ${errText(e)}`); // data, not a bug: a warning
 }
 
-// ---- the file tree (rung N.2: tree.ts builds it, filetree.ts draws it) -------
+// ---- the file tree (1.1.0: tree.ts builds it, filetree.ts draws it) -------
 
 // A click or Enter on an item opens it; an unreadable one too, onto its
 // error page (the server's own words, as a run that fails while loading).
@@ -322,7 +322,7 @@ async function refreshList(): Promise<void> {
   }
 }
 
-// ---- the column "Components" (Serenity's component list; rung F.5) ---------
+// ---- the column "Components" (Serenity's component list; 1.7.0) ---------
 
 /** The column's sections for the run (components.ts): their counts, and
  *  the bodies', cables' and springs' rows. */
@@ -340,9 +340,9 @@ function fillBodyList(run: RunSummary): void {
     // named by its body (U-4: every box read "show / hide")
     cb.title = `show / hide ${b.name}`;
     cb.setAttribute("aria-label", `show ${b.name}`);
-    // the row's box and the popup's set the same state (rung L.3: setBodyShown)
+    // the row's box and the popup's set the same state (1.8.0: setBodyShown)
     cb.addEventListener("change", () => setBodyShown(i, cb.checked));
-    // the colour it is drawn in and where it came from (rung F.9:
+    // the colour it is drawn in and where it came from (1.7.0:
     // paintSwatches, the scene's or the kind's)
     const sw = swatch("bodies", b.name);
     // the name chooses the body for the read-out (F-1, F-3): a button, so
@@ -350,7 +350,7 @@ function fillBodyList(run: RunSummary): void {
     const name = document.createElement("button");
     name.type = "button";
     name.className = "component-name";
-    // a chained body says what it is on (rung M.4b): "hinge on Upper"
+    // a chained body says what it is on (1.2.0): "hinge on Upper"
     name.innerHTML = `${esc(b.name)}<span class="component-kind">${esc(kindWords(b))}</span>`;
     name.setAttribute("aria-pressed", "false");
     name.title = bodyRowTitle(b, i);
@@ -368,9 +368,9 @@ function fillBodyList(run: RunSummary): void {
     op.max = "1";
     op.step = String(OPACITY_STEP);
     op.value = "1";
-    // rung L.5: the title no longer promises reach.  Until 1.8.0 it read
+    // the title no longer promises reach.  Until 1.8.0 it read
     // "lower it to see the cables inside", and a cord seen through a faded
-    // body was the pointer's; since rung L.1 what is drawn takes the click
+    // body was the pointer's; since 1.8.0 what is drawn takes the click
     // at any opacity above 0, so fading is for looking and hiding (the
     // row's box, the popup's Hide) is for reaching what is inside
     op.title = "opacity (lower it to see inside; hide it to reach what is inside)";
@@ -378,7 +378,7 @@ function fillBodyList(run: RunSummary): void {
     const ov = document.createElement("span");
     ov.className = "component-opacity-value";
     ov.textContent = "100%";
-    // the row's slider and the popup's set the same state (rung L.3:
+    // the row's slider and the popup's set the same state (1.8.0:
     // setOpacity, which also keeps it for a reload)
     op.addEventListener("input", () => setOpacity(i, Number(op.value)));
     item.append(cb, sw, name, op, ov);
@@ -397,11 +397,11 @@ function fillBodyList(run: RunSummary): void {
     cb.checked = true;
     cb.title = `show / hide ${c.name}`;
     cb.setAttribute("aria-label", `show ${c.name}`);
-    // the row's box and the popup's set the same state (rung L.4:
+    // the row's box and the popup's set the same state (1.8.0:
     // setCableShown)
     cb.addEventListener("change", () => setCableShown(j, cb.checked));
-    // the name chooses the cord for the read-out, as a body's does (rung
-    // F.8): a button, so the keyboard and a tap reach it; again, it lets go
+    // the name chooses the cord for the read-out, as a body's does
+    // (1.7.0): a button, so the keyboard and a tap reach it; again, it lets go
     const name = document.createElement("button");
     name.type = "button";
     name.className = "component-name";
@@ -416,31 +416,31 @@ function fillBodyList(run: RunSummary): void {
 
   fillSpringList();
   $("springCount").textContent = count("springs");
-  // rung U.7: the couplings after the springs, their peer
+  // 1.12.0: the couplings after the springs, their peer
   fillCouplingList();
   $("couplingCount").textContent = count("couplings");
-  // rung W.7: the pins and slots after the couplings
+  // 1.13.0: the pins and slots after the couplings
   fillPinList();
   $("pinCount").textContent = count("pins");
-  // rung Y.8: the contacts after the pins
+  // 1.15.0: the contacts after the pins
   fillContactList();
   $("contactCount").textContent = count("contacts");
-  // rung Z.7: the laws after the contacts
+  // 1.16.0: the laws after the contacts
   fillLawList();
   $("lawCount").textContent = count("laws");
-  // rung AD.7: the force laws after the laws
+  // 1.20.0: the force laws after the laws
   fillForceList();
   $("forceCount").textContent = count("forces");
-  // rung AH.1: the stops after the force laws
+  // 1.23.0: the stops after the force laws
   fillStopList();
   $("stopCount").textContent = count("stops");
-  // rung AN.11: the loads after the stops
+  // 2.0.0: the loads after the stops
   fillLoadList();
   $("loadCount").textContent = count("loads");
   paintSwatches();
 }
 
-// ---- the colours (rung F.9: colours from the scene) -------------------------
+// ---- the colours (1.7.0: colours from the scene) -------------------------
 
 /** How the cables are coloured now (the View's menu, the setting's
  *  default when a run opens). */
@@ -454,11 +454,11 @@ function colourUses(): Record<ColumnKind, ColourUse[]> | null {
   const run = S.run;
   if (!run) return null;
   const uses = columnColours(run, S.springs, cableColouring(), run.kind !== "trajectory", PALETTES[theme], S.couplings, S.pins, S.jointSprings, S.contacts, S.laws, S.forces, S.stops, S.loads);
-  // rung AH.7: a row's colour for the session over all of them
+  // 1.23.0: a row's colour for the session over all of them
   return chosenCount(colourChoices) ? withSessionColours(uses, rowColours(colourChoices, rowNames())) : uses;
 }
 
-// ---- the Components panel's choices (rung AH.7, partchoices.ts) ---------------
+// ---- the Components panel's choices (1.23.0, partchoices.ts) ---------------
 
 /** The open run's answers as the server gave them, for "Parts drawn" to
  *  draw from again (relayParts); null before a run's are in. */
@@ -525,7 +525,7 @@ function useOf(kind: ColumnKind, i: number): ColourUse {
 }
 const bodyUse = (i: number): ColourUse => useOf("bodies", i);
 
-/** A row's swatch: what paintSwatches colours; over it (rung AH.7), the
+/** A row's swatch: what paintSwatches colours; over it (1.23.0), the
  *  row's colour for the session, a colour input as large as the swatch
  *  and unseen, so a click on the swatch opens the system's colour picker
  *  and the row keeps its width.  The swatch is a group named by its
@@ -563,7 +563,7 @@ function paintSwatches(): void {
       sw.setAttribute("aria-label", words);
       sw.dataset.source = u.source;
       sw.dataset.colour = u.colour ?? "";
-      // rung AH.7: the row's colour control, at the colour drawn (a cable
+      // 1.23.0: the row's colour control, at the colour drawn (a cable
       // by its tension: black, the picker's own start) and named by its row
       const pick = sw.querySelector<HTMLInputElement>(".component-pick");
       if (pick) {
@@ -579,7 +579,7 @@ function paintSwatches(): void {
   }
 }
 
-/** The View's "colour cables by" (rung F.9): the cables drawn again, the
+/** The View's "colour cables by" (1.7.0): the cables drawn again, the
  *  column's swatches and words, the legend and the hover say it. */
 function setCableColouring(by: CableColouring): void {
   viewer.setCableColouring(by);
@@ -590,7 +590,7 @@ function setCableColouring(by: CableColouring): void {
   updateTooltip();
 }
 
-/** The springs' rows (rung F.5, 1.7.0; the peer rule, CONTRIBUTING's
+/** The springs' rows (1.7.0; the peer rule, CONTRIBUTING's
  *  "Adding a capability": a spring listed with show and hide as a cord
  *  is): a show box, the name with its stiffness, and the pointer on a row
  *  marking the drawn spring as the pointer on the spring marks its row. */
@@ -607,10 +607,10 @@ function fillSpringList(): void {
     cb.checked = true;
     cb.title = `show / hide ${s.name}`;
     cb.setAttribute("aria-label", `show ${s.name}`);
-    // the row's box and the popup's set the same state (rung L.4:
+    // the row's box and the popup's set the same state (1.8.0:
     // setSpringShown)
     cb.addEventListener("change", () => setSpringShown(k, cb.checked));
-    // a button (rung F.8): it chooses the spring for the read-out, as a
+    // a button (1.7.0): it chooses the spring for the read-out, as a
     // body's name does, and the keyboard reaches the hover a pointer gives
     const name = document.createElement("button");
     name.type = "button";
@@ -625,7 +625,7 @@ function fillSpringList(): void {
     item.append(cb, swatch("springs", s.name), name);
     sl.appendChild(item);
   });
-  // rung X.7: the joint springs' rows after the point springs', the
+  // 1.14.0: the joint springs' rows after the point springs', the
   // spring's peer (a class of their own tells them apart: selection.ts
   // kindRows)
   S.jsRowHover = null;
@@ -665,7 +665,7 @@ function fillSpringList(): void {
 function springRowWords(el: HTMLElement, s: SpringInfo, k: number): void {
   const w = springWords(s, (m) => fmtLength(m));
   el.innerHTML = `${esc(s.name)}<span class="component-kind">${esc(w.detail)}</span>`;
-  // its colour where the kind is named (rung F.9)
+  // its colour where the kind is named (1.7.0)
   el.title = `${w.title}, ${colourWords(useOf("springs", k))}. Click to read its force and length`;
 }
 
@@ -690,7 +690,7 @@ function markSprings(): void {
   document.querySelectorAll<HTMLElement>(kindRows("spring")).forEach((row, k) => row.classList.toggle("hovered", k === h));
 }
 
-// ---- the joint springs (rung X.7, 1.14.0; the spring's peer surfaces) -------
+// ---- the joint springs (1.14.0; the spring's peer surfaces) -------
 
 /** A joint spring's row: its name and stiffness, its joint, damping, rest
  *  and travel in its title (jointspring.ts jointSpringWords). */
@@ -780,7 +780,7 @@ function jointSpringReadingAt(k: number, f: { jointSprings?: { moment: ArrayLike
   return at === null ? { moment: null, q: null } : { moment: num(f?.jointSprings?.moment[at.index]), q: num(f?.jointSprings?.q[at.index]) };
 }
 
-/** The couplings' rows (rung U.7, 1.12.0; the spring's peer surfaces): a
+/** The couplings' rows (1.12.0; the spring's peer surfaces): a
  *  show box, the name with its ratio, and the pointer on a row marking
  *  the drawn coupling as the pointer on its lines marks its row. */
 function fillCouplingList(): void {
@@ -877,26 +877,26 @@ function plotCouplings(): PlotCoupling[] | null {
 }
 
 /** A line's points on screen for the popup's anchor: a cable's or a
- *  spring's (rung L.4), a coupling's lines (rung U.7), a pin's ends and a
- *  slot's line (rung W.7). */
+ *  spring's (1.8.0), a coupling's lines (1.12.0), a pin's ends and a
+ *  slot's line (1.13.0). */
 function lineAnchor(kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop" | "load", index: number): ({ x: number; y: number } | null)[] {
-  // rung AN.11 (attempt 4): a load's arrow
+  // 2.0.0: a load's arrow
   if (kind === "load") return viewer.loadAnchorPoints(index);
-  // rung AH.1: a stop's blocks
+  // 1.23.0: a stop's blocks
   if (kind === "stop") return viewer.stopAnchorPoints(index);
-  // rung AD.7: a force law's glyph
+  // 1.20.0: a force law's glyph
   if (kind === "force_law") return viewer.forceAnchorPoints(index);
-  // rung Z.7: a law's profile and its follower's point
+  // 1.16.0: a law's profile and its follower's point
   if (kind === "law") return viewer.lawAnchorPoints(index);
   if (kind === "pin") return viewer.pinAnchorPoints(index);
-  // rung Y.8: a contact's mark
+  // 1.15.0: a contact's mark
   if (kind === "contact") return viewer.contactAnchorPoints(index);
-  // rung X.7: a joint spring's coil
+  // 1.14.0: a joint spring's coil
   if (kind === "joint_spring") return viewer.jointSpringAnchorPoints(index);
   return kind === "coupling" ? viewer.couplingAnchorPoints(index) : viewer.lineAnchorPoints(kind, index);
 }
 
-// ---- the pins and slots (rung W.7, 1.13.0; the spring's peer surfaces) ------
+// ---- the pins and slots (1.13.0; the spring's peer surfaces) ------
 
 /** The pins' and slots' rows: a show box, the name with its kind, and the
  *  pointer on a row marking the drawn pin as the pointer on the pin marks
@@ -993,14 +993,14 @@ function plotPins(): PlotPin[] | null {
 }
 
 /** The run's contacts as the plot names them, in the series' order (the
- *  store's `contactNames`, rung Y.8); null while the series has not named
+ *  store's `contactNames`, 1.15.0); null while the series has not named
  *  them. */
 function plotContacts(): string[] | null {
   return S.store?.contactNames ?? null;
 }
 
 /** The run's laws as the plot names them, in the series' order (the
- *  store's `lawNames`, rung Z.7), each with whether its body_b is a slide;
+ *  store's `lawNames`, 1.16.0), each with whether its body_b is a slide;
  *  null while the series has not named them. */
 function plotLaws(): PlotLaw[] | null {
   const names = S.store?.lawNames;
@@ -1012,7 +1012,7 @@ function plotLaws(): PlotLaw[] | null {
 }
 
 /** The run's force laws as the plot names them, in the series' order (the
- *  store's `forceNames`, rung AD.7); null while the series has not named
+ *  store's `forceNames`, 1.20.0); null while the series has not named
  *  them. */
 function plotForces(): string[] | null {
   return S.store?.forceNames ?? null;
@@ -1020,7 +1020,7 @@ function plotForces(): string[] | null {
 
 /** The bodies whose joint reactions the run wrote, as the plot names
  *  them, in the series' order (the store's `reactionNames`, meta.reactions,
- *  rung AA.7); null while the series has not named them, or a run that
+ *  1.17.0); null while the series has not named them, or a run that
  *  wrote none. */
 function plotReactions(): string[] | null {
   return S.store?.reactionNames ?? null;
@@ -1045,7 +1045,7 @@ function pinReadingAt(k: number, f: { pins?: readonly (ArrayLike<number> | undef
   return { components: c ? Array.from(c) : null, normals: S.store?.pinSeries?.[at.index]?.normals ?? null };
 }
 
-// ---- the contacts (rung Y.8, 1.15.0; the spring's peer surfaces) ----------
+// ---- the contacts (1.15.0; the spring's peer surfaces) ----------
 
 /** The contacts' rows: a show box, the name with its friction
  *  coefficient, and the pointer on a row marking the drawn contact (its
@@ -1145,7 +1145,7 @@ function contactReadingAt(k: number, f: { contacts?: { normal: ArrayLike<number>
   return { normal: num(fc.normal[i]), friction: num(frictionSize(fc.friction[i])), gap: num(fc.gap[i]) };
 }
 
-// ---- the laws (rung Z.7, 1.16.0; the contact's peer surfaces) ---------------
+// ---- the laws (1.16.0; the contact's peer surfaces) ---------------
 
 /** A law's coordinate kinds (law.ts LawKinds): whether body_a and body_b
  *  are slides, from the run's bodies (readout.ts isLinear). */
@@ -1260,13 +1260,13 @@ function lawReadingAt(k: number, f: { laws?: { force: ArrayLike<number>; gap: Ar
   return { force: num(fl.force[i]), gap: num(fl.gap[i]), friction: num(fl.friction[i]), qa: num(fl.qa?.[i]) };
 }
 
-// ---- the force laws (rung AD.7, 1.20.0; the spring's peer surfaces) --------
+// ---- the force laws (1.20.0; the spring's peer surfaces) --------
 
 /** The force laws' units in words (forcelaw.ts ForceFmt): the settings'. */
 const forceFmt = { force: fmtForce, length: (m: number): string => fmtLength(m) };
 
 /** The sizes element `k` of a kind is drawn at and whose, in the
- *  read-out's one line (rung AN.10: the tooltip and the card; each module's
+ *  read-out's one line (2.0.0: the tooltip and the card; each module's
  *  words, readout.ts sizeWords); null where it has none to name (a pin's
  *  diameter is its own line). */
 function sizesLine(kind: "coupling" | "pin" | "contact" | "law" | "force_law", k: number): string | null {
@@ -1393,7 +1393,7 @@ function forceReadingAt(k: number, f: { forces?: { force: ArrayLike<number>; len
   return { force: num(ff.force[i]), length: num(ff.length[i]) };
 }
 
-// ---- the stops (rung AH.1, 1.23.0; the contact's peer surfaces) -----------
+// ---- the stops (1.23.0; the contact's peer surfaces) -----------
 
 /** The stops' units in words (stop.ts, contact.ts ContactFmt): the
  *  settings'. */
@@ -1480,7 +1480,7 @@ function setStopShown(k: number, on: boolean): void {
 /** The loads' words' units: the force's and the length's, the settings'. */
 const loadFmt = { force: fmtForce, length: (m: number): string => fmtLength(m) };
 
-/** The loads' rows (rung AN.11): a show box, the name with its body, and
+/** The loads' rows (2.0.0): a show box, the name with its body, and
  *  the pointer on a row marking the drawn arrow as the pointer on the
  *  arrow marks its row, as the stops' rows. */
 function fillLoadList(): void {
@@ -1505,7 +1505,7 @@ function fillLoadList(): void {
     const w = loadWords(l, peak, loadFmt, S.loadSpan);
     name.innerHTML = `${esc(l.name)}<span class="component-kind">${esc(w.detail)}</span>`;
     name.title = `${w.title}, ${colourWords(useOf("loads", k))}. Click to read its force`;
-    // attempt 4: its name chooses it, as a stop's does
+    // its name chooses it, as a stop's does
     name.addEventListener("click", () => choose(toggled(S.selection, { kind: "load", index: k })));
     item.addEventListener("pointerenter", () => loadRowHover(k));
     item.addEventListener("pointerleave", () => loadRowHover(null));
@@ -1513,7 +1513,7 @@ function fillLoadList(): void {
     name.addEventListener("blur", () => loadRowHover(null));
     cb.addEventListener("focus", () => loadRowHover(k));
     cb.addEventListener("blur", () => loadRowHover(null));
-    // its colour and its picker, as a peer's (attempt 4: the loads a
+    // its colour and its picker, as a peer's (the loads are a
     // section of the colour choices, components.ts COLUMN_KINDS)
     item.append(cb, swatch("loads", l.name), name);
     ll.appendChild(item);
@@ -1553,7 +1553,7 @@ function setLoadShown(k: number, on: boolean): void {
   viewer.setLoadVisible(k, on);
   if (!on && S.loadViewHover === k) S.loadViewHover = null;
   markLoads();
-  // attempt 4: the card's count and the popup's box with it, as a stop's
+  // the card's count and the popup's box with it, as a stop's
   renderInfo();
   renderPopup();
   saveMemory();
@@ -1574,7 +1574,7 @@ function stopPlotIndex(k: number): number | null {
   return i >= 0 ? i : null;
 }
 
-/** A load's quantity in the plot (attempt 4 of AN.11): its force from the
+/** A load's quantity in the plot (2.0.0): its force from the
  *  scene's table, offered in a run (plot.ts quantityOptions' loads). */
 function loadPlot(k: number): Quantity | null {
   const l = S.loads[k];
@@ -1589,20 +1589,20 @@ function stopForceAt(k: number, f: { joints?: { force: ArrayLike<number> } } | n
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** A cord's row: its name, its peak and its overload limit (the closing
- *  walk-through, item 3: the rating an overload event is judged against
- *  was in no place the viewer showed), and in its title its points,
+/** A cord's row: its name, its peak and its overload limit (before, the
+ *  rating an overload event is judged against was in no place the viewer
+ *  showed), and in its title its points,
  *  diameter and break load, in the settings' units. */
 function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number): void {
   const lim = overloadLimit(c);
-  // rung J.7: a cord carrying a twisted segment says so (components.ts
+  // 1.9.0: a cord carrying a twisted segment says so (components.ts
   // twistWords): its row is the twist's, shown, hidden and chosen with it
   const tw = twistWords(twistsOf(S.twists, j).map((k) => S.twists[k]!), (m) => fmtLength(m), cordRunners(S.runners, j).map((k) => S.runners[k]!));
-  // rung AB.7: a belt says so (components.ts beltWords), a cable's row
+  // 1.18.0: a belt says so (components.ts beltWords), a cable's row
   const bw = beltWords(c, S.markNames?.nodes[j] ?? null);
   const peak = [c.tension_max !== null ? `peak ${formatNewtons(c.tension_max)}` : "", lim !== null ? `limit ${formatNewtons(lim)}` : "", tw.detail, bw.detail].filter((x) => x).join(", ");
   el.innerHTML = `${esc(c.name)}<span class="component-kind">${esc(peak)}</span>`;
-  // rung AH.6: the band the scene's width draws it as, nothing without one
+  // 1.23.0: the band the scene's width draws it as, nothing without one
   const band = bandWords(decodeDisplay("cable", c).width, (m) => fmtLength(m));
   el.title = `${c.name}: ${c.points ?? "?"} points, diameter ${c.diameter !== null ? `${fmtLengthNumber(c.diameter)} ${units().length}` : "?"}` +
     (band ? `, ${band}` : "") +
@@ -1616,22 +1616,22 @@ function cableWords(el: HTMLElement, c: RunSummary["cables"][number], j: number)
 /** The cords' and springs' rows written again (a unit changed); the
  *  boxes kept. */
 /** A body's row's title: its kind, material, colour, mesh, screw and
- *  joint (rung AH.7: its own function, said again when its colour is
+ *  joint (1.23.0: its own function, said again when its colour is
  *  chosen). */
 function bodyRowTitle(b: RunSummary["bodies"][number], i: number): string {
-  // rung AH.9: a body with no mesh to draw drawn as its shape says so
+  // 1.23.0: a body with no mesh to draw drawn as its shape says so
   const shape = drawnShape(b);
   const mesh = b.mesh && "url" in b.mesh ? `${b.mesh.faces.toLocaleString()} faces in the STL` : shape ? `${b.mesh ? `${b.mesh.error}; ` : ""}${shapeLine(shape)}` : b.mesh ? b.mesh.error : "no mesh";
-  // rung X.7: a screw's body says it carries its pitch line (screw.ts)
+  // 1.14.0: a screw's body says it carries its pitch line (screw.ts)
   const screw = S.screws.find((sc) => sc.index === i);
-  // rung AC.9: a body of several coordinates' row says what its joint
+  // 1.19.0: a body of several coordinates' row says what its joint
   // is and that it carries its mark (components.ts jointRowWords)
   const joint = jointOf(b);
   return `${b.name}: ${kindWords(b)}${b.material ? `, ${b.material}` : ""}, ${colourWords(bodyUse(i))}; ${mesh}${screw ? `; ${screwWords(screw, (m) => fmtLength(m))}` : ""}${joint ? `; ${jointRowWords(joint)}` : ""}. Click to read its joint`;
 }
 
 function refreshCableWords(): void {
-  // rung AH.7: the bodies' rows too (a colour chosen for the session)
+  // 1.23.0: the bodies' rows too (a colour chosen for the session)
   const bodyRows = document.querySelectorAll<HTMLElement>("#bodyList .component-name");
   S.run?.bodies.forEach((b, i) => {
     const el = bodyRows[i];
@@ -1647,7 +1647,7 @@ function refreshCableWords(): void {
     const el = springRows[k];
     if (el) springRowWords(el, s, k);
   });
-  // rung X.7: the joint springs' rows, in the settings' units
+  // 1.14.0: the joint springs' rows, in the settings' units
   const jsRows = document.querySelectorAll<HTMLElement>(`${kindRows("joint_spring")} .component-name`);
   S.jointSprings.forEach((js, k) => {
     const el = jsRows[k];
@@ -1663,25 +1663,25 @@ function refreshCableWords(): void {
     const el = pinRows[k];
     if (el) pinRowWords(el, p, k);
   });
-  // rung Y.8: the contacts' rows
+  // 1.15.0: the contacts' rows
   const contactRows = document.querySelectorAll<HTMLElement>(`${kindRows("contact")} .component-name`);
   S.contacts.forEach((c, k) => {
     const el = contactRows[k];
     if (el) contactRowWords(el, c, k);
   });
-  // rung Z.7: the laws' rows
+  // 1.16.0: the laws' rows
   const lawRows = document.querySelectorAll<HTMLElement>(`${kindRows("law")} .component-name`);
   S.laws.forEach((l, k) => {
     const el = lawRows[k];
     if (el) lawRowWords(el, l, k);
   });
-  // rung AD.7: the force laws' rows
+  // 1.20.0: the force laws' rows
   const forceRows = document.querySelectorAll<HTMLElement>(`${kindRows("force_law")} .component-name`);
   S.forces.forEach((f, k) => {
     const el = forceRows[k];
     if (el) forceRowWords(el, f, k);
   });
-  // rung AH.1: the stops' rows
+  // 1.23.0: the stops' rows
   const stopRows = document.querySelectorAll<HTMLElement>(`${kindRows("stop")} .component-name`);
   S.stops.forEach((st, k) => {
     const el = stopRows[k];
@@ -1689,7 +1689,7 @@ function refreshCableWords(): void {
   });
 }
 
-// ---- the chosen body and the marks (rung N.6: F-1, F-3) --------------------
+// ---- the chosen body and the marks (1.1.0: F-1, F-3) --------------------
 
 /** The pointer (or the keyboard's focus) on a body's row, or off it. */
 function rowHover(i: number | null): void {
@@ -1739,7 +1739,7 @@ function springPlotIndex(k: number): number | null {
   return i >= 0 ? i : null;
 }
 
-/** The run's twisted segments as the plot names them (rung J.7, plot.ts
+/** The run's twisted segments as the plot names them (1.9.0, plot.ts
  *  PlotTwist), in the series' order (the store's `twistNames`, the first
  *  answer's `meta.twists`), each matched by name to `/api/nodes?twists=1`'s
  *  (S.twists) for its cord, its rest length and its bound; null while the
@@ -1753,8 +1753,8 @@ function plotTwists(): (PlotTwist & { rest_length: number | null; max_stretch: n
   });
 }
 
-/** Cord `j`'s twisted segments by their index in the plot's series (rung
- *  J.7; none where it carries none or the series does not name them). */
+/** Cord `j`'s twisted segments by their index in the plot's series
+ *  (1.9.0; none where it carries none or the series does not name them). */
 function twistPlotIndices(j: number): number[] {
   const names = S.store?.twistNames ?? [];
   return twistsOf(S.twists, j)
@@ -1762,7 +1762,7 @@ function twistPlotIndices(j: number): number[] {
     .filter((i) => i >= 0);
 }
 
-/** The run's runners as the plot names them (rung K.8, plot.ts
+/** The run's runners as the plot names them (1.10.0, plot.ts
  *  PlotRunner), in the series' order (the store's `runnerNames`, the
  *  first answer's `meta.runners`), each matched by name to the scene's
  *  (S.runners) for its cord and node; null while the series has not named
@@ -1776,7 +1776,7 @@ function plotRunners(): PlotRunner[] | null {
   });
 }
 
-/** Cord `j`'s runners by their index in the plot's series (rung K.8; none
+/** Cord `j`'s runners by their index in the plot's series (1.10.0; none
  *  where it carries none or the series does not name them). */
 function runnerPlotIndices(j: number): number[] {
   const names = S.store?.runnerNames ?? [];
@@ -1785,7 +1785,7 @@ function runnerPlotIndices(j: number): number[] {
     .filter((i) => i >= 0);
 }
 
-/** The selection made (rung F.8, selection.ts): a body, a cable or a
+/** The selection made (1.7.0, selection.ts): a body, a cable or a
  *  spring, or nothing.  Marked in the view and on its row, read out on
  *  the card, the plot's quantity by default where the user has not chosen
  *  one, its row revealed in the column (`how` "kept": the same selection
@@ -1799,13 +1799,13 @@ function choose(sel: Selection | null, how: "chosen" | "kept" = "chosen", anchor
   renderReadout();
   if (how === "chosen") revealSelected();
   if (changed) fillExport();
-  // rung L.3: the popup comes with the selection and goes with it, by
+  // 1.8.0: the popup comes with the selection and goes with it, by
   // whatever way it went (popup.ts, popupAfter); after the read-out, so it
   // is placed clear of the card that opened
   setPopup(popupAfter(popup, S.selection, how, anchor, pointer));
 }
 
-// ---- the selection popup (rung L.3, popup.ts) --------------------------------
+// ---- the selection popup (1.8.0, popup.ts) --------------------------------
 
 /** The popup as open (popup.ts), or null. */
 let popup: PopupState | null = null;
@@ -1819,7 +1819,7 @@ let popupDirty = false;
 let popupOpener: HTMLElement | null = null;
 
 /** Body `i`'s opacity set, by its row's slider or the popup's: drawn,
- *  both sliders and their words, and kept for a reload (rung L.3: until
+ *  both sliders and their words, and kept for a reload (1.8.0: until
  *  then the row's alone set it, and a reload lost it). */
 function setOpacity(i: number, o: number): void {
   viewer.setBodyOpacity(i, o);
@@ -1846,7 +1846,7 @@ function setBodyShown(i: number, on: boolean): void {
 }
 
 /** Cable `j` shown or hidden, by its row's box or the popup's (or its
- *  Hide; rung L.4, as setBodyShown): drawn so, both boxes ticked so, the
+ *  Hide; 1.8.0, as setBodyShown): drawn so, both boxes ticked so, the
  *  card, the read-out and the event's note again, and kept for a reload
  *  (`hiddenCables`). */
 function setCableShown(j: number, on: boolean): void {
@@ -1855,8 +1855,8 @@ function setCableShown(j: number, on: boolean): void {
   viewer.setCableVisible(j, on);
   renderInfo();
   // the selected cord's length is its laid rope's, which a hidden cord
-  // has none of: the read-out redrawn both ways (attempt 2 of rung
-  // F.8: hidden, the card kept the length it had; shown again, its "-")
+  // has none of: the read-out redrawn both ways (in 1.7.0 a hidden cord's
+  // card kept the length it had, and shown again it kept its "-")
   renderReadout();
   renderEventNote(); // the chosen event's cord hidden: Frame has nothing to frame (L-2)
   renderPopup();
@@ -1864,7 +1864,7 @@ function setCableShown(j: number, on: boolean): void {
 }
 
 /** Spring `k` shown or hidden, by its row's box or the popup's (or its
- *  Hide; rung L.4), kept for a reload (`hiddenSprings`), as a cable's. */
+ *  Hide; 1.8.0), kept for a reload (`hiddenSprings`), as a cable's. */
 function setSpringShown(k: number, on: boolean): void {
   const cb = document.querySelectorAll<HTMLInputElement>(`${kindRows("spring")} input[type=checkbox]`)[k];
   if (cb && cb.checked !== on) cb.checked = on;
@@ -1873,15 +1873,15 @@ function setSpringShown(k: number, on: boolean): void {
   if (!on && S.springViewHover === k) S.springViewHover = null;
   markSprings();
   // the card counts the springs shown, and a reload keeps them hidden,
-  // as a cable's box does (the owner's rulings on F.5's attempt 1)
+  // as a cable's box does (decided in 1.7.0)
   renderInfo();
-  renderReadout(); // the selected spring's length is its drawn ends', as a cord's (rung F.8)
+  renderReadout(); // the selected spring's length is its drawn ends', as a cord's (1.7.0)
   renderPopup();
   saveMemory();
 }
 
 /** Element `sel` shown or hidden, by the popup's box or its Hide: the
- *  row's own function for its kind, so the two agree (rungs L.3, L.4). */
+ *  row's own function for its kind, so the two agree (1.8.0). */
 function setShown(sel: Selection, on: boolean): void {
   if (sel.kind === "body") setBodyShown(sel.index, on);
   else if (sel.kind === "cable") setCableShown(sel.index, on);
@@ -1963,7 +1963,7 @@ function setPopup(next: PopupState | null): void {
     return;
   }
   if (next !== was) {
-    // a new popup has no anchor placed yet (rung L.4: a hidden cord keeps
+    // a new popup has no anchor placed yet (1.8.0: a hidden cord keeps
     // the one last placed, never another element's)
     popupAt = null;
     if (!el.contains(document.activeElement)) popupOpener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -1979,7 +1979,7 @@ function renderPopup(): void {
   const sel = popup?.sel;
   const subject = sel ? subjectOf(sel) : null;
   if (!sel || !subject) return;
-  // a cable or a spring (rung L.4): its row's controls, no slider
+  // a cable or a spring (1.8.0): its row's controls, no slider
   const c = popupContent({ kind: sel.kind, ...subject });
   const title = $("popupTitle");
   if (title.textContent !== c.title) title.textContent = c.title;
@@ -2004,7 +2004,7 @@ function renderPopup(): void {
 
 /** Where the popup's anchor is on screen now (popup.ts, PopupAnchor): the
  *  point on the part, or its box's top-right corner; for a cable or a
- *  spring (rung L.4) the point the click met, as far along it, or the
+ *  spring (1.8.0) the point the click met, as far along it, or the
  *  point of its sleeve nearest its box's corner.  Null while it is not on
  *  the view (behind the camera).  A cord or spring hidden by the popup's
  *  box has no points drawn: the anchor last placed is kept, so the popup
@@ -2025,8 +2025,8 @@ function popupAnchorAt(p: PopupState, view: Box): { x: number; y: number } | nul
 
 /** The popup placed beside its anchor (popup.ts, placePopup), in the
  *  view's free box, clear of the info card; hidden (not closed) while the
- *  anchor is off the view.  Each drawn frame (ruling 6 (a): it follows its
- *  part), and when a panel's size changed. */
+ *  anchor is off the view.  Each drawn frame (it follows its part, decided
+ *  in 1.8.0), and when a panel's size changed. */
 function placePopupNow(): void {
   popupDirty = false;
   const p = popup;
@@ -2062,7 +2062,7 @@ function setupPopup(): void {
     if (popup?.sel.kind === "body") setOpacity(popup.sel.index, Number(op.value));
   });
   // the box: the row's own state, for each kind (setShown; a cable and a
-  // spring at rung L.4)
+  // spring at 1.8.0)
   $<HTMLInputElement>("popupShown").addEventListener("change", (ev) => {
     if (popup) setShown(popup.sel, (ev.target as HTMLInputElement).checked);
   });
@@ -2122,7 +2122,7 @@ function applyPlotDefault(): void {
   fillExport();
 }
 
-/** The selected element's row in sight (rung F.8): its section unfolded,
+/** The selected element's row in sight (1.7.0): its section unfolded,
  *  and, while the Components view is shown, the column scrolled the least
  *  distance that shows it (selection.ts, revealScroll) - the column's own
  *  scroll, never the page's, so the view does not move.  The column is not
@@ -2159,11 +2159,11 @@ function markBodies(): void {
   viewer.setMarks(hovered, body);
   const line = S.selection && (S.selection.kind === "cable" || S.selection.kind === "spring") ? { kind: S.selection.kind, index: S.selection.index } : null;
   viewer.setChosenLine(line);
-  // a coupling's lines marked in the selection's colour (rung U.7)
+  // a coupling's lines marked in the selection's colour (1.12.0)
   viewer.setChosenCoupling(selectedOf(S.selection, "coupling"));
-  // a pin marked in the selection's colour (rung W.7)
+  // a pin marked in the selection's colour (1.13.0)
   viewer.setChosenPin(selectedOf(S.selection, "pin"));
-  // a joint spring's coil likewise (rung X.7)
+  // a joint spring's coil likewise (1.14.0)
   viewer.setChosenJointSpring(selectedOf(S.selection, "joint_spring"));
   viewer.setChosenContact(selectedOf(S.selection, "contact"));
   viewer.setChosenLaw(selectedOf(S.selection, "law"));
@@ -2188,7 +2188,7 @@ function markBodies(): void {
   }
 }
 
-/** Body `name`'s coordinates at a frame (rung AC.9, coords.ts
+/** Body `name`'s coordinates at a frame (1.19.0, coords.ts
  *  coordReadings): q and v from the run's coords series, each drive from
  *  the joints' column naming its coordinate. */
 function coordReadingsAt(name: string, joint: JointInfo, frame: number): ReturnType<typeof coordReadings> {
@@ -2216,7 +2216,7 @@ function currentReadout(frame = S.frame): Readout | null {
   };
   const ax = S.axis;
   const coord = ax ? at(frame) : null;
-  // the solver's rate at the run's two ends (readout.ts, speedAt; rung M.6)
+  // the solver's rate at the run's two ends (readout.ts, speedAt; 1.2.0)
   const solver = (k: number): number | null => solverRate(b.name, st?.jointsMeta ?? null, st?.frames[k]?.joints);
   const speed = ax ? speedAt(frame, ax.frames, at, (k) => ax.time(k), solver) : null;
   // the largest magnitude a frame's coordinate is worked from (float32):
@@ -2233,24 +2233,24 @@ function currentReadout(frame = S.frame): Readout | null {
     turnsError: st?.turnsError ?? null,
     jointsError: st?.jointsError ?? null,
   });
-  // rung AC.9: a body of several coordinates has a drive a coordinate,
+  // 1.19.0: a body of several coordinates has a drive a coordinate,
   // read a line each (coords.ts withCoordLines), not bodyForces' first
   const joint = jointOf(run.bodies[i]);
   const all = meta ? bodyForces(b.name, meta, st?.frames[frame]?.joints) : null;
   const forces = all && joint ? { ...all, drive: null } : all;
-  // rung Y.8 (ruling 2 (a)): each contact on the body read, and compared,
+  // 1.15.0: each contact on the body read, and compared,
   // as a stop is (contact.ts bodyContacts, the run's series)
   const contacts = bodyContacts(b.name, S.contacts, (k) => contactPlotIndex(k) ?? -1, st?.frames[frame]?.contacts);
-  // rung Z.7: each law on the body, its force read and compared as a
+  // 1.16.0: each law on the body, its force read and compared as a
   // stop's (law.ts bodyLaws, the run's series)
   const laws = bodyLaws(b.name, S.laws, (k) => lawPlotIndex(k)?.index ?? -1, (k) => lawKinds(S.laws[k]!), st?.frames[frame]?.laws);
   const r0 = readout(b, coord, speed, forces, why, run.kind !== "trajectory", { ...readoutScales(i, b.name), speedFloor }, contacts, laws);
   const r1 = joint ? withCoordLines(r0, joint, coordReadingsAt(b.name, joint, frame), run.kind !== "trajectory") : r0;
-  // rung AH.5: its sheaves' and drums' display fields, where the scene
+  // 1.23.0: its sheaves' and drums' display fields, where the scene
   // gives them (glyphs.ts glyphWords)
   const gw = glyphWords(S.glyphs, i, run.cables.map((c) => c.name), (m) => fmtLength(m));
   const r = gw.length ? { ...r1, lines: [...r1.lines, ...gw] } : r1;
-  // rung X.7: a screw read out as a slide, its turn and friction torque
+  // 1.14.0: a screw read out as a slide, its turn and friction torque
   // beside (screw.ts screwReadoutLines, the run's series)
   const screw = S.screws.find((sc) => sc.index === i);
   if (!screw) return r;
@@ -2259,7 +2259,7 @@ function currentReadout(frame = S.frame): Readout | null {
 }
 
 /** The sizes that tell the solver's residue from a value in body `i`'s
- *  read-out (item 1 of the closing walk-through): the run's, not this
+ *  read-out (so a drum come to rest reads 0): the run's, not this
  *  body's series, so a read-out costs no pass over the frames. */
 function readoutScales(i: number, name: string): ReadoutScales {
   const meta = S.store?.jointsMeta ?? null;
@@ -2293,7 +2293,7 @@ function runScale(): RunScale {
   return { size, duration: ax ? ax.t1 - ax.t0 : 0, force: forceCache.force };
 }
 
-/** The read-out of the cable or spring selected at a frame (rung F.8,
+/** The read-out of the cable or spring selected at a frame (1.7.0,
  *  readout.ts): a cord's tension (the plot's number) and laid length, a
  *  spring's force and length from the run's series (the length drawn
  *  where the series is not read, at the frame shown). */
@@ -2311,11 +2311,11 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     const T = scene || !f ? null : valueAt({ kind: "tension", cable: sel.index }, frame, S.axis?.frames ?? 1, (k) => st?.plotFrame(k), (k) => S.axis?.time(k) ?? 0, jointBodies());
     const raw = shown ? null : (st?.frames[frame] ?? null);
     let length = shown ? viewer.cordLength(sel.index) : raw ? viewer.cordLength(sel.index, raw) : null;
-    // rung J.7: its twisted segments read out with it, from the run's
+    // 1.9.0: its twisted segments read out with it, from the run's
     // series; a cord of two ends that is all one twisted segment (the
     // first release's only kind, PROTOCOL.md) is as long as its helix, the
-    // series' exact length, not its drawn chords' (J.6's record: 279.8 mm
-    // on the card against the tube's 279.9 mm)
+    // series' exact length, not its drawn chords' (in 1.9.0 the chords gave
+    // 279.8 mm on the card against the tube's 279.9 mm)
     const names = st?.twistNames ?? [];
     const twists = twistsOf(S.twists, sel.index).map((k) => {
       const t = S.twists[k]!;
@@ -2325,7 +2325,7 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     });
     const whole = twists.length === 1 && S.markNames?.nodes[sel.index]?.length === 2 ? twists[0]!.length : null;
     if (whole !== null) length = { total: whole, stored: 0 };
-    // rung K.8: and its runners, from the run's runners' series
+    // 1.10.0: and its runners, from the run's runners' series
     const rnames = st?.runnerNames ?? [];
     const runners = cordRunners(S.runners, sel.index).map((k) => {
       const r = S.runners[k]!;
@@ -2334,23 +2334,23 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
       return { node: r.node, z: num(at?.z), normal: num(at?.normal), friction: num(at?.friction) };
     });
     const ro = cableReadout({ name: c.name, scene, tension: T, slack: T !== null && viewer.tensionScale.isSlack(T), length, limit: overloadLimit(c), twists: scene ? [] : twists, runners: scene ? [] : runners });
-    // rung AH.6: and the band its width draws it as, nothing without one
+    // 1.23.0: and the band its width draws it as, nothing without one
     const band = bandWords(decodeDisplay("cable", c).width, (m) => fmtLength(m));
     return band ? { ...ro, lines: [...ro.lines, band] } : ro;
   }
   if (sel.kind === "coupling") {
-    // rung U.7: what it carries, its d and band state, its loss, from the
+    // 1.12.0: what it carries, its d and band state, its loss, from the
     // run's coupling series (coupling.ts couplingReadout)
     const c = S.couplings[sel.index];
     if (!c) return null;
     const pi = couplingPlotIndex(sel.index);
     const fc = pi !== null ? f?.couplings : undefined;
     const at = (v: ArrayLike<number> | undefined): number | null => (v && pi !== null ? (v[pi.index] ?? null) : null);
-    // rung AH.5: with the radii drawn and its display fields named
+    // 1.23.0: with the radii drawn and its display fields named
     return couplingReadout(c, { scene, force: at(fc?.force), d: at(fc?.d), loss: at(fc?.loss) }, { length: (m) => fmtLength(m), force: fmtForce, torque: fmtTorque, d: fmtCouplingD(c, (m) => fmtLength(m)) }, viewer.couplingRadiiOf(sel.index), viewer.couplingCrossedOf(sel.index), sizesLine("coupling", sel.index));
   }
   if (sel.kind === "pin") {
-    // rung W.7: its reaction's size and components, from the run's pin
+    // 1.13.0: its reaction's size and components, from the run's pin
     // series (pin.ts pinReadout)
     const p = S.pins[sel.index];
     if (!p) return null;
@@ -2358,42 +2358,42 @@ function currentElementReadout(frame = S.frame): ElementReadout | null {
     return pinReadout(p, { scene, components: r.components, normals: r.normals }, fmtForce, (m) => fmtLength(m), sizesLine("pin", sel.index));
   }
   if (sel.kind === "joint_spring") {
-    // rung X.7: its moment and its joint's coordinate, from the run's
+    // 1.14.0: its moment and its joint's coordinate, from the run's
     // joint spring series (jointspring.ts jointSpringReadout)
     const js = S.jointSprings[sel.index];
     if (!js) return null;
     return jointSpringReadout(js, { scene, ...jointSpringReadingAt(sel.index, f) }, { force: fmtForce, torque: fmtTorque });
   }
   if (sel.kind === "contact") {
-    // rung Y.8: its normal force, friction and gap, from the run's contact
+    // 1.15.0: its normal force, friction and gap, from the run's contact
     // series (contact.ts contactReadout); compared as an element
     const c = S.contacts[sel.index];
     if (!c) return null;
     return contactReadout(c, { scene, ...contactReadingAt(sel.index, f) }, { force: fmtForce, length: (m) => fmtLength(m) }, sizesLine("contact", sel.index));
   }
   if (sel.kind === "law") {
-    // rung Z.7: its force, gap and friction, from the run's law series
+    // 1.16.0: its force, gap and friction, from the run's law series
     // (law.ts lawReadout); compared as an element
     const l = S.laws[sel.index];
     if (!l) return null;
     return lawReadout(l, { scene, ...lawReadingAt(sel.index, f) }, lawKinds(l), { force: fmtForce, torque: fmtTorque }, sizesLine("law", sel.index));
   }
   if (sel.kind === "force_law") {
-    // rung AD.7: its force and length, from the run's force law series
+    // 1.20.0: its force and length, from the run's force law series
     // (forcelaw.ts forceReadout); compared as an element
     const fl = S.forces[sel.index];
     if (!fl) return null;
     return forceReadout(fl, { scene, ...forceReadingAt(sel.index, f) }, forceFmt, sizesLine("force_law", sel.index));
   }
   if (sel.kind === "stop") {
-    // rung AH.1: its force, from the run's joints series (stop.ts
+    // 1.23.0: its force, from the run's joints series (stop.ts
     // stopReadout); compared as an element
     const st = S.stops[sel.index];
     if (!st) return null;
     return stopReadout(st, { scene, force: stopForceAt(sel.index, f) }, stopFmt);
   }
   if (sel.kind === "load") {
-    // rung AN.11 (attempt 4): its force at the frame's time from the
+    // 2.0.0: its force at the frame's time from the
     // scene's table (loads.ts loadReadout), in a run and a scene alone
     // alike; compared as an element
     const l = S.loads[sel.index];
@@ -2427,7 +2427,7 @@ function renderReadout(): void {
   $("readoutHint").hidden = r !== null || !S.run;
   if (!r) return;
   $("readoutTitle").textContent = r.title;
-  // a frame pinned (rung M.3): its values beside the frame shown's, and
+  // a frame pinned (1.2.0): its values beside the frame shown's, and
   // the difference, under the read-out's own lines
   const cmp = pinnedLines();
   $("readoutLines").innerHTML = r.lines.map((l) => `<div>${esc(l)}</div>`).join("") + cmp.map((l, k) => `<div class="compare${k === 0 ? " compare-head" : ""}">${esc(l)}</div>`).join("");
@@ -2441,7 +2441,7 @@ function pinnedLines(): string[] {
   if (S.pin === null || !ax || S.pin === S.frame || !S.store?.has(S.pin) || S.selection === null) return [];
   const at = `frame ${S.pin}, t = ${fmtTime(ax.time(S.pin))}`;
   if (S.selection.kind !== "body") {
-    // a cable or a spring (rung F.8): each of its values both ways
+    // a cable or a spring (1.7.0): each of its values both ways
     const now = currentElementReadout();
     const then = currentElementReadout(S.pin);
     return now && then ? elementCompareLines(now, then, at) : [];
@@ -2455,7 +2455,7 @@ function pinnedLines(): string[] {
 }
 
 /** The panels that describe a run emptied: under an error page they
- *  would describe the run open before it (seen in N.2's screenshots: the
+ *  would describe the run open before it (seen in 1.1.0's screenshots: the
  *  last run's bodies and legend beside "This run cannot be shown"). */
 function clearPanels(): void {
   $("bodyList").textContent = "";
@@ -2489,8 +2489,7 @@ function clearPanels(): void {
   $("readoutHint").hidden = true;
   $("plot").hidden = true;
   // the menus say there is nothing to choose, rather than keeping the run
-  // before's levels or shrinking to an empty box (the closing
-  // walk-through, round 3, a may-stand item)
+  // before's levels or shrinking to an empty box
   const plotMenu = $<HTMLSelectElement>("plotQuantity");
   plotMenu.innerHTML = '<option value="">plot: nothing</option>';
   plotMenu.dataset.key = "";
@@ -2506,22 +2505,22 @@ function esc(s: string): string {
 }
 
 /** The legend: the tension scale (or why there is none), slack, and
- *  the cord stored on a drum where a cord has one (rung N.3). */
+ *  the cord stored on a drum where a cord has one (1.1.0). */
 function fillLegend(run: RunSummary, drums: boolean): void {
   const el = $("legend");
   legendArgs = { run, drums };
   // the theme's colours (theme.ts): the legend shows what the view draws
   const pal = PALETTES[theme];
   const stored = drums ? `<div class="stored"><i style="background:${pal.stored}"></i>${esc(STORED_TEXT)}</div>` : "";
-  // which legend (tension.ts legendMode; rung AN.4: a run or a scene with no cord, none)
+  // which legend (tension.ts legendMode; 2.0.0: a run or a scene with no cord, none)
   const mode = legendMode(run.kind, run.cables.length, cableColouring(), run.tension.max);
   if (mode === "none" || mode === "routes") {
-    // a scene alone draws its cables in the scene's colours (rung F.9)
+    // a scene alone draws its cables in the scene's colours (1.7.0)
     el.innerHTML = mode === "routes" ? `<div class="title">Cables: routes as laid (no frames)</div><div class="means">${esc(SCENE_COLOURS_TEXT)}</div>${stored}` : "";
     return;
   }
   if (mode === "scene") {
-    // the View's "colour cables by: scene" (rung F.9): no scale to show
+    // the View's "colour cables by: scene" (1.7.0): no scale to show
     el.innerHTML = `<div class="title">Cable colours: the scene's</div><div class="means" title="${esc(CABLE_COLOURING_HELP)}">${esc(SCENE_COLOURS_TEXT)}</div>`;
     return;
   }
@@ -2534,7 +2533,7 @@ function fillLegend(run: RunSummary, drums: boolean): void {
   }
   const sc = viewer.tensionScale;
   const ticks = sc.ticks(3);
-  // rung J.7: a run with a twisted segment draws it by its stretch, on a
+  // 1.9.0: a run with a twisted segment draws it by its stretch, on a
   // scale of its own (twist.ts stretchLegend), said after the tension's
   const sl = stretchLegend(S.twists, pal);
   const stretch = sl
@@ -2619,21 +2618,20 @@ function fillEvents(): void {
     // a law's event with its bodies' kinds (events.ts LAW_COORDS: its
     // q_a and gap in their bodies' units)
     const e = eventPlace(ev);
-    // its values named and in the viewer's units (events.ts; the closing
-    // walk-through, item 3: they were "tension=13.2092 limit=11.1333" in
-    // the browser's tooltip alone)
+    // its values named and in the viewer's units (events.ts; they were
+    // once "tension=13.2092 limit=11.1333" in the browser's tooltip alone)
     const vals = eventValues(e.values, e);
     // a button, so the keyboard reaches it (U-4: they were divs)
     const item = document.createElement("button");
     item.type = "button";
     item.className = "event-item";
     // each value kept whole on its line, the row wrapping between them
-    // (the closing walk-through, round 2: "clearance 0.500" and its "mm"
-    // fell on two lines); the short values first and the long after them
-    // (events.ts rowValues, rung M.3: "segment 0," was stranded on a line
+    // ("clearance 0.500" and its "mm" once fell on two lines); the short
+    // values first and the long after them
+    // (events.ts rowValues, 1.2.0: "segment 0," was stranded on a line
     // of its own); the title and the line under the track keep the file's
     // order; a kind's sentence wraps between its words (events.ts
-    // rowParts, rung W.7: loop_singular's was cut at 1400 px)
+    // rowParts, 1.13.0: loop_singular's was cut at 1400 px)
     const parts = rowParts(e.values, e)
       .map((v) => `<span class="event-value${v.wraps ? " event-sentence" : ""}">${esc(v.words)}</span>`)
       .join(", ");
@@ -2644,8 +2642,8 @@ function fillEvents(): void {
     list.appendChild(item);
   });
   // one mark for the events at one time, its title naming each, a click
-  // choosing the next of them in turn (events.ts, markGroups; rung M.6,
-  // the stranger's walk 3: two at one time drew two marks in one place)
+  // choosing the next of them in turn (events.ts, markGroups; 1.2.0:
+  // two at one time drew two marks in one place)
   for (const group of markGroups(S.events.map((e) => e.t))) {
     const t = S.events[group[0] ?? 0]?.t ?? ax.t0;
     const m = document.createElement("button");
@@ -2672,23 +2670,23 @@ function renderEventNote(): void {
   const e = S.eventShown !== null ? S.events[S.eventShown] : undefined;
   const at = e && ax ? ax.frameAtOrAfter(e.t, eventTolerance(e.t)) : -1;
   // kept while its frame is asked for, marked once that frame is shown
-  // (eventframe.ts, eventState; the audit's A-1)
+  // (eventframe.ts, eventState)
   const st = eventState(S.want, S.frame, e && ax ? at : -1);
   if (!st.kept) S.eventShown = null;
   const show = !!e && st.marked;
   // its row in the list marked while it is chosen (events.ts, currentRow;
-  // rung M.6, walk 4's finding 3)
+  // 1.2.0)
   syncCurrentRow(currentRow(S.events.length, S.eventShown, show));
-  // its place marked in the 3-D view while it is chosen (rung M.2)
+  // its place marked in the 3-D view while it is chosen (1.2.0)
   const mark = show && S.markNames ? eventMark(e, S.markNames) : null;
   syncEventMark(mark);
   // Frame offered only when the mark has something drawn to frame: with
   // the event's cord hidden the mark draws nothing and the button did
-  // nothing (M.5's verifier, L-2)
+  // nothing (found in 1.2.0, L-2)
   const canFrame = show && eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize) !== null;
   const text = show ? `event: ${eventLine(fmtTime(e.t), eventPlace(e))}` : "";
   // the line held while the run has events, its hint until one is chosen
-  // (events.ts, eventHint; round 5)
+  // (events.ts, eventHint)
   const hint = S.axis ? eventHint(S.events.length) : null;
   const line = $("eventLine");
   const hintEl = $("eventHint");
@@ -2717,7 +2715,7 @@ function syncCurrentRow(cur: number | null): void {
   }
 }
 
-/** The chosen event framed in the view (rung M.5, eventframe.ts): the
+/** The chosen event framed in the view (1.2.0, eventframe.ts): the
  *  "Frame" control on the events' line, or F.  The user's own view
  *  control, as Reset view is: choosing an event alone moves nothing
  *  (ground rule 6).  False when no event is chosen or its mark has nothing
@@ -2727,7 +2725,7 @@ function frameEvent(): boolean {
   const f = eventFrame(eventFramePoints(viewer.eventParts()), viewer.modelSize);
   if (!f) return false;
   viewer.frameSphere(f.centre, f.radius, true);
-  // an event naming a cord or a spring selects it (rung F.8,
+  // an event naming a cord or a spring selects it (1.7.0,
   // selection.ts eventSelection); one naming a body alone selects nothing
   const chosen = eventSelection(S.events[S.eventShown], markShown, S.springs.map((s) => s.name), S.couplings.map((c) => c.name), S.pins.map((p) => p.name), S.jointSprings.map((js) => js.name), S.contacts.map((c) => c.name), S.laws.map((l) => l.name), S.forces.map((f) => f.name), S.stops.map((st) => st.name));
   if (chosen) choose(chosen);
@@ -2749,8 +2747,8 @@ function syncEventMark(m: EventMark | null): void {
  *  the settings' time unit and digits (units.ts).  Written as the clock
  *  writes it, unpadded (units.ts, playheadTime): the
  *  events' list and line, the pinned frame's heading and the track's aria
- *  value (rung M.6, the stranger's walk 3, finding 5: they read "70.0 ms"
- *  and "t = 0.000 s" beside the clock's "70 ms" and "t = 0 s"). */
+ *  value (1.2.0: they had read "70.0 ms" and "t = 0.000 s" beside the
+ *  clock's "70 ms" and "t = 0 s"). */
 function fmtTime(t: number): string {
   const ax = S.axis;
   return playheadTime(t, ax ? ax.t1 - ax.t0 : 0, units(), S.timeStep);
@@ -2792,7 +2790,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.events = [];
   // a new run: no body chosen, none marked, nothing plotted
   S.selection = null;
-  // and no popup (rung L.3: it goes with the selection)
+  // and no popup (1.8.0: it goes with the selection)
   setPopup(null);
   S.plotAuto = false;
   S.viewHover = S.rowHover = null;
@@ -2801,7 +2799,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.markNames = null;
   // a pin is a frame of the last run
   S.pin = null;
-  // rung AH.7: the last run's answers and its colours for the session are
+  // 1.23.0: the last run's answers and its colours for the session are
   // its own (a reload of this run gets its colours back from the memory)
   rawParts = null;
   partsApplied = null;
@@ -2816,8 +2814,8 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   status(`Opening ${id} ...`);
   let run: RunSummary;
   try {
-    // looks=1 (rung F.4): each body's and cable's scene colour, which the
-    // viewer draws since rung F.9; display=1 (rung AH.6): each cable's
+    // looks=1 (1.7.0): each body's and cable's scene colour, which the
+    // viewer draws since 1.7.0; display=1 (1.23.0): each cable's
     // `width`, a flat belt drawn as a band (rope.ts cordSection)
     run = await getRun(id, true, true);
   } catch (e) {
@@ -2832,7 +2830,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
     return;
   }
   if (gen !== S.generation) return;
-  // rung AH.7: the answer as the server gave it, kept for "Parts drawn" to
+  // 1.23.0: the answer as the server gave it, kept for "Parts drawn" to
   // draw from again; the run drawn as that setting says (partchoices.ts
   // asDrawn: as the rule sizes, a belt's width set aside)
   const rawRun = run;
@@ -2840,53 +2838,53 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.run = run;
   document.title = `${runLabel(run.name).text} - Involve`;
   S.meshesPending = run.bodies.length; // counted down by loadMeshes
-  // the cords' nodes (rung N.4: what a body with no mesh is drawn from;
-  // rung N.3: what a cord is laid through, each via's bend radius with
+  // the cords' nodes (1.1.0: what a body with no mesh is drawn from;
+  // 1.1.0: what a cord is laid through, each via's bend radius with
   // them), asked once the summary has come: a run that cannot be read
   // then shows its error page with one refused request in the console,
   // not two.  Before the frames: a tendon run's frames come with their
   // turns (frames.ts), and only the nodes say whether it is one.  The
-  // springs with them (rung E.3: a server before it refuses `springs`,
-  // and getNodes asks again without), with their sizes (rung F.7: `looks`,
+  // springs with them (1.6.0: a server before it refuses `springs`,
+  // and getNodes asks again without), with their sizes (1.7.0: `looks`,
   // the coil drawn at the scene's diameter, wire and turns)
-  // (rung J.6: and the twisted segments, `twists`, a server before J.5
+  // (1.9.0: and the twisted segments, `twists`, a server before 1.9.0
   // refusing it and getNodes asking again without)
-  // (rung U.7: and the couplings, `couplings`, a server before U.6
+  // (1.12.0: and the couplings, `couplings`, a server before 1.12.0
   // refusing it and getNodes asking again without)
-  // (rung W.7: and the pins and slots, `pins`, a server before W.6
+  // (1.13.0: and the pins and slots, `pins`, a server before 1.13.0
   // refusing it and getNodes asking again without)
-  // (rung X.7: and the screws and joint springs, `screws` and
-  // `joint_springs`, a server before X.6 refusing them and getNodes asking
+  // (1.14.0: and the screws and joint springs, `screws` and
+  // `joint_springs`, a server before 1.14.0 refusing them and getNodes asking
   // again without)
-  // (rung Y.8: and the contacts, `contacts`, a server before Y.7 refusing
+  // (1.15.0: and the contacts, `contacts`, a server before 1.15.0 refusing
   // it and getNodes asking again without)
-  // (rung Z.7: and the laws, `laws`, a server before Z.6 refusing it and
+  // (1.16.0: and the laws, `laws`, a server before 1.16.0 refusing it and
   // getNodes asking again without)
-  // (rung AH.5: and each part's display fields, `display`, the sheave's
+  // (1.23.0: and each part's display fields, `display`, the sheave's
   // width, the drum's length, the gears', the pins' and the thread's
-  // sizes and colours, a server before AH.4 refusing it and getNodes
+  // sizes and colours, a server before 1.23.0 refusing it and getNodes
   // asking again without: each part then drawn by the rule)
   const rawNd = await getNodes(run.id, true, true, true, true, true, true, true, true, true, true).catch((e: unknown): NodesAnswer => {
     console.warn(`nodes: ${errText(e)}`); // drawn without them: markers, cords through their points
     return { cables: [], exact: false };
   });
   if (gen !== S.generation) return;
-  // rung AD.7: and the force laws, on a request of their own (api.ts
-  // getForces: a server before AD.6 refusing it costs them alone)
+  // 1.20.0: and the force laws, on a request of their own (api.ts
+  // getForces: a server before 1.20.0 refusing it costs them alone)
   const fd = await getForces(run.id).catch((e: unknown): null => {
     console.warn(`forces: ${errText(e)}`);
     return null;
   });
   if (gen !== S.generation) return;
-  // rung AH.1: and the stops, on a request of their own (api.ts getStops:
-  // a server before AH.1 refusing it costs them alone)
+  // 1.23.0: and the stops, on a request of their own (api.ts getStops:
+  // a server before 1.23.0 refusing it costs them alone)
   const sd = await getStops(run.id).catch((e: unknown): null => {
     console.warn(`stops: ${errText(e)}`);
     return null;
   });
   if (gen !== S.generation) return;
-  // rung AN.11: and the loads, on a request of their own (api.ts getLoads:
-  // a server before AN.11 refusing it costs them alone)
+  // 2.0.0: and the loads, on a request of their own (api.ts getLoads:
+  // a server before 2.0.0 refusing it costs them alone)
   const ld = await getLoads(run.id).catch((e: unknown): null => {
     console.warn(`loads: ${errText(e)}`);
     return null;
@@ -2895,17 +2893,17 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.loads = loadsOf(ld);
   S.loadSpan = loadSpan(run);
   S.loadPeak = peakLoad(S.loads, S.loadSpan);
-  // rung AH.7: every answer kept as it came, and drawn as "Parts drawn"
+  // 1.23.0: every answer kept as it came, and drawn as "Parts drawn"
   // says (partchoices.ts asDrawn)
   rawParts = { id: run.id, run: rawRun, nd: rawNd, fd, sd };
   partsApplied = settings.partsDrawn;
   const nd = asDrawn(rawNd, settings.partsDrawn);
   deriveParts(nd, asDrawn(fd, settings.partsDrawn), asDrawn(sd, settings.partsDrawn));
   const ropeNodes = ropeNodesOf(run, nd);
-  // and an event on a twisted segment names it (rung J.7, eventmark.ts)
+  // and an event on a twisted segment names it (1.9.0, eventmark.ts)
   S.markNames = { bodies: run.bodies.map((b) => b.name), cables: run.cables.map((c) => c.name), starts: run.cables.map((c) => c.start), nodes: ropeNodes, twists: S.twists, runners: S.runners, couplings: S.couplings.map((c) => c.name), pins: S.pins.map((p) => p.name), jointSprings: S.jointSprings.map((js) => js.name), contacts: S.contacts.map((c) => c.name), laws: S.laws.map((l) => l.name), forces: S.forces.map((f) => f.name), stops: S.stops.map((st) => st.name), closed: run.cables.map((c) => c.closed === true) };
-  // a cord's row names the twist it carries (rung J.7) and a belt's its
-  // pulleys (rung AB.7: its route, the marks' nodes)
+  // a cord's row names the twist it carries (1.9.0) and a belt's its
+  // pulleys (1.18.0: its route, the marks' nodes)
   refreshCableWords();
   const n = run.kind === "trajectory" ? run.time.frames : 0;
   S.axis = n ? new TimeAxis(n, run.time.t, run.time.t0, run.time.t1) : null;
@@ -2913,7 +2911,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   S.timeStep = n ? frameStep(n, run.time.t, run.time.t0, run.time.t1) : null;
   // a whole frame of the run: not NaN, not a fraction (B-1)
   S.frame = S.want = clampFrame(frame, n);
-  // the speed the settings open a run with (rung N.7): fitted to the run,
+  // the speed the settings open a run with (1.1.0): fitted to the run,
   // or the one chosen
   S.speed = settings.speed === "fit" ? defaultSpeed(run.time.t1 - run.time.t0) : Number(settings.speed);
   $<HTMLSelectElement>("speed").value = String(S.speed);
@@ -2922,22 +2920,22 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   if (n) {
     const tendon = ropeNodes.some((x) => x !== null);
     // the springs' series asked beside the joints when the scene has
-    // springs (rung F.6: a spring's force and length, plotted and exported)
+    // springs (1.7.0: a spring's force and length, plotted and exported)
     const springs = S.springs.length > 0;
-    // and the twisted segments' twist and length (rung J.6: the tube's)
-    // and the runners' places with them (rung K.8: a sleeve's sections)
-    // and the couplings' force, d and loss (rung U.7), on their own request
+    // and the twisted segments' twist and length (1.9.0: the tube's)
+    // and the runners' places with them (1.10.0: a sleeve's sections)
+    // and the couplings' force, d and loss (1.12.0), on their own request
     // a tendon run's other elements, each of which, through 1.27.0, came
     // only in a scene with a cord (`tendon`); since 2.0.0 a run may have
-    // none (rung AN.4), and its turns are still asked whenever it has one
+    // none (2.0.0), and its turns are still asked whenever it has one
     // of them, so its joints' series (each moving body's drive, each
-    // stop's force) and its reactions come with it (rung AN.6: the
+    // stop's force) and its reactions come with it (2.0.0: the
     // migration made magnet_latch and gimbal cordless). A run with a cord
     // asks exactly what it asked before; a particle run, which has none of
     // these, asks nothing more (its turns answer 404).
     const multi = run.bodies.some((b) => jointOf(b) !== null);
     const tendonRun = tendon || springs || S.twists.length > 0 || S.couplings.length > 0 || S.pins.length > 0 || S.screws.length > 0 || S.jointSprings.length > 0 || S.contacts.length > 0 || S.laws.length > 0 || S.forces.length > 0 || S.stops.length > 0 || multi;
-    // and the coordinates of a body of several (rung AC.9), cords or not
+    // and the coordinates of a body of several (1.19.0), cords or not
     const store = new FrameStore(run.id, n, run.frames.chunk_frames, S.frame, tendonRun ? run.cables.map((c) => c.name) : null, springs, S.twists.length > 0, S.runners.length > 0, S.couplings.length > 0, S.pins.length > 0, S.screws.length > 0 || S.jointSprings.length > 0, S.contacts.length > 0, S.laws.length > 0, reactionsAsked(tendonRun, run.bodies), multi, S.forces.length > 0);
     S.store = store;
     let shownError: string | null = null;
@@ -2971,16 +2969,16 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
       syncPin();
       fillExport();
       // the joint springs' series named and their colour's scale grown
-      // (rung X.7)
+      // (1.14.0)
       viewer.setJointSpringSeries(store.jointSpringNames);
-      // the contacts' series named and their marks' scale grown (rung Y.8)
+      // the contacts' series named and their marks' scale grown (1.15.0)
       viewer.setContactSeries(store.contactNames);
-      // the laws' series named and their colour's scale grown (rung Z.7)
+      // the laws' series named and their colour's scale grown (1.16.0)
       viewer.setLawSeries(store.lawNames);
-      // the force laws' series named (rung AD.7)
+      // the force laws' series named (1.20.0)
       viewer.setForceSeries(store.forceNames);
       // the stops' joints series named and their colour's scale grown
-      // (rung AH.1)
+      // (1.23.0)
       viewer.setStopSeries(stopSeriesNames());
     };
     // wait for the first chunk (the one holding the frame asked for)
@@ -3003,14 +3001,14 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   layPartLines();
   fillSectionRefs();
   layGlyphs(run, nd);
-  // rung AN.8: the symbols as the scene, the defaults and the switches say
+  // 2.0.0: the symbols as the scene, the defaults and the switches say
   viewer.setSymbols(symbolMask());
   fillSymbols();
   syncSection();
   S.simTime = S.axis ? S.axis.time(S.frame) : 0;
   fillBodyList(run);
   // a reload of this run: the bodies and cords hidden, the projection,
-  // as they were (rung M.2, viewmemory.ts); the camera once it is framed
+  // as they were (1.2.0, viewmemory.ts); the camera once it is framed
   recallView(run);
   markBodies();
   renderReadout();
@@ -3038,7 +3036,7 @@ async function openRun(id: string, frame = 0, cause: OpenCause = "start"): Promi
   fillEvents();
 }
 
-/** Each kind's parts from the answers (rung AH.7: one place, for a run
+/** Each kind's parts from the answers (1.23.0: one place, for a run
  *  opened and for "Parts drawn" switched; the answers as that setting
  *  says, partchoices.ts asDrawn). */
 function deriveParts(nd: NodesAnswer, fd: unknown, sd: unknown): void {
@@ -3052,51 +3050,51 @@ function deriveParts(nd: NodesAnswer, fd: unknown, sd: unknown): void {
   S.jointSprings = jointSpringsOf(nd);
   S.contacts = contactsOf(nd);
   S.laws = lawsOf(nd);
-  // and its runners, nodes of its cords (rung K.8)
+  // and its runners, nodes of its cords (1.10.0)
   S.runners = runnersOf(nd.cables);
 }
 
-/** Every part but the bodies and cords laid in the view (rung AH.7: one
+/** Every part but the bodies and cords laid in the view (1.23.0: one
  *  place, for a run opened and for "Parts drawn" switched; each setter
  *  shows its parts and chooses none, the caller putting back what was). */
 function layPartLines(): void {
   // the springs drawn from the first picture: the view framed above does
   // not move for them (they are not in its bounds)
   viewer.setSprings(S.springs);
-  // the twisted tubes likewise (rung J.6)
+  // the twisted tubes likewise (1.9.0)
   viewer.setTwists(S.twists, S.runners);
-  // and the couplings' pitch circles (rung U.7)
+  // and the couplings' pitch circles (1.12.0)
   viewer.setCouplings(S.couplings);
-  // and the pins and slots (rung W.7)
+  // and the pins and slots (1.13.0)
   viewer.setPins(S.pins);
-  // and the screws' pitch lines and the joint springs' coils (rung X.7)
+  // and the screws' pitch lines and the joint springs' coils (1.14.0)
   viewer.setScrews(S.screws);
   const jsStore = S.store;
   viewer.setJointSprings(S.jointSprings, jsStore ? () => jsStore.jointSpringPeaks : null);
   viewer.setJointSpringSeries(jsStore?.jointSpringNames ?? null);
-  // and the contacts' marks (rung Y.8): drawn from their series alone
+  // and the contacts' marks (1.15.0): drawn from their series alone
   viewer.setContacts(S.contacts, jsStore ? () => jsStore.contactPeaks : null);
   viewer.setContactSeries(jsStore?.contactNames ?? null);
-  // and the laws' profiles and points (rung Z.7)
+  // and the laws' profiles and points (1.16.0)
   viewer.setLaws(S.laws, S.laws.map((l) => lawKinds(l).slideA), jsStore ? () => jsStore.lawPeaks : null);
   viewer.setLawSeries(jsStore?.lawNames ?? null);
-  // and the force laws' glyphs, each in its kind's colour (rung AD.7)
+  // and the force laws' glyphs, each in its kind's colour (1.20.0)
   viewer.setForces(S.forces, S.forces.map((f) => forceLawColour(f.color, PALETTES[theme], f.display?.color).colour ?? PALETTES[theme].spring));
   viewer.setForceSeries(jsStore?.forceNames ?? null);
-  // and the stops' blocks, coloured by their force (rung AH.1)
+  // and the stops' blocks, coloured by their force (1.23.0)
   viewer.setStops(S.stops, jsStore ? () => jsStore.stopPeaks : null);
   viewer.setStopSeries(stopSeriesNames());
-  // and the loads' arrows (rung AN.11)
+  // and the loads' arrows (2.0.0)
   viewer.setLoads(S.loads, S.loadPeak);
 }
 
-/** The View's symbols switches (rung AN.8, symbols.ts): each kind's, held
+/** The View's symbols switches (2.0.0, symbols.ts): each kind's, held
  *  for the page's session across the runs opened in it, never written to a
  *  scene; every one "as the scene says" until the user picks another. */
 let symbolSettings: Record<SymbolKind, SymbolSetting> = sceneSettings();
 
-/** Whether body `b` is drawn as a part, its mesh or its shape (rung AN.8's
- *  "on a part": the glyph plan's `hasMesh`, rung AH.9). */
+/** Whether body `b` is drawn as a part, its mesh or its shape (2.0.0's
+ *  "on a part": the glyph plan's `hasMesh`, 1.23.0). */
 function bodyOnPart(b: RunSummary["bodies"][number] | undefined): boolean {
   return !!b && ((!!b.mesh && "url" in b.mesh) || drawnShape(b) !== null);
 }
@@ -3107,7 +3105,7 @@ function onPart(i: number): boolean {
 }
 
 /** Whether cord `ci`'s node `k` (a wrap or a drum) is drawn as its sheave or
- *  barrel (rung AN.8): its `draw` in the nodes' answer kept as it came, the
+ *  barrel (2.0.0): its `draw` in the nodes' answer kept as it came, the
  *  sheaves' switch, and the default on a body with a mesh or a shape. */
 function curvedDrawn(run: RunSummary, ci: number, k: number, part: boolean): boolean {
   const name = run.cables[ci]?.name;
@@ -3116,7 +3114,7 @@ function curvedDrawn(run: RunSummary, ci: number, k: number, part: boolean): boo
   return symbolDrawn([{ row, body: 0 }], decodeDraw(node?.draw), symbolSettings.sheaves, () => part)[0]!;
 }
 
-/** Each kind's elements drawn or not (rung AN.8, symbols.ts), in the
+/** Each kind's elements drawn or not (2.0.0, symbols.ts), in the
  *  viewer's lists' order, from each one's `draw` in the answers kept as
  *  they came (`rawParts`), the switches and the defaults. */
 function symbolMask(): SymbolMask {
@@ -3138,7 +3136,7 @@ function symbolMask(): SymbolMask {
   return {
     cords: (run?.cables ?? []).map((c) => one([{ row: "cord", body: null }], cords.get(c.name), st.cords)[0]!),
     nodes: (run?.cables ?? []).map((c, ci) => (rawParts?.nd.cables.find((x) => x.name === c.name)?.nodes ?? []).map((n, k) => (n.type === "wrap" || n.type === "drum") && run ? curvedDrawn(run, ci, k, n.body_index !== null && onPart(n.body_index)) : true)),
-    // rung AN.9: each spring by its form's row
+    // 2.0.0: each spring by its form's row
     springs: S.springs.map((x) => one([{ row: springRowId(false, drawnForm(formLooks(x), false, x.stiffness)), body: null }], springs.get(x.name), st.springs)[0]!),
     jointSprings: S.jointSprings.map((x) => one([{ row: springRowId(true, drawnForm(x.form, true, x.stiffness)), body: null }], jointSprings.get(x.name), st.springs)[0]!),
     screws: S.screws.map((x) => one([{ row: "screw", body: null }], screws.get(x.name), st.screws)[0]!),
@@ -3147,19 +3145,20 @@ function symbolMask(): SymbolMask {
     laws: S.laws.map((x) => one([{ row: "law-profile", body: x.body_a_index }, { row: "law-point", body: null }], laws.get(x.name), st.laws) as [boolean, boolean]),
     forces: S.forces.map((x) => one([{ row: "force", body: null }], forces.get(x.name), st.forces)[0]!),
     stops: S.stops.map((x) => one([{ row: "stop", body: x.body_a_index }, { row: "stop", body: x.body_b_index }], stops.get(x.name), st.stops) as [boolean, boolean]),
-    // rung AN.11: each load's arrow, its draw as the answer gave it
+    // 2.0.0: each load's arrow, its draw as the answer gave it
     loads: S.loads.map((x) => one([{ row: "load", body: null }], x.draw, st.loads)[0]!),
     contacts: S.contacts.map((x) => one([{ row: "contact", body: null }], contacts.get(x.name), st.contacts)[0]!),
   };
 }
 
-/** The View's Symbols section's frame (rung AN.8), put after Display
+/** The View's Symbols section's frame (2.0.0), put after Display
  *  once at start: its header (folding as every section's does) and an
  *  empty body that `fillSymbols` fills for the run shown; hidden until a
- *  run with a symbol is.  Folded at start (attempt 3): a session's override
- *  is a rare act, and its rows unfolded took the View's free height from
- *  the events list (walk4's item 2, the faults run's six events).  Built here rather than in index.html, whose
- *  sections it matches, so the page's file is not this rung's. */
+ *  run with a symbol is.  Folded at start: a session's override is a rare
+ *  act, and its rows unfolded took the View's free height from the events
+ *  list (the faults run's six events).  Built here rather than in
+ *  index.html, whose sections it matches, so the page's file is left as
+ *  it was. */
 function buildSymbolsSection(): void {
   const display = document.getElementById("displayBody")?.closest(".section");
   if (!display || document.getElementById("symbolsBox")) return;
@@ -3172,7 +3171,7 @@ function buildSymbolsSection(): void {
   );
 }
 
-/** The View's Symbols section (rung AN.8): a switch for each kind the run
+/** The View's Symbols section (2.0.0): a switch for each kind the run
  *  shown has, in symbols.ts's order, each at the session's setting; the
  *  section hidden for a run with none. */
 function fillSymbols(): void {
@@ -3236,12 +3235,12 @@ function applySymbols(): void {
 /** The bodies' glyphs laid from the run's nodes (glyphs.ts). */
 function layGlyphs(run: RunSummary, nd: NodesAnswer): void {
   const plan = glyphPlan(run, nd);
-  // rung AH.5: kept for the words its sheaves and drums are named by
+  // 1.23.0: kept for the words its sheaves and drums are named by
   S.glyphs = plan.glyphs;
   viewer.setGlyphs(plan, run.cables.map((c) => c.diameter ?? 0));
 }
 
-/** "Parts drawn" switched (Settings, rung AH.7, ruling Q3 (a)) with a run
+/** "Parts drawn" switched (Settings, 1.23.0) with a run
  *  open: every part drawn again from the answers kept, as the setting now
  *  says, where it is: the camera is not touched, and what was hidden,
  *  hovered and chosen stays so. */
@@ -3304,7 +3303,7 @@ function ropeNodesOf(run: RunSummary, nd: NodesAnswer): (NodeInfo[] | null)[] {
   return run.cables.map((c) => byName.get(c.name) ?? null);
 }
 
-/** The shape body `b` is drawn as (rung AH.9, shape.ts): the scene's,
+/** The shape body `b` is drawn as (1.23.0, shape.ts): the scene's,
  *  where the body has no mesh to draw (none, or one the server could not
  *  read); null where it has one, or gives none this release draws. */
 function drawnShape(b: RunSummary["bodies"][number]): ReturnType<typeof decodeShape> {
@@ -3324,13 +3323,13 @@ function glyphPlan(run: RunSummary, nd: NodesAnswer) {
   const cables: CableNodes[] = run.cables.map((c) => byName.get(c.name) ?? { name: c.name, diameter: c.diameter ?? 0, nodes: [] });
   return planGlyphs(
     run.bodies.map((b) => ({
-      // rung AH.9: a body drawn as its shape is a meshed body to the plan
+      // 1.23.0: a body drawn as its shape is a meshed body to the plan
       // (no marker, knot or sheave on it: the part itself shows them); a
       // body without one is planned as before, byte for byte
       kind: b.kind, hasMesh: bodyOnPart(b), position: b.position, quaternion: b.quaternion, com: b.com,
     })),
     cables,
-    // rung AN.8: a sheave or a barrel as its symbol says
+    // 2.0.0: a sheave or a barrel as its symbol says
     (ci, k, part) => curvedDrawn(run, ci, k, part),
   );
 }
@@ -3390,16 +3389,16 @@ function fillDetail(): void {
   const faces = meshFaces(S.run);
   const each = levelFaces(faces, d, DETAIL_FRACTIONS);
   sel.innerHTML = "";
-  // only the levels that draw fewer faces than the finer ones (the closing
-  // walk-through, round 3, item 2): a level alike with a finer one is not
+  // only the levels that draw fewer faces than the finer ones: a level
+  // alike with a finer one is not
   // a choice
   for (const i of offeredLevels(each)) {
     const f = DETAIL_FRACTIONS[i]!;
     const o = document.createElement("option");
     o.value = String(i);
     // what the level draws for this run, all bodies together, as the info
-    // panel counts them (the closing walk-through, item 2: it named the
-    // cap a body); short enough for the menu (U-10), the cap in its title
+    // panel counts them (it once named the cap a body); short enough for
+    // the menu (U-10), the cap in its title
     const cap = d === null ? null : Math.round(d * f);
     o.textContent = detailLabel(each[i] ?? null, f === 1);
     o.title = cap === null ? "" : `at most ${cap.toLocaleString("en-US")} faces a body${f === 1 ? " (the server's display level)" : ""}: ${facesAt(faces, cap).toLocaleString("en-US")} for this run's ${faces.length} ${faces.length === 1 ? "mesh" : "meshes"}`;
@@ -3414,7 +3413,7 @@ function fillDetail(): void {
 function selectDetail(level: number): void {
   const sel = $<HTMLSelectElement>("detail");
   sel.value = String(shownLevel(levelFaces(meshFaces(S.run), displayFaces(S.run), DETAIL_FRACTIONS), level));
-  // the title names the level chosen (rung M.3; M.2's verifier: at 130 %
+  // the title names the level chosen (1.2.0: at 130 %
   // text the menu cuts "36 faces (full)" to "36 face...")
   const t = `mesh detail: ${sel.selectedOptions[0]?.textContent ?? "-"} (how many faces each body is drawn with; the server simplifies the meshes)`;
   if (sel.title !== t) sel.title = t;
@@ -3427,8 +3426,7 @@ let debts: Debts = NO_DEBTS;
  *  rule): the debts kept, the model refitted when the rule says (over the
  *  stroke's frames in), and whether the camera is to be framed - which
  *  the caller does, by its own act (home, a standard view, the run's
- *  framing with homeIfUntouched).  The list of places is 1.2.0's M.1
- *  record. */
+ *  framing with homeIfUntouched). */
 function framing(cause: Cause): boolean {
   const d = decide(debts, cause, { meshesIn: S.ready, cameraTouched: viewer.cameraTouched });
   debts = d.debts;
@@ -3438,7 +3436,7 @@ function framing(cause: Cause): boolean {
 }
 
 /** Each mesh at the chosen detail.  The meshes drawn stay until each new
- *  one arrives, and the status line counts them in (U-11, P-4: a level not
+ *  one arrives, and the status line counts them in (U-11: a level not
  *  made before takes the server most of a minute on the largest runs).
  *  A mesh that does not come is a marker if nothing was drawn for it, else
  *  stays as it was; the status says which, and its row in the body list
@@ -3452,13 +3450,12 @@ function framing(cause: Cause): boolean {
  *  framed: only to pay the run's own framing (the opening's, the
  *  stroke's) and only while the camera is as the app left it.  So a
  *  reload that supersedes an unfinished opening load makes the run's first
- *  framing (M.1's second verification: on cascade the model ran off the
- *  top of the view), and a reload under a camera the user has moved keeps
- *  it exactly, whatever came in meanwhile (the third: the stroke's debt
- *  paid by the reload's end shrank mk2_cycle to a third under the user's
- *  orbit).  No reload measures the free part again (item 1; the first
- *  verification: the View column's detail menu framed the model again
- *  beside the column). */
+ *  framing (in 1.2.0, without it, the model ran off the top of the view on
+ *  cascade), and a reload under a camera the user has moved keeps it
+ *  exactly, whatever came in meanwhile (the stroke's debt paid by the
+ *  reload's end once shrank mk2_cycle to a third under the user's orbit).
+ *  No reload measures the free part again (the View column's detail menu
+ *  once framed the model again beside the column). */
 let meshToken = 0;
 let drawnDetail = 0;
 function loadMeshes(run: RunSummary, gen: number): void {
@@ -3480,7 +3477,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
   const levelName = named(level);
   const previous = level === drawnDetail ? null : named(drawnDetail);
   // the level drawn is the offered level that draws what the one asked for
-  // would (info.ts shownLevel, rung M.3): a level alike with a finer one is
+  // would (info.ts shownLevel, 1.2.0): a level alike with a finer one is
   // not offered, and asked for (the settings' default) it draws that one
   const drawn = shownLevel(each, level);
   const faces = d === null || drawn === 0 ? undefined : Math.round(d * DETAIL_FRACTIONS[drawn]!);
@@ -3577,7 +3574,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
       next();
     };
     if (!b.mesh || !("url" in b.mesh)) {
-      // rung AH.9: drawn as the shape the scene gives it, through the
+      // 1.23.0: drawn as the shape the scene gives it, through the
       // mesh's own door (viewer.setMesh: its colour, edges, section, box,
       // pick and row as a mesh's); without one, by its glyphs (setGlyphs):
       // its wraps and drums, its cords' ends, its marker
@@ -3596,7 +3593,7 @@ function loadMeshes(run: RunSummary, gen: number): void {
         const had = viewer.bodies[i]?.mesh !== null && viewer.bodies[i]?.faces !== 0;
         if (had) kept++;
         console.warn(`mesh ${b.name}: ${errText(e)}`);
-        // rung AH.9: where nothing is drawn, the shape the scene gives it,
+        // 1.23.0: where nothing is drawn, the shape the scene gives it,
         // else a marker
         const shape = had ? null : decodeShape(b.shape);
         markRow(i, `not loaded at ${levelName}: ${errText(e)}${had ? " (drawn as before)" : shape ? " (its shape)" : " (a marker)"}`);
@@ -3703,7 +3700,7 @@ function advance(now: number): void {
     show(ok);
   }
   // the end: paused there, or with the loop on round to the first frame
-  // (rung M.3), played on from there
+  // (1.2.0), played on from there
   const end = endAction(S.frame, last, S.loop);
   if (end === "pause") pause();
   else if (end === "wrap") {
@@ -3744,7 +3741,7 @@ function renderTimeline(): void {
       loaded: S.store?.loaded ?? n, frames: n,
     });
     // the time without the zeros it ends in, held at its width (units.ts
-    // clockTime, rung M.3)
+    // clockTime, 1.2.0)
     // the room the dropped zeros took goes after the run's end, so the
     // times read "t = 2.7 s / 2.7 s" and "frame" stays where it was
     const span = ax.t1 - ax.t0;
@@ -3756,8 +3753,8 @@ function renderTimeline(): void {
   // cuts it with an ellipsis (style.css)
   const ct = clock.textContent ?? "";
   if (clock.title !== ct) clock.title = ct;
-  // the track as a slider (the closing walk-through, round 2, item 3): its
-  // value the frame, read out as the clock reads it; out of the Tab order
+  // the track as a slider: its value the frame, read out as the clock
+  // reads it; out of the Tab order
   // with no frames (a scene alone)
   const tr = $("track");
   const value = String(ax ? S.frame : 0);
@@ -3770,13 +3767,13 @@ function renderTimeline(): void {
   tr.setAttribute("aria-disabled", String(!ax));
   for (const id of ["first", "back", "play", "fwd", "last", "speed"]) $<HTMLButtonElement>(id).disabled = !ax;
   // a run of one frame has nowhere to loop to and nothing to pin against
-  // (M.3's verifier: both were enabled, the ghost drawn over the bodies)
+  // (in 1.2.0 both were enabled, the ghost drawn over the bodies)
   for (const id of ["loop", "pin"]) $<HTMLButtonElement>(id).disabled = !ax || ax.frames < 2;
   speedTitle();
   pinButton();
 }
 
-// ---- the loop and the pin (rung M.3) -----------------------------------------------
+// ---- the loop and the pin (1.2.0) -----------------------------------------------
 
 function setLoop(on: boolean): void {
   S.loop = on;
@@ -3831,7 +3828,7 @@ function speedTitle(): void {
 }
 
 /** The frame under a press on the track: as the plot's strip finds it
- *  (plot.ts, frameAtX), each end a few pixels wide (round 5). */
+ *  (plot.ts, frameAtX), each end a few pixels wide. */
 function trackFrame(ev: PointerEvent): number {
   const r = $("track").getBoundingClientRect();
   return frameAtX(ev.clientX - r.left, S.axis?.frames ?? 1, r.width);
@@ -3848,7 +3845,7 @@ track.addEventListener("pointermove", (ev) => {
   if (track.hasPointerCapture(ev.pointerId)) seek(trackFrame(ev));
 });
 
-// ---- the plot (rung N.6: F-2, plot.ts) -----------------------------------------
+// ---- the plot (1.1.0: F-2, plot.ts) -----------------------------------------
 
 /** The plot's menu for the open run: nothing, every cord's tension, every
  *  moving body's coordinate and speed, the drives and stops the run's
@@ -3879,7 +3876,7 @@ function fillPlotOptions(): void {
   sel.value = S.plot ? want : "";
   plotTitle();
   // the selection's default once the menu offers it (a spring's force
-  // comes with the first chunk's series: rung F.8)
+  // comes with the first chunk's series: 1.7.0)
   if (S.selection && (S.plot === null || S.plotAuto)) applyPlotDefault();
 }
 
@@ -3907,15 +3904,15 @@ function plotValues(): { values: Float64Array; shown: Float64Array; range: [numb
   const key = seriesKey(S.generation, q, st.loaded, units());
   if (plotCache?.key !== key) {
     const values = series(q, ax.frames, (k) => st.plotFrame(k), (k) => ax.time(k), jointBodies(), st.jointsMeta);
-    // the solver's residue reads 0 (item 1 of the closing walk-through): a
-    // drum come to rest, a stop let go; a quantity that is residue all
+    // the solver's residue reads 0: a drum come to rest, a stop let go; a
+    // quantity that is residue all
     // through is drawn flat at 0, not blown up to fill the strip
     const scale = quantityScale(q, jointBodies(), runScale(), values);
     const shown = values.map((x) => quiet(x, scale));
     // the ratings drawn across it (plot.ts plotLimits): a cord's overload
-    // limit across its tension (item 3), what cable_overload judges; a
-    // spring's min_length and max_length across its length (F.6, the
-    // owner's ruling on attempt 1), what spring_travel judges
+    // limit across its tension, what cable_overload judges; a spring's
+    // min_length and max_length across its length (1.7.0), what
+    // spring_travel judges
     const limits = plotLimits(q, S.run?.cables ?? [], S.springs, st.springsMeta, plotTwists() ?? [], (st.couplingNames ?? []).map((n) => ({ backlash: S.couplings.find((c) => c.name === n)?.backlash ?? 0 })));
     plotCache = { key, values, shown, range: plotRange(shown, limits.map((l) => l.value)), extent: plotExtent(shown), scale, limits };
   }
@@ -3929,8 +3926,8 @@ let plotLimitLines = 1;
 /** The k-th rating line across the strip and its label: index.html's
  *  `#plotLimit` and `#plotLimitLabel` first (a cord's overload limit, or a
  *  spring's min_length), then clones of them made the first time a
- *  quantity has more (a spring's max_length, F.6), `#plotLimit2` and on.
- *  style.css styles the first pair by id and is not F.6's to edit, so a
+ *  quantity has more (a spring's max_length, 1.7.0), `#plotLimit2` and on.
+ *  style.css styles the first pair by id and was left as it was, so a
  *  clone carries the same rules inline (style.css: the error colour, 1.5
  *  px, dashed 6 4), its label's placement set by `renderPlot`. */
 function plotLimitEls(k: number): [Element, HTMLElement] {
@@ -3975,7 +3972,7 @@ function renderPlot(): void {
     limLabel.textContent = l.label;
     // the line's height in the strip (the drawing is inset 14 px top and
     // bottom, style.css), the label sitting on it at the end and on the
-    // side the trace leaves clear (plot.ts limitLabelPlace, rung M.3)
+    // side the trace leaves clear (plot.ts limitLabelPlace, 1.2.0)
     limLabel.style.top = `calc(14px + (100% - 28px) * ${(Number(y) / 100).toFixed(4)})`;
     limLabel.hidden = false;
     const strip = $("plotSvg").getBoundingClientRect();
@@ -3992,7 +3989,7 @@ function renderPlot(): void {
       }
     }
   }
-  // the pinned frame across the strip (rung M.3)
+  // the pinned frame across the strip (1.2.0)
   const pin = $("plotPin");
   const ax = S.axis;
   if (S.pin !== null && ax) {
@@ -4034,10 +4031,10 @@ function renderPlotHead(): void {
   const raw = st ? valueAt(q, f, n, (k) => st.plotFrame(k), (k) => ax.time(k), jointBodies(), st.jointsMeta) : null;
   const val = raw === null ? null : quiet(raw, plotValues()?.scale ?? 0);
   const where = plotPointer === null ? "at the playhead" : "at the pointer";
-  // the time as the clock writes it (units.ts, playheadTime; walk 2's finding 6)
+  // the time as the clock writes it (units.ts, playheadTime)
   const when = playheadTime(ax.time(f), ax.t1 - ax.t0, units(), S.timeStep);
   $("plotValue").textContent = `${where}: t = ${when}, frame ${f}: ${fmtValue(q, val, jointBodies())}`;
-  // a frame pinned (rung M.3): its value and the difference, on a line of
+  // a frame pinned (1.2.0): its value and the difference, on a line of
   // their own under it
   const cmp = $("plotCompare");
   const p = S.pin;
@@ -4062,7 +4059,7 @@ function setupPlot(): void {
     const run = S.run;
     const o = run ? quantityOptions(jointBodies(), run.cables, S.store?.jointsMeta ?? null, S.store?.springsMeta ?? null, plotTwists(), plotRunners(), plotCouplings(), plotPins(), plotScrewParts(), plotContacts(), plotLaws(), plotReactions(), S.store?.coordsBodies ?? null, plotForces(), S.loads).find((x) => x.key === sel.value) : undefined;
     S.plot = o?.quantity ?? null;
-    // the user's own choice: a selection never replaces it (rung F.8)
+    // the user's own choice: a selection never replaces it (1.7.0)
     S.plotAuto = false;
     plotPointer = null;
     plotTitle();
@@ -4163,30 +4160,30 @@ function renderInfo(): void {
   const faces = shown.reduce((a, b) => a + b.faces, 0);
   const f = viewer.current;
   const cablesShown = run.cables.filter((_, j) => viewer.cableVisible[j] !== false).length;
-  // rung X.7: the joint springs counted with the springs, their section's
+  // 1.14.0: the joint springs counted with the springs, their section's
   const jsShown = S.jointSprings.filter((_, k) => viewer.jointSpringVisible[k] !== false).length;
   const springs = springsLine(S.springs.length + S.jointSprings.length, S.springs.filter((_, k) => viewer.springVisible[k] !== false).length + jsShown, viewer.thickness);
-  // rung U.7: the couplings counted as the springs are
+  // 1.12.0: the couplings counted as the springs are
   const couplings = couplingsLine(S.couplings.length, S.couplings.filter((_, k) => viewer.couplingVisible[k] !== false).length);
-  // rung W.7: the pins and slots too
+  // 1.13.0: the pins and slots too
   const pins = pinsLine(S.pins.length, S.pins.filter((_, k) => viewer.pinVisible[k] !== false).length);
-  // rung Y.8: the contacts too
+  // 1.15.0: the contacts too
   const contacts = contactsLine(S.contacts.length, S.contacts.filter((_, k) => viewer.contactVisible[k] !== false).length);
-  // rung Z.7: the laws too
+  // 1.16.0: the laws too
   const laws = lawsLine(S.laws.length, S.laws.filter((_, k) => viewer.lawVisible[k] !== false).length);
-  // rung AD.7: the force laws too
+  // 1.20.0: the force laws too
   const forces = forcesLine(S.forces.length, S.forces.filter((_, k) => viewer.forceVisible[k] !== false).length);
-  // rung AH.1: the stops too
+  // 1.23.0: the stops too
   const stops = stopsLine(S.stops.length, S.stops.filter((_, k) => viewer.stopVisible[k] !== false).length);
-  // rung AN.11 (attempt 4): the loads too, as their peer the stops
+  // 2.0.0: the loads too, as their peer the stops
   const loads = loadsLine(S.loads.length, S.loads.filter((_, k) => viewer.loadVisible[k] !== false).length);
-  // the points the cords are drawn through, as the line says (rung M.3:
+  // the points the cords are drawn through, as the line says (1.2.0:
   // it counted the frame's points, and a laid wrap draws more)
   const particles = f || run.kind !== "trajectory" ? viewer.pointsDrawn : 0;
   // the counts in spans of their own: a narrow window leaves them out (the
   // bodies panel lists them), so the panel covers less of the model
   const label = runLabel(run.name);
-  // rung AN.4: no line for a run or a scene with no cord (info.ts peakTensionLine)
+  // 2.0.0: no line for a run or a scene with no cord (info.ts peakTensionLine)
   const peak = peakTensionLine(run.kind, run.cables.length, run.tension.max, formatNewtons);
   el.innerHTML = `<strong title="${esc(label.title)}">${esc(label.text)}</strong>
     <div class="count">${esc(bodiesLine(run.bodies.length, shown.length, faces, S.meshesPending))}</div>
@@ -4212,37 +4209,37 @@ let tapped = false;
 
 /** What is under the pointer, for the hover and a click alike: a cord
  *  within a few pixels (cords are thin) or the body the pointer is on
- *  (rung N.6, F-3): the cord, unless it lies behind the body's drawn
- *  surface by more than its radius (pick.ts; rung L.1: what is seen is
+ *  (1.1.0, F-3): the cord, unless it lies behind the body's drawn
+ *  surface by more than its radius (pick.ts; 1.8.0: what is seen is
  *  picked, at any opacity, where 1.7.1 gave the body only a cord's end
- *  buried in it, round 4's item 1); else nothing.  A spring (rung E.3) is picked beside
- *  the cords and, where both are under the pointer, the one it is on as
+ *  buried in it); else nothing.  A spring (1.6.0) is picked beside the
+ *  cords and, where both are under the pointer, the one it is on as
  *  drawn, or in front, wins (pick.ts, cordOrSpring); then the body as a
  *  cord meets it. */
 function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; spring: ReturnType<Viewer["pickSpring"]>; twist?: ReturnType<Viewer["pickTwist"]>; runner?: ReturnType<Viewer["pickRunner"]>; coupling?: ReturnType<Viewer["pickCoupling"]>; loopPin?: ReturnType<Viewer["pickPin"]>; screw?: ReturnType<Viewer["pickScrew"]>; joint?: ReturnType<Viewer["pickJoint"]>; jointSpring?: ReturnType<Viewer["pickJointSpring"]>; contact?: ReturnType<Viewer["pickContact"]>; law?: ReturnType<Viewer["pickLaw"]>; force?: ReturnType<Viewer["pickForce"]>; stop?: ReturnType<Viewer["pickStop"]>; load?: ReturnType<Viewer["pickLoad"]>; body: number | null; chooses: Selection | null; hit: ReturnType<Viewer["pickBodyHit"]> } {
   const near = viewer.pick(x, y);
-  // a contact (rung Y.8): its mark drawn over everything at its point (on
+  // a contact (1.15.0): its mark drawn over everything at its point (on
   // two bodies' surfaces), so picked first, in front of any cord, coil or
   // body, by the coil's rule against the cord under the pointer; a click
   // chooses the contact
   const contact = viewer.pickContact(x, y);
-  // a law (rung Z.7): its profile and its follower's point drawn over the
+  // a law (1.16.0): its profile and its follower's point drawn over the
   // bodies (the coil's rule against the cord under the pointer), picked
   // after a contact's mark, before a pin; a click chooses the law
   const law = contact ? null : viewer.pickLaw(x, y);
-  // a force law (rung AD.7): its glyph drawn over the bodies as a law's
+  // a force law (1.20.0): its glyph drawn over the bodies as a law's
   // profile is, picked after a law, by the coil's rule against the cord
   // under the pointer; a click chooses the force law
   const force = contact || law ? null : viewer.pickForce(x, y);
-  // a stop (rung AH.1): its blocks' edges drawn over the bodies as a force
+  // a stop (1.23.0): its blocks' edges drawn over the bodies as a force
   // law's glyph is, picked after a force law, by the coil's rule against
   // the cord under the pointer; a click chooses the stop
   const stop = contact || law || force ? null : viewer.pickStop(x, y);
-  // a load (rung AN.11): its arrow drawn over the bodies as a stop's blocks
+  // a load (2.0.0): its arrow drawn over the bodies as a stop's blocks
   // are, picked after a stop; a cord drawn under the pointer wins over it
   // whatever its depth, and elsewhere the coil's rule against the cord
-  // stands (pick.ts cordOrLoad, attempt 2: the faults run's arrow along its
-  // cord); a click chooses the load (attempt 4, the stop's peer)
+  // stands (pick.ts cordOrLoad: the faults run's arrow along its cord); a
+  // click chooses the load, as a stop's click chooses the stop
   const load = contact || law || force || stop ? null : viewer.pickLoad(x, y);
   if (load) {
     const front = { ...load, depth: load.front };
@@ -4289,7 +4286,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
       return { cord: null, spring: null, contact, body: null, chooses, hit: body };
     }
   }
-  // a pin or slot (rung W.7): drawn over everything as a coupling is (a
+  // a pin or slot (1.13.0): drawn over everything as a coupling is (a
   // pin lies inside its links at the joint), so picked first, in front of
   // any cord, coil or body, by the coil's rule against the cord under the
   // pointer; a click chooses the pin
@@ -4303,7 +4300,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
       return { cord: null, spring: null, loopPin, body: null, chooses, hit: body };
     }
   }
-  // a screw's pitch line and a joint spring's coil (rung X.7): drawn over
+  // a screw's pitch line and a joint spring's coil (1.14.0): drawn over
   // everything as a coupling's lines are, so picked as they are, in front
   // of any coil or body by the coil's rule against the cord under the
   // pointer.  A screw is carried by its body: under the pointer it is its
@@ -4314,7 +4311,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     const body = viewer.pickBodyHit(x, y);
     return { cord: null, spring: null, screw, body: screw.body, chooses: { kind: "body", index: screw.body }, hit: body };
   }
-  // a joint's mark (rung AC.9): carried by its body as a screw's pitch
+  // a joint's mark (1.19.0): carried by its body as a screw's pitch
   // line is, so picked as it is: under the pointer it is its body's
   // (hovered with it, its coordinates in the tip), a click chooses the body
   const joint = viewer.pickJoint(x, y);
@@ -4332,7 +4329,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
       return { cord: null, spring: null, jointSpring, body: null, chooses, hit: body };
     }
   }
-  // a coupling (rung U.7): its pitch circles and lines are drawn over
+  // a coupling (1.12.0): its pitch circles and lines are drawn over
   // everything (viewer.ts: a pitch circle lies inside its gear), so they
   // are picked first, in front of any cord, coil or body (`front`,
   // COUPLING_PICK_DEPTH), by the coil's rule against the cord under the
@@ -4349,14 +4346,14 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   }
   const spring = viewer.pickSpring(x, y);
   if (spring && cordOrSpring(near, spring) === "spring") {
-    // a spring (rung E.3): its ends fixed in its bodies, as a cord's are,
+    // a spring (1.6.0): its ends fixed in its bodies, as a cord's are,
     // so the body it is buried in takes the pointer there (pick.ts)
     const body = viewer.pickBodyHit(x, y);
     const w = pickWinner(spring, body);
     const chooses = clickChooses(w, null, body, { kind: "spring", index: spring.spring });
     return w === "cord" ? { cord: null, spring, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
-  // a runner (rung K.8): its collar lies over its sleeve, so it is picked
+  // a runner (1.10.0): its collar lies over its sleeve, so it is picked
   // before the tube and the cord's line on it, by the coil's rule against
   // another cord; then the body as a cord meets it.  A click chooses its
   // cord, as the tube's does
@@ -4368,7 +4365,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     const chooses = clickChooses(w, null, body, { kind: "cable", index: rOwn.cable_index });
     return w === "cord" ? { cord: null, spring: null, runner, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
-  // a twisted tube (rung J.6): picked as a spring's coil is, against the
+  // a twisted tube (1.9.0): picked as a spring's coil is, against the
   // cords by the same rule (pick.ts, cordOrSpring), except its own cord's
   // line, which lies on its wall (the tube is that cord drawn: it wins);
   // then the body as a cord meets it.  A click chooses its cord.
@@ -4381,7 +4378,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
     return w === "cord" ? { cord: null, spring: null, twist, body: null, chooses, hit: body } : { cord: null, spring: null, body: body?.body ?? null, chooses, hit: body };
   }
   const cord = near;
-  // rung L.1: every cord meets the body the ray finds in front of it
+  // 1.8.0: every cord meets the body the ray finds in front of it
   // (pick.ts: hidden behind a drawn surface by more than its radius, it is
   // that surface's).  1.7.1 cast no ray for a cord with no end on the
   // segment nearest the pointer (a wrap, a via, a cord drawn through its
@@ -4389,7 +4386,7 @@ function pickAt(x: number, y: number): { cord: ReturnType<Viewer["pick"]>; sprin
   // hover cost the cord pick alone (the raycast is the pick's dear part
   // on a large run).  The hover and a click take this one pick; its cost
   // at r4's cord points is held under a frame's budget by features.spec.ts
-  // (F-3's measure, extended at L.1)
+  // (F-3's measure, extended at 1.8.0)
   const body = viewer.pickBodyHit(x, y);
   const w = pickWinner(cord, body);
   const chooses = clickChooses(w, cord, body, cord ? { kind: "cable", index: cord.cable } : null);
@@ -4433,27 +4430,27 @@ function updateTooltip(): void {
   }
   const { cord: hit, spring, twist, runner, coupling, loopPin, screw, jointSpring, contact, law, force, stop, load, body } = pickAt(mouse.x, mouse.y);
   setViewHover(body);
-  // the spring under the pointer marks its row too (rung F.5)
+  // the spring under the pointer marks its row too (1.7.0)
   setSpringViewHover(spring ? spring.spring : null);
-  // and a coupling its own (rung U.7)
+  // and a coupling its own (1.12.0)
   setCouplingViewHover(coupling ? coupling.coupling : null);
-  // and a pin or slot its own (rung W.7)
+  // and a pin or slot its own (1.13.0)
   setPinViewHover(loopPin ? loopPin.pin : null);
-  // and a joint spring its own (rung X.7)
+  // and a joint spring its own (1.14.0)
   setJointSpringViewHover(jointSpring ? jointSpring.jointSpring : null);
-  // and a contact its own (rung Y.8)
+  // and a contact its own (1.15.0)
   setContactViewHover(contact ? contact.contact : null);
-  // and a law its own (rung Z.7)
+  // and a law its own (1.16.0)
   setLawViewHover(law ? law.law : null);
-  // and a force law its own (rung AD.7)
+  // and a force law its own (1.20.0)
   setForceViewHover(force ? force.force : null);
-  // and a stop its own (rung AH.1)
+  // and a stop its own (1.23.0)
   setStopViewHover(stop ? stop.stop : null);
-  // and a load its own (rung AN.11)
+  // and a load its own (2.0.0)
   setLoadViewHover(load ? load.load : null);
   const lo = load ? S.loads[load.load] : undefined;
   if (load && lo) {
-    // a load (rung AN.11): its body and point, its force at the frame shown
+    // a load (2.0.0): its body and point, its force at the frame shown
     // (the scene's table, as the solver reads it) and its arrow's share of
     // the run's largest load (loads.ts loadTip); its colour's words
     const t = loadTip(lo, viewer.current ? viewer.current.t : 0, S.loadPeak, loadFmt);
@@ -4467,7 +4464,7 @@ function updateTooltip(): void {
   }
   const sto = stop ? S.stops[stop.stop] : undefined;
   if (stop && sto) {
-    // a stop (rung AH.1): its bodies and faces, its state and stop_force at
+    // a stop (1.23.0): its bodies and faces, its state and stop_force at
     // the frame shown (stop.ts stopTip), the run's joints series; its
     // colour's words
     const t = stopTip(sto, stopForceAt(stop.stop, viewer.current), stopFmt);
@@ -4480,7 +4477,7 @@ function updateTooltip(): void {
   }
   const fo = force ? S.forces[force.force] : undefined;
   if (force && fo) {
-    // a force law (rung AD.7): its law and ends, its state, force and
+    // a force law (1.20.0): its law and ends, its state, force and
     // length at the frame shown (forcelaw.ts forceTip), the run's series;
     // its colour's words
     const t = forceTip(fo, forceReadingAt(force.force, viewer.current), forceFmt, sizesLine("force_law", force.force));
@@ -4493,7 +4490,7 @@ function updateTooltip(): void {
   }
   const lw = law ? S.laws[law.law] : undefined;
   if (law && lw) {
-    // a law (rung Z.7): what it bounds and its mu, its state and force,
+    // a law (1.16.0): what it bounds and its mu, its state and force,
     // gap, friction and body_a's place in its table at the frame shown
     // (law.ts lawTip), the run's series; its colour's words
     const t = lawTip(lw, lawReadingAt(law.law, viewer.current), lawKinds(lw), { force: fmtForce, torque: fmtTorque }, sizesLine("law", law.law));
@@ -4506,7 +4503,7 @@ function updateTooltip(): void {
   }
   const ct = contact ? S.contacts[contact.contact] : undefined;
   if (contact && ct) {
-    // a contact (rung Y.8): its pair and mu, its state, normal force,
+    // a contact (1.15.0): its pair and mu, its state, normal force,
     // friction and gap at the frame shown (contact.ts contactTip), the
     // run's series; its colour's words; its patches outlined (markContacts)
     const t = contactTip(ct, contactReadingAt(contact.contact, viewer.current), { force: fmtForce, length: (m) => fmtLength(m) }, sizesLine("contact", contact.contact));
@@ -4520,7 +4517,7 @@ function updateTooltip(): void {
   const sc = screw ? S.screws[screw.screw] : undefined;
   const js = jointSpring ? S.jointSprings[jointSpring.jointSpring] : undefined;
   if ((screw && sc) || (jointSpring && js)) {
-    // a screw (rung X.7): its pitch, hand and axis, its turn and friction
+    // a screw (1.14.0): its pitch, hand and axis, its turn and friction
     // torque at the frame shown (screw.ts screwTip), its body's colour; a
     // joint spring: its joint, stiffness and rest, its moment and its
     // joint's coordinate (jointspring.ts jointSpringTip), its colour's
@@ -4528,7 +4525,7 @@ function updateTooltip(): void {
     const t = sc
       ? screwTip(sc, screwReadingAt(sc, viewer.current).turn, screwReadingAt(sc, viewer.current).torque, { length: (m) => fmtLength(m), torque: fmtTorque })
       : jointSpringTip(js!, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).moment, jointSpringReadingAt(jointSpring!.jointSpring, viewer.current).q, { force: fmtForce, torque: fmtTorque });
-    // rung AN.9: a joint spring's form and its sizes, each the scene's or the rule's
+    // 2.0.0: a joint spring's form and its sizes, each the scene's or the rule's
     const jz = sc ? null : viewer.jointSpringFormSize(jointSpring!.jointSpring);
     if (jz) t.lines.push(...formLines(jz, (m) => fmtLength(m)));
     const words = sc ? colourWords(bodyUse(sc.index)) : colourWords(useOf("springs", S.springs.length + jointSpring!.jointSpring));
@@ -4541,7 +4538,7 @@ function updateTooltip(): void {
   }
   const lp = loopPin ? S.pins[loopPin.pin] : undefined;
   if (loopPin && lp) {
-    // a pin or slot (rung W.7): what it joins and its axis, its
+    // a pin or slot (1.13.0): what it joins and its axis, its
     // reaction's size and components at the frame shown (pin.ts pinTip),
     // the run's series; its colour's words
     const r = pinReadingAt(loopPin.pin, viewer.current);
@@ -4555,7 +4552,7 @@ function updateTooltip(): void {
   }
   const cp = coupling ? S.couplings[coupling.coupling] : undefined;
   if (coupling && cp) {
-    // a coupling (rung U.7): its bodies, ratio and efficiency, what it
+    // a coupling (1.12.0): its bodies, ratio and efficiency, what it
     // carries at the frame shown and its band state (coupling.ts), the
     // run's series; the radii drawn and whose; its colour's words
     const pi = couplingPlotIndex(coupling.coupling);
@@ -4571,14 +4568,14 @@ function updateTooltip(): void {
   }
   const sp = spring ? S.springs[spring.spring] : undefined;
   if (spring && sp) {
-    // a spring (rung E.3): its name, k and length now, and its elastic
+    // a spring (1.6.0): its name, k and length now, and its elastic
     // force where its rest length is known (spring.ts)
-    // rung AN.9: the coil's sizes for a coil, the form's for any other form
+    // 2.0.0: the coil's sizes for a coil, the form's for any other form
     const z = viewer.springFormSize(spring.spring);
     const t = springTip(sp, spring.length, (m) => fmtLength(m), formatNewtons, !z || z.form === "helical" ? viewer.springSize(spring.spring) : null, viewer.thickness);
-    // the width control's factor beside the form's sizes it scales (AN.9's verifier's note 4)
+    // the width control's factor beside the form's sizes it scales (2.0.0)
     if (z) t.lines.push(...formLines(z, (m) => fmtLength(m), viewer.thickness));
-    // its colour where it names the kind (rung F.9)
+    // its colour where it names the kind (1.7.0)
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${[...t.lines, colourWords(useOf("springs", spring.spring))].map(esc).join("<br>")}`;
     tip.hidden = false;
     const at = placeTip(mouse.x, mouse.y, tip.offsetWidth, tip.offsetHeight, window.innerWidth, window.innerHeight, 14, tipAvoid());
@@ -4588,7 +4585,7 @@ function updateTooltip(): void {
   }
   const rn = runner ? viewer.runnerNow(runner.runner) : null;
   if (runner && rn) {
-    // a runner (rung K.8): its cord, its node, body and guide, its place
+    // a runner (1.10.0): its cord, its node, body and guide, its place
     // along the guide, its normal force and its friction (runner.ts), the
     // run's series at the frame shown (a scene alone: where it is laid)
     const series = S.store?.runnerNames ? S.store.runnerNames.indexOf(rn.info.name) : -1;
@@ -4602,7 +4599,7 @@ function updateTooltip(): void {
   }
   const tw = twist ? viewer.twistNow(twist.twist) : null;
   if (tw) {
-    // a twisted segment (rung J.6): its cord, its bodies, its stretch or
+    // a twisted segment (1.9.0): its cord, its bodies, its stretch or
     // its slack, its twist and pitch (twist.ts), and its colour's words
     const t = twistTip(tw.info, tw.at, (m) => fmtLength(m));
     const words = tw.colour.source === "stretch" ? stretchWords(tw.info, tw.colour) : colourWords({ colour: tw.colour.colour, source: tw.colour.source });
@@ -4614,19 +4611,18 @@ function updateTooltip(): void {
     return;
   }
   if (!hit && body !== null) {
-    // a body: its name and kind (F-3, the fix for U-9 and U-20)
+    // a body: its name and kind (F-3)
     const b = S.run.bodies[body]!;
-    // rung AH.9: a body drawn as its shape names it
+    // 1.23.0: a body drawn as its shape names it
     const shape = drawnShape(b);
     const t = shape ? bodyTip(b.name, b.kind, false, shapeLine(shape)) : bodyTip(b.name, b.kind, !!b.mesh && "url" in b.mesh);
-    // its joint's reaction at the frame shown (rung AA.7, the owner's
-    // ruling 7 (a)), where the run wrote it: nothing otherwise
+    // its joint's reaction at the frame shown (1.17.0), where the run wrote it: nothing otherwise
     const re = reactionLine(reactionAt(S.store?.reactionNames ?? null, b.name, viewer.current?.reactions), { force: fmtForce, torque: fmtTorque }, reactionScale());
-    // rung AC.9: a body of several coordinates hovered with each one, its
+    // 1.19.0: a body of several coordinates hovered with each one, its
     // rate and its drive at the frame shown (coords.ts coordLines)
     const joint = jointOf(b);
     const cl = joint ? coordLines(joint, coordReadingsAt(b.name, joint, S.frame), S.run.kind !== "trajectory") : [];
-    // rung AH.5: its sheaves' and drums' display fields, where the scene
+    // 1.23.0: its sheaves' and drums' display fields, where the scene
     // gives them (glyphs.ts glyphWords)
     const gw = glyphWords(S.glyphs, body, S.run.cables.map((c) => c.name), (m) => fmtLength(m));
     tip.innerHTML = `<strong>${esc(t.name)}</strong><br>${esc(t.detail)}${cl.map((l) => `<br>${esc(l)}`).join("")}${gw.map((l) => `<br>${esc(l)}`).join("")}${re ? `<br>${esc(re)}` : ""}<br>${esc(colourWords(bodyUse(body)))}`;
@@ -4654,20 +4650,20 @@ function updateTooltip(): void {
       ? `${name}<br>route as laid`
       : `${name}: ${viewer.tensionScale.isSlack(T) ? "slack" : formatNewtons(T)}<br>the largest along this cable now: ${formatNewtons(peakNow)}`;
   // what the model has there that the line does not draw: a fillet's
-  // corner, a wrap come off (rope.ts undrawnNote, rung M.4a)
+  // corner, a wrap come off (rope.ts undrawnNote, 1.2.0)
   const note = undrawnNote(hit.place, (m) => fmtLength(m));
   if (note) tip.innerHTML += `<br>${esc(note)}`;
   // coils over each other under the pointer (a capstan's wrap): which one
-  // it read (pick.ts chooseSegment, rung M.3)
+  // it read (pick.ts chooseSegment, 1.2.0)
   if (hit.under > 1) tip.innerHTML += `<br>the front one of ${hit.under} under the pointer`;
   // a turn on a drum: a click chooses the drum (pick.ts, clickChooses)
   if (hit.drum !== null) tip.innerHTML += `<br>click: chooses ${esc(S.run.bodies[hit.drum]?.name ?? "the drum")}`;
-  // rung AH.6: a band at the scene's width says so
+  // 1.23.0: a band at the scene's width says so
   const band = bandWords(decodeDisplay("cable", S.run.cables[hit.cable] ?? {}).width, (m) => fmtLength(m));
   if (band) tip.innerHTML += `<br>${esc(band)}`;
-  // its colour (rung F.9): by its tension, or the scene's
+  // its colour (1.7.0): by its tension, or the scene's
   tip.innerHTML += `<br>${esc(colourWords(useOf("cables", hit.cable)))}`;
-  // the width control (rung F.7): said whenever the cord is drawn wider
+  // the width control (1.7.0): said whenever the cord is drawn wider
   // than it is
   if (viewer.thickness !== 1) tip.innerHTML += `<br>${esc(widthLabel(viewer.thickness))}`;
   tip.hidden = false;
@@ -4676,8 +4672,8 @@ function updateTooltip(): void {
   tip.style.top = `${at.top}px`;
 }
 
-/** What a tap's tooltip keeps off (rung N.7): the info panel, whose
- *  read-out a tip covered at 390 px (N.6's second pass).  A mouse's tip
+/** What a tap's tooltip keeps off (1.1.0): the info panel, whose
+ *  read-out a tip covered at 390 px (1.1.0).  A mouse's tip
  *  follows the pointer and is not moved. */
 function tipAvoid(): Box | null {
   if (!tapped) return null;
@@ -4700,7 +4696,7 @@ canvas.setAttribute("aria-label", "3-D view: arrows orbit, Shift and arrows pan,
 // takes the focus off any control, as before the canvas was focusable.
 // Otherwise a click to orbit with the mouse would turn the arrows from
 // stepping the frame (app.spec.ts, "events on the timeline", and the
-// habit of N.1's users) to orbiting, unseen.  The gate caught it.
+// habit of 1.1.0's users) to orbiting, unseen.  The e2e suite caught it.
 canvas.addEventListener("mousedown", (ev) => {
   ev.preventDefault(); // the default action is the focus
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -4730,12 +4726,12 @@ let touchStart: { x: number; y: number; t: number } | null = null;
 // a mouse press, to tell a click (it chooses the body under it: F-3) from
 // a drag (an orbit, which chooses nothing)
 let pressStart: { x: number; y: number } | null = null;
-// rung B.3: the clicks and taps on the view, to tell a double one
+// 1.5.0: the clicks and taps on the view, to tell a double one
 // (keys.ts, DoubleClick): it fixes the point the view turns about.  A
 // drag or a press of another button between two clicks makes the next a
-// first click (attempt 1's note 7).
+// first click.
 const doubleClick = new DoubleClick();
-// rung F.8: the selection before the last single click or tap, given back
+// 1.7.0: the selection before the last single click or tap, given back
 // when that click turns out to be the first of a double one
 let beforeClick: Selection | null = null;
 canvas.addEventListener("pointerdown", (ev) => {
@@ -4747,11 +4743,11 @@ canvas.addEventListener("pointerdown", (ev) => {
  *  double one, and the pivot was fixed there (viewer.ts, fixPivotAt). */
 function pivotPress(x: number, y: number, t: number): boolean {
   // `t` the event's own time (its timeStamp, performance.now()'s clock),
-  // not the time its handler runs (rung F.8): a person's two clicks are
+  // not the time its handler runs (1.7.0): a person's two clicks are
   // as far apart as they made them, however long the first one's choice
-  // (the read-out opened, the body's box built) held the page.  Rung F.8's
-  // record: view.spec.ts 13's double tap failed once under the loaded e2e
-  // batch, not in four runs alone; with the CPU throttled 40 times, 1.6.0's
+  // (the read-out opened, the body's box built) held the page.  In 1.7.0
+  // view.spec.ts 13's double tap failed once under the full loaded e2e
+  // suite, not in four runs alone; with the CPU throttled 40 times, 1.6.0's
   // app read 4 double taps of 25 as single ones, this one 2 of 10, each
   // mostly a run's first
   if (!doubleClick.click(x, y, t)) return false;
@@ -4762,7 +4758,7 @@ function pivotPress(x: number, y: number, t: number): boolean {
  *  press and release: the selection after it is selection.ts's
  *  (clickSelection), and this does what goes with it: a drag makes the
  *  next click a first one, the ruler takes its point, the second of a
- *  double one fixes the pivot (pivotPress).  Rung L.2: a click or a tap
+ *  double one fixes the pivot (pivotPress).  1.8.0: a click or a tap
  *  on the background lets the selection go, as Escape does; until then it
  *  changed nothing.  What it was: "drag", "ruler", "double" or "single". */
 function clickView(x: number, y: number, t: number, moved: number, pointer: PopupPointer): "drag" | "ruler" | "double" | "single" {
@@ -4772,22 +4768,22 @@ function clickView(x: number, y: number, t: number, moved: number, pointer: Popu
   // the ruler on: a click picks its point, and chooses nothing
   else if (ruler) rulerClick(x, y);
   // the second click of a double one fixes the pivot and selects nothing:
-  // what the first click did is given back (rung F.8)
+  // what the first click did is given back (1.7.0)
   const double = still && !ruler && pivotPress(x, y, t);
   // a click on a body, a cord or a spring (a turn wound on a drum: the
-  // drum) chooses it, a click on the one chosen lets it go (rung F.8), and
-  // one on the background lets go (rung L.2)
+  // drum) chooses it, a click on the one chosen lets it go (1.7.0), and
+  // one on the background lets go (1.8.0)
   const single = still && !ruler && !double;
   const picked = single ? pickAt(x, y) : null;
   const chooses = picked?.chooses ?? null;
   const cur = S.selection;
   const next = clickSelection(cur, beforeClick, { moved, ruler, double, chooses });
-  // rung L.3: the popup beside the point the click met on the part, kept in
+  // 1.8.0: the popup beside the point the click met on the part, kept in
   // its frame so it follows it; a turn wound on a drum chooses the drum
   // where the ray met no part of it, and the popup goes to its box
   const hit = picked?.hit;
   const local = next?.kind === "body" && hit && hit.body === next.index ? viewer.bodyLocal(next.index, hit.world) : null;
-  // rung L.4: a cable or a spring clicked, the popup beside its point
+  // 1.8.0: a cable or a spring clicked, the popup beside its point
   // nearest the click, kept as the fraction along its drawn points so it
   // follows the cord (popup.ts nearestOnLine, alongLine)
   const along = next && next.kind !== "body" ? nearestOnLine(lineAnchor(next.kind, next.index), { x, y }) : null;
@@ -4817,8 +4813,8 @@ canvas.addEventListener("pointerup", (ev) => {
     updateTooltip();
   } else if (what === "single") {
     // a tap shows the tooltip for what is under it (F-3, U-6), placed
-    // after the choice, clear of the read-out it opens or closes (rung
-    // N.7; at 360-390 px it lay over the read-out)
+    // after the choice, clear of the read-out it opens or closes
+    // (1.1.0; at 360-390 px it lay over the read-out)
     mouse = { x: ev.clientX, y: ev.clientY };
     tapped = true;
     updateTooltip();
@@ -4840,13 +4836,13 @@ document.addEventListener(
 );
 // the camera moved under a still pointer (B-5: the wheel, a drag's
 // damping, a key): picked again there, so the tooltip is never stale; and
-// the view kept for a reload (rung M.2)
+// the view kept for a reload (1.2.0)
 viewer.onCameraChange = () => {
   queueTooltip();
   saveMemory();
 };
 
-// ---- the ruler (rung M.2, ruler.ts) -------------------------------------------
+// ---- the ruler (1.2.0, ruler.ts) -------------------------------------------
 
 /** What the pointer at (x, y) would pick: the nearest body frame or cord
  *  point within SNAP_PX on screen, else the body surface under it. */
@@ -4919,7 +4915,7 @@ function placeRulerLabel(reading: string, title: string): void {
   label.title = title;
   label.hidden = false;
   // beside the point and kept in the view, off the tooltip (layout.ts
-  // placeTip, in the view's own pixels; rung M.3, M.2's verifier: a point
+  // placeTip, in the view's own pixels; in 1.2.0 a point
   // near the edge put its reading off the screen)
   const tip = boxOf($("tooltip"));
   const avoid = tip ? { x: tip.x - hud.left, y: tip.y - hud.top, w: tip.w, h: tip.h } : null;
@@ -4932,7 +4928,7 @@ function rulerMode(m: Exclude<RulerMode, "off">): void {
   setRuler(setMode(S.ruler, m));
 }
 
-// ---- export (rung M.3, export.ts) ---------------------------------------------------
+// ---- export (1.2.0, export.ts) ---------------------------------------------------
 
 /** The export section's menus and words for the run and the window as
  *  they are: the picture's sizes the GPU can draw, the tables there are
@@ -4964,7 +4960,7 @@ function fillExport(): void {
   plotOpt.disabled = S.plot === null;
   plotOpt.textContent = S.plot === null ? "the plotted quantity (none plotted)" : "the plotted quantity";
   if (S.plot === null && what.value === "plot") what.value = "readout";
-  // the read-out table carries the cable or spring selected (rung F.8)
+  // the read-out table carries the cable or spring selected (1.7.0)
   const named = selectedName();
   const readOpt = what.options[1]!;
   const readText = S.selection && S.selection.kind !== "body" && named ? `every body's read-out and ${named}'s` : "every body's read-out";
@@ -4983,7 +4979,7 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
   const run = S.run;
   if (!run || run.kind !== "trajectory") return [];
   const bodies = jointBodies();
-  // each column's element's scene colour named after it (rung F.9); a
+  // each column's element's scene colour named after it (1.7.0); a
   // spring's by its name in the series (the plot's order, not the column's)
   const colourOf = (q: Quantity): string | null => {
     if (q.kind === "tension") return decodeColor(run.cables[q.cable]?.color);
@@ -4991,29 +4987,29 @@ function tableColumnsNow(kind: TableKind): ReturnType<typeof tableColumns> {
       const name = S.store?.springsMeta?.names[q.spring];
       return decodeColor(S.springs.find((sp) => sp.name === name)?.color);
     }
-    // rung X.7: a screw's is its body's; a joint spring's its own
+    // 1.14.0: a screw's is its body's; a joint spring's its own
     if (q.kind === "screw_turn" || q.kind === "screw_torque") {
       const sc = S.screws.find((x) => x.name === S.store?.screwNames?.[q.screw]);
       return sc ? decodeColor(run.bodies[sc.index]?.color) : null;
     }
     if (q.kind === "joint_spring_moment" || q.kind === "joint_spring_q") return S.jointSprings.find((x) => x.name === S.store?.jointSpringNames?.[q.spring])?.color ?? null;
-    // a stop's is no element's; a coupling's the scene gives none (rung U.7)
-    // nor a pin's (rung W.7)
+    // a stop's is no element's; a coupling's the scene gives none (1.12.0)
+    // nor a pin's (1.13.0)
     // a load's is its own (the scene's `color`, else the loads' colour)
     if (q.kind === "load") return viewer.loadColour(q.load);
     if (q.kind === "stop" || q.kind === "coupling_force" || q.kind === "coupling_d" || q.kind === "coupling_loss" || q.kind === "pin_reaction" || q.kind === "slot_reaction") return null;
-    // nor a contact's (rung Y.8)
+    // nor a contact's (1.15.0)
     if (q.kind === "contact_normal" || q.kind === "contact_friction" || q.kind === "contact_gap") return null;
-    // nor a law's (rung Z.7)
+    // nor a law's (1.16.0)
     if (q.kind === "law_force" || q.kind === "law_gap" || q.kind === "law_friction") return null;
-    // nor a force law's (rung AD.7: its kind's colour is the server's, not
+    // nor a force law's (1.20.0: its kind's colour is the server's, not
     // the scene's)
     if (q.kind === "force_law_force" || q.kind === "force_law_length") return null;
-    // a joint reaction is its body's (rung AA.7), named by the series
+    // a joint reaction is its body's (1.17.0), named by the series
     if (q.kind === "reaction_force" || q.kind === "reaction_moment") return decodeColor(run.bodies.find((b) => b.name === S.store?.reactionNames?.[q.reaction])?.color);
-    // a twisted segment's is its cord's (rung J.7: it has none of its own)
+    // a twisted segment's is its cord's (1.9.0: it has none of its own)
     if (q.kind === "twist_angle" || q.kind === "twist_length") return decodeColor(S.twists.find((t) => t.name === S.store?.twistNames?.[q.twist])?.color);
-    // a runner's is its cord's too (rung K.8)
+    // a runner's is its cord's too (1.10.0)
     if (q.kind === "runner_z" || q.kind === "runner_friction" || q.kind === "runner_normal") {
       const r = S.runners.find((x) => x.name === S.store?.runnerNames?.[q.runner]);
       return r ? decodeColor(run.cables[r.cable_index]?.color) : null;
@@ -5145,13 +5141,12 @@ function setupControls(): void {
   $("back").addEventListener("click", () => step(-1));
   $("fwd").addEventListener("click", () => step(1));
   $("play").addEventListener("click", () => (S.playing ? pause() : play()));
-  // eased to (rung N.7, motion.ts) unless motion is reduced
+  // eased to (1.1.0, motion.ts) unless motion is reduced
   // the user's framings: what is owed paid first (framing.ts)
   $("home").addEventListener("click", () => {
     framing("asked");
     // the home view turns about the model's centre again, as a
-    // double-click on empty space makes it (rung B.3, the ruling on
-    // attempt 1)
+    // double-click on empty space makes it (1.5.0)
     viewer.resetPivot();
     viewer.home(true);
   });
@@ -5168,7 +5163,7 @@ function setupControls(): void {
     framing("asked");
     viewer.standardView(2, true);
   });
-  // rung M.2: the orthographic picture (Reset view and the standard views
+  // 1.2.0: the orthographic picture (Reset view and the standard views
   // keep it: they move the camera, not the projection)
   $<HTMLInputElement>("ortho").addEventListener("change", (e) => {
     viewer.setOrthographic((e.target as HTMLInputElement).checked);
@@ -5181,7 +5176,7 @@ function setupControls(): void {
   // F-1: the read-out let go
   $("readoutClear").addEventListener("click", () => choose(null));
   $("readoutHint").textContent = READOUT_HINT;
-  // rung AH.6: the hint wraps within the width 1.22.0's took, so the card
+  // 1.23.0: the hint wraps within the width it took in 1.22.0, so the card
   // keeps its width and the home view's free part (selection.ts
   // HINT_WIDTH_OF): measured unwrapped in a hidden copy at the hint's font
   {
@@ -5201,7 +5196,7 @@ function setupControls(): void {
     if (S.run) loadMeshes(S.run, S.generation);
   });
   $<HTMLInputElement>("edges").addEventListener("change", (e) => viewer.setEdges((e.target as HTMLInputElement).checked));
-  // rung F.9: the cables by their tension or the scene's colours
+  // 1.7.0: the cables by their tension or the scene's colours
   const byMenu = $<HTMLSelectElement>("cableColours");
   byMenu.title = CABLE_COLOURING_HELP;
   byMenu.addEventListener("change", () => setCableColouring(byMenu.value === "scene" ? "scene" : "tension"));
@@ -5211,7 +5206,7 @@ function setupControls(): void {
   const thick = $<HTMLInputElement>("thickness");
   const th = (): void => {
     viewer.setThickness(Number(thick.value));
-    // rung F.7: an explicit factor over the true size, said on the card
+    // 1.7.0: an explicit factor over the true size, said on the card
     // and in the tooltips whenever it is not 1x
     $("thicknessVal").textContent = widthLabel(thick.value);
     if (S.run) renderInfo();
@@ -5314,8 +5309,8 @@ function syncSection(): void {
     slider.disabled = false;
   } else slider.disabled = true;
   slider.value = String(s.offset * 1000);
-  // spoken as the box writes it (section.ts offsetValueText; walk 4's
-  // finding 5: the raw step "2e-15" was the slider's value)
+  // spoken as the box writes it (section.ts offsetValueText; the raw step
+  // "2e-15" was once the slider's value)
   slider.setAttribute("aria-valuetext", offsetValueText(s.offset, units()));
   // the exact offset in the settings' length unit (mm by default)
   const box = $<HTMLInputElement>("clipOffsetMm");
@@ -5381,7 +5376,7 @@ function loop(now: number): void {
   if (drew) renderTriad();
   // the ruler's reading follows its point on screen (and its body)
   if (drew && S.ruler.points.length) renderRuler();
-  // the popup follows its anchor on the part (rung L.3, ruling 6 (a))
+  // the popup follows its anchor on the part (1.8.0)
   if (popup && (drew || popupDirty)) placePopupNow();
   if (drew) {
     frames++;
@@ -5398,7 +5393,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-// ---- the settings (rung N.7: settings.ts holds the list and the rules) --------
+// ---- the settings (1.1.0: settings.ts holds the list and the rules) --------
 
 /** localStorage, or null where the browser refuses it (reading the
  *  property itself throws in a sandboxed frame). */
@@ -5447,7 +5442,7 @@ function applySettings(controls: boolean): void {
   viewer.reducedMotion = reduced;
   viewer.setPalette(PALETTES[theme]);
   viewer.setGrid(settings.grid === "on");
-  // the mouse's bindings (rung B.3): the buttons alone, never the camera
+  // the mouse's bindings (1.5.0): the buttons alone, never the camera
   viewer.setMouseScheme(settings.mouse);
   const up: Record<Settings["up"], [number, number, number] | null> = { gravity: null, z: [0, 0, 1], y: [0, 1, 0], x: [1, 0, 0] };
   // a new Up is the user's framing (the view made again along it)
@@ -5457,7 +5452,7 @@ function applySettings(controls: boolean): void {
     length: settings.lengthUnit, force: settings.forceUnit, time: settings.timeUnit,
     lengthDigits: Number(settings.lengthDigits), forceDigits: Number(settings.forceDigits), timeDigits: Number(settings.timeDigits),
   });
-  // the grid's squares round in the length unit (rung M.2, grid.ts)
+  // the grid's squares round in the length unit (1.2.0, grid.ts)
   viewer.setGridUnit(lengthScale());
   renderUpWarning();
   renderRuler();
@@ -5473,7 +5468,7 @@ function applySettings(controls: boolean): void {
   // every number written again in the units now in force
   if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
   refreshCableWords();
-  paintSwatches(); // the theme's route grey and spring magenta (rung F.9)
+  paintSwatches(); // the theme's route grey and spring magenta (1.7.0)
   fillEvents();
   fillPlotOptions();
   renderPlot();
@@ -5493,7 +5488,7 @@ function applyTheme(): void {
   document.documentElement.dataset.theme = theme;
   viewer.setPalette(PALETTES[theme]);
   if (legendArgs) fillLegend(legendArgs.run, legendArgs.drums);
-  // the route's grey and the spring's magenta are the theme's (rung F.9)
+  // the route's grey and the spring's magenta are the theme's (1.7.0)
   paintSwatches();
   refreshCableWords();
   triadKey = "";
@@ -5507,7 +5502,7 @@ function setSetting(id: SettingId, value: string): void {
   settings = { ...settings, [id]: value };
   settingsKept = saveSettings(browserStore(), settings);
   applySettings(id === "cordWidth" || id === "edges" || id === "cableColours");
-  // rung AH.7: the run open drawn again as "Parts drawn" now says, where
+  // 1.23.0: the run open drawn again as "Parts drawn" now says, where
   // it is (the camera not touched)
   if (id === "partsDrawn") relayParts();
   // a default for the controls: the control set to it now as well
@@ -5575,7 +5570,7 @@ function buildSettings(): void {
     });
     head.append(label, reset);
     row.append(head, desc, sel);
-    // Up's warning when the axis chosen is not gravity's (rung M.2)
+    // Up's warning when the axis chosen is not gravity's (1.2.0)
     if (f.id === "up") {
       const w = document.createElement("div");
       w.id = "upWarning";
@@ -5589,7 +5584,7 @@ function buildSettings(): void {
 }
 
 /** Settings' Up warned beside its menu when the axis chosen is not the
- *  open run's gravity's (settings.ts, upWarning; walk 6: +Y up on a Z-up
+ *  open run's gravity's (settings.ts, upWarning; +Y up on a Z-up
  *  scene drew the mechanism on its side, with no word why). */
 function renderUpWarning(): void {
   const el = document.getElementById("upWarning");
@@ -5617,7 +5612,7 @@ function renderSettings(): void {
 }
 
 /** A view's "more below" cue kept true as it scrolls, changes size or its
- *  content does (layout.ts, moreBelow; round 5).  `scroller` is the box
+ *  content does (layout.ts, moreBelow).  `scroller` is the box
  *  that scrolls, `cue` the cue's host (the view's scrolling part). */
 function watchMore(scroller: HTMLElement, content: HTMLElement, host: HTMLElement = scroller): void {
   const cue = host.querySelector<HTMLElement>(":scope > .scroll-more");
@@ -5638,10 +5633,10 @@ function setupSettings(): void {
   watchMore($("settings"), $("settingsBody"));
   watchMore($("components"), $("componentsBody"));
   watchMore($("controls"), $("controlsBody"));
-  // the files: the tree scrolls under its filter (walk 6: at 360 px it
+  // the files: the tree scrolls under its filter (at 360 px it once
   // scrolled with no cue)
   watchMore($("tree"), $("tree"), $("files"));
-  // rung AH.7: Components' Reset colours, every row its own colour again
+  // 1.23.0: Components' Reset colours, every row its own colour again
   $("resetColours").addEventListener("click", () => resetColours());
   $("settingsReset").addEventListener("click", () => {
     const parts = settings.partsDrawn;
@@ -5657,7 +5652,7 @@ function setupSettings(): void {
       $<HTMLSelectElement>("detail").value = "0";
       if (S.run) loadMeshes(S.run, S.generation);
     }
-    // rung AH.7: the parts drawn as the scene says again
+    // 1.23.0: the parts drawn as the scene says again
     if (parts !== settings.partsDrawn) relayParts();
     renderSettings();
   });
@@ -5666,7 +5661,7 @@ function setupSettings(): void {
   systemReduce.addEventListener("change", () => applySettings(false));
 }
 
-// ---- the view kept across a reload (rung M.2, viewmemory.ts) --------------------
+// ---- the view kept across a reload (1.2.0, viewmemory.ts) --------------------
 
 /** The page's sessionStorage, or null where the browser refuses it. */
 function sessionStore(): Storage | null {
@@ -5727,7 +5722,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setCableVisible(j, false);
   });
-  // the springs as the cables (rung F.5; none in a memory before 1.7.0)
+  // the springs as the cables (1.7.0; none in a memory before 1.7.0)
   const hideSprings = new Set(recalled.hiddenSprings ?? []);
   S.springs.forEach((s, k) => {
     if (!hideSprings.has(s.name)) return;
@@ -5735,7 +5730,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setSpringVisible(k, false);
   });
-  // the joint springs as the springs (rung X.7; none in a memory before 1.14.0)
+  // the joint springs as the springs (1.14.0; none in a memory before 1.14.0)
   const hideJointSprings = new Set(recalled.hiddenJointSprings ?? []);
   S.jointSprings.forEach((js, k) => {
     if (!hideJointSprings.has(js.name)) return;
@@ -5743,7 +5738,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setJointSpringVisible(k, false);
   });
-  // the contacts as the springs (rung Y.8; none in a memory before 1.15.0)
+  // the contacts as the springs (1.15.0; none in a memory before 1.15.0)
   const hideContacts = new Set(recalled.hiddenContacts ?? []);
   S.contacts.forEach((c, k) => {
     if (!hideContacts.has(c.name)) return;
@@ -5751,7 +5746,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setContactVisible(k, false);
   });
-  // the laws as the contacts (rung Z.7; none in a memory before 1.16.0)
+  // the laws as the contacts (1.16.0; none in a memory before 1.16.0)
   const hideLaws = new Set(recalled.hiddenLaws ?? []);
   S.laws.forEach((l, k) => {
     if (!hideLaws.has(l.name)) return;
@@ -5759,7 +5754,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setLawVisible(k, false);
   });
-  // the force laws as the springs (rung AD.7; none in a memory before 1.20.0)
+  // the force laws as the springs (1.20.0; none in a memory before 1.20.0)
   const hideForces = new Set(recalled.hiddenForces ?? []);
   S.forces.forEach((f, k) => {
     if (!hideForces.has(f.name)) return;
@@ -5767,7 +5762,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setForceVisible(k, false);
   });
-  // the stops as the contacts (rung AH.1; none in a memory before 1.23.0)
+  // the stops as the contacts (1.23.0; none in a memory before 1.23.0)
   const hideStops = new Set(recalled.hiddenStops ?? []);
   S.stops.forEach((st, k) => {
     if (!hideStops.has(st.name)) return;
@@ -5775,7 +5770,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setStopVisible(k, false);
   });
-  // the loads as the stops (rung AN.11; none in a memory before 2.0.0)
+  // the loads as the stops (2.0.0; none in a memory before 2.0.0)
   const hideLoads = new Set(recalled.hiddenLoads ?? []);
   S.loads.forEach((l, k) => {
     if (!hideLoads.has(l.name)) return;
@@ -5783,7 +5778,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setLoadVisible(k, false);
   });
-  // the couplings as the springs (rung U.7; none in a memory before 1.12.0)
+  // the couplings as the springs (1.12.0; none in a memory before 1.12.0)
   const hideCouplings = new Set(recalled.hiddenCouplings ?? []);
   S.couplings.forEach((c, k) => {
     if (!hideCouplings.has(c.name)) return;
@@ -5791,7 +5786,7 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setCouplingVisible(k, false);
   });
-  // the pins and slots as the springs (rung W.7; none in a memory before 1.13.0)
+  // the pins and slots as the springs (1.13.0; none in a memory before 1.13.0)
   const hidePins = new Set(recalled.hiddenPins ?? []);
   S.pins.forEach((p, k) => {
     if (!hidePins.has(p.name)) return;
@@ -5799,12 +5794,12 @@ function recallView(run: RunSummary): void {
     if (cb) cb.checked = false;
     viewer.setPinVisible(k, false);
   });
-  // the bodies faded (rung L.3, ruling 5 (a): absent, 1)
+  // the bodies faded (1.8.0: absent, 1)
   run.bodies.forEach((b, i) => {
     const o = opacityOf(recalled!, b.name);
     if (o < 1) setOpacity(i, o);
   });
-  // the colours chosen for the session (rung AH.7; none in a memory
+  // the colours chosen for the session (1.23.0; none in a memory
   // before 1.23.0), those of rows the run still has
   if (recalled.colours) {
     colourChoices = choicesFor(recalled.colours, rowNames());
@@ -5852,16 +5847,16 @@ function writeMemoryNow(): void {
     orthographic: viewer.isOrthographic,
   };
   // the bodies below opacity 1, by name; the field left out when none is
-  // (rung L.3: a memory with nothing faded is as before)
+  // (1.8.0: a memory with nothing faded is as before)
   const faded = fadedOf(run.bodies.map((b, i) => ({ name: b.name, opacity: viewer.bodies[i]?.opacity ?? 1 })));
   if (faded) m.opacity = faded;
-  // the couplings hidden, the field left out when none is (rung U.7)
+  // the couplings hidden, the field left out when none is (1.12.0)
   const hiddenCouplings = S.couplings.filter((_, k) => viewer.couplingVisible[k] === false).map((c) => c.name);
   if (hiddenCouplings.length) m.hiddenCouplings = hiddenCouplings;
-  // the pins and slots hidden, likewise (rung W.7)
+  // the pins and slots hidden, likewise (1.13.0)
   const hiddenPins = S.pins.filter((_, k) => viewer.pinVisible[k] === false).map((p) => p.name);
   if (hiddenPins.length) m.hiddenPins = hiddenPins;
-  // the joint springs hidden, likewise (rung X.7)
+  // the joint springs hidden, likewise (1.14.0)
   const hiddenJointSprings = S.jointSprings.filter((_, k) => viewer.jointSpringVisible[k] === false).map((js) => js.name);
   if (hiddenJointSprings.length) m.hiddenJointSprings = hiddenJointSprings;
   const hiddenContacts = S.contacts.filter((_, k) => viewer.contactVisible[k] === false).map((c) => c.name);
@@ -5874,7 +5869,7 @@ function writeMemoryNow(): void {
   if (hiddenStops.length) m.hiddenStops = hiddenStops;
   const hiddenLoads = S.loads.filter((_, k) => viewer.loadVisible[k] === false).map((l) => l.name);
   if (hiddenLoads.length) m.hiddenLoads = hiddenLoads;
-  // rung AH.7: the colours chosen for the session, the field left out
+  // 1.23.0: the colours chosen for the session, the field left out
   // when none is
   if (chosenCount(colourChoices)) m.colours = colourChoices;
   try {
@@ -5895,17 +5890,17 @@ declare global {
 window.__involve = {
   state: () => ({
     run: S.run?.id ?? null, frame: S.frame, want: S.want, frames: S.axis?.frames ?? 0,
-    // a scene alone has no frames to load: complete once it is open (the
-    // N.0 gallery's wait for "ready and complete" hung on one)
+    // a scene alone has no frames to load: complete once it is open (in
+    // 1.1.0 a wait for "ready and complete" hung on one)
     loaded: S.store?.loaded ?? 0, complete: S.store ? S.store.complete : S.run !== null && S.axis === null, playing: S.playing,
     meshesPending: S.meshesPending, ready: S.ready, fps, renderMs, events: S.events.length, speed: S.speed,
     error: S.error,
     // the mesh detail asked for (the settings' or the menu's), which the
-    // menu shows as the offered level drawing the same (round 3, item 2)
+    // menu shows as the offered level drawing the same
     detail: S.detail,
   }),
   digest: () => viewer.digest(),
-  // rung M.3: the loop and the pin as their buttons set them, the ghost as
+  // 1.2.0: the loop and the pin as their buttons set them, the ghost as
   // drawn, the picture (its size and its pixels as a PNG data URL) and the
   // table as the Save buttons would make them
   setLoop: (on: boolean) => setLoop(on),
@@ -5919,9 +5914,9 @@ window.__involve = {
   imageScales: () => imageScales(viewer.viewSize.w, viewer.viewSize.h, viewer.maxImageSide),
   table: (kind: TableKind) => tableNow(kind),
   // each cord as drawn (rope.ts): its centre line, what each segment is
-  // and where, its drums' windings (rung N.3)
+  // and where, its drums' windings (1.1.0)
   ropes: () => viewer.ropesDrawn(),
-  // each cable's tube and line as uploaded, a cable at a time (rung B.2:
+  // each cable's tube and line as uploaded, a cable at a time (1.5.0:
   // one colour and one radius a cable a frame)
   cablesDrawn: () => viewer.cablesDrawn(),
   // any loaded frame's cords laid as they would be drawn (the e2e suite
@@ -5932,18 +5927,18 @@ window.__involve = {
   },
   hover: (x: number, y: number) => viewer.pick(x, y),
   glyphs: () => viewer.glyphsDrawn(),
-  // rung E.3: each spring as drawn, and the springs /api/nodes gave
+  // 1.6.0: each spring as drawn, and the springs /api/nodes gave
   springs: () => ({ drawn: viewer.springsDrawn(), info: S.springs }),
-  // rung J.6: the twisted segments as drawn at the frame shown, and as the
+  // 1.9.0: the twisted segments as drawn at the frame shown, and as the
   // server gave them; the store's series' names and refusal
   twists: () => ({ drawn: viewer.twistsDrawn(), info: S.twists, names: S.store?.twistNames ?? null, error: S.store?.twistsError ?? null }),
-  // rung K.8: the runners as drawn at the frame shown (their places and
+  // 1.10.0: the runners as drawn at the frame shown (their places and
   // collars), as the scene names them, the series' names and its refusal;
   // the frame's own readings; and each cord's polyline at the frame (the
   // run's points: a sleeve's runners are vertices of it)
   runners: () => ({ drawn: viewer.runnersDrawn(), info: S.runners, names: S.store?.runnerNames ?? null, error: S.store?.runnersError ?? null, frame: viewer.current?.runners ?? null }),
   cordPoints: (j: number) => Array.from(viewer.current?.cables[j]?.points ?? []),
-  // rung U.7: the couplings as drawn at the frame shown (their lines,
+  // 1.12.0: the couplings as drawn at the frame shown (their lines,
   // radii, mesh points and the selected one's mark), as the server gave
   // them, the series' names and refusal, the frame's own readings, and the
   // hovered one with each row's classes
@@ -5957,7 +5952,7 @@ window.__involve = {
     visible: [...viewer.couplingVisible],
     rows: [...document.querySelectorAll<HTMLElement>("#couplingList .component-item")].map((r) => r.className),
   }),
-  // rung W.7: the pins and slots as drawn at the frame shown (each pin's
+  // 1.13.0: the pins and slots as drawn at the frame shown (each pin's
   // centre, axis and size, a slot's line, point_b on its body, the
   // selected one's mark), as the server gave them, the series' names and
   // normals and its refusal, the frame's own readings, and the hovered one
@@ -5972,12 +5967,12 @@ window.__involve = {
     visible: [...viewer.pinVisible],
     rows: [...document.querySelectorAll<HTMLElement>("#pinList .component-item")].map((r) => r.className),
   }),
-  // rung X.7: the screws as drawn at the frame shown (each one's helix's
+  // 1.14.0: the screws as drawn at the frame shown (each one's helix's
   // ends, its spoke, its size and colour, whether it is marked as its
   // body's chosen), as the server gave them, the series' names and the
   // frame's own readings; the joint springs likewise, with the hovered one
   // and each row's classes
-  // rung AC.9: the joints of more than one coordinate as drawn at the
+  // 1.19.0: the joints of more than one coordinate as drawn at the
   // frame shown (viewer.ts jointsDrawn), the run's coords series' bodies
   // and the frame's own q and v, the joints' columns' names, and the
   // chosen body's read-out lines
@@ -5995,17 +5990,17 @@ window.__involve = {
     error: S.store?.screwsError ?? null,
     frame: viewer.current?.screws ?? null,
   }),
-  // rung Y.8: the contacts as drawn at the frame shown (each mark's
+  // 1.15.0: the contacts as drawn at the frame shown (each mark's
   // centre, radius, colour and the force it was drawn for, the outlines
   // drawn, the selected one's mark), as the server gave them, the series'
   // names, peaks and refusal, the frame's own readings, and the hovered one
   // with each row's classes
-  // rung Z.7: the laws as drawn at the frame shown (each profile's
+  // 1.16.0: the laws as drawn at the frame shown (each profile's
   // polylines and follower's point in the world, colours, open or closed,
   // the force and gap drawn for, the selected one's mark), as the server
   // gave them, the series' names, peaks and refusal, the frame's own
   // readings, and the hovered one with each row's classes
-  // rung AA.7: the joints' reactions, the series' names (meta.reactions)
+  // 1.17.0: the joints' reactions, the series' names (meta.reactions)
   // and refusal, and the frame's own entries
   reactions: () => ({
     scale: reactionScale(),
@@ -6013,7 +6008,7 @@ window.__involve = {
     error: S.store?.reactionsError ?? null,
     frame: viewer.current?.reactions ?? null,
   }),
-  // rung AD.7: the force laws as drawn at the frame shown (each glyph's
+  // 1.20.0: the force laws as drawn at the frame shown (each glyph's
   // polylines, ends and dot in the world, its colour, the force and length
   // drawn for, the selected one's mark), as the server gave them, the
   // series' names and refusal, the frame's own readings, and the hovered
@@ -6028,11 +6023,11 @@ window.__involve = {
     visible: [...viewer.forceVisible],
     rows: [...document.querySelectorAll<HTMLElement>(kindRows("force_law"))].map((r) => r.className),
   }),
-  // rung AH.1: the stops as drawn at the frame shown (each one's blocks'
+  // 1.23.0: the stops as drawn at the frame shown (each one's blocks'
   // polylines and faces' centres in the world, its colour and force, the
   // selected one's mark), as the server gave them, the joints series'
   // names, the hovered one with each row's classes
-  // rung AN.8: the symbols' switches and the mask the viewer was handed
+  // 2.0.0: the symbols' switches and the mask the viewer was handed
   // a switch set as its select sets it (the Symbols section need not be open)
   setSymbol: (kind: string, value: string) => {
     if (!SYMBOL_KINDS.some((k) => k.kind === kind)) throw new Error(`no symbols switch ${kind}`);
@@ -6048,7 +6043,7 @@ window.__involve = {
     visible: [...viewer.stopVisible],
     rows: [...document.querySelectorAll<HTMLElement>(kindRows("stop"))].map((r) => r.className),
   }),
-  // rung AN.11: each load as drawn, its row's class and box
+  // 2.0.0: each load as drawn, its row's class and box
   loads: () => ({
     ...viewer.loadsDrawn(),
     info: S.loads,
@@ -6093,9 +6088,9 @@ window.__involve = {
   // the tubes' fibres shown or hidden (twist.spec.ts measures their drawn
   // contrast against the wall)
   twistFibres: (on: boolean) => viewer.showTwistFibres(on),
-  // rung J.7: the tubes' marks as drawn (the event's and the selection's)
+  // 1.9.0: the tubes' marks as drawn (the event's and the selection's)
   twistMarks: () => viewer.twistMarks(),
-  // rung F.9: each element's colour as drawn, each body's marks, the
+  // 1.7.0: each element's colour as drawn, each body's marks, the
   // cables' colouring, and each row's swatch (its colour, source and words)
   colours: () => ({
     drawn: viewer.drawnColours,
@@ -6107,17 +6102,17 @@ window.__involve = {
     selectBox: viewer.selectBoxColour,
   }),
   setCableColouring: (by: CableColouring) => setCableColouring(by),
-  // rung AH.7: the Components panel's choices as held (the colours chosen
+  // 1.23.0: the Components panel's choices as held (the colours chosen
   // for the session, by section and name; "Parts drawn")
   choices: () => ({ colours: colourChoices, parts: settings.partsDrawn, drawn: partsApplied, reset: !(document.getElementById("resetColours")?.hidden ?? true) }),
-  // rung F.7: the hairline's segments as drawn now (all, the cords', each
+  // 1.7.0: the hairline's segments as drawn now (all, the cords', each
   // cable's and spring's) and its width in pixels
   hairlines: () => viewer.hairlines(),
-  // rung F.5: the spring marked as hovered, and each one's row's classes
+  // 1.7.0: the spring marked as hovered, and each one's row's classes
   springMarks: () => ({ marked: viewer.springMark, visible: [...viewer.springVisible], rows: [...document.querySelectorAll<HTMLElement>(kindRows("spring"))].map((r) => r.className) }),
   focus: (x: number, y: number, z: number, d: number) => viewer.focus(x, y, z, d),
   toClient: (x: number, y: number, z: number) => viewer.toClient(x, y, z),
-  // rung AH.1: a point of the world in body i's own frame at the frame shown
+  // 1.23.0: a point of the world in body i's own frame at the frame shown
   // (viewer.ts bodyLocal), so a test holds a stop's block to its body's pose
   bodyLocal: (i: number, x: number, y: number, z: number) => viewer.bodyLocal(i, [x, y, z]),
   seek, play, pause, openRun, viewer,
@@ -6164,9 +6159,9 @@ window.__involve = {
     const p = viewer.current?.cables[j]?.points;
     return p && 3 * k + 2 < p.length ? viewer.toClient(p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!) : null;
   },
-  // rung N.6a: the panels, the free part of the view, the zoom's bounds,
+  // 1.1.0: the panels, the free part of the view, the zoom's bounds,
   // what the GPU holds, the tooltip as shown
-  // rung M.1: `panels` is which view the column shows (at most one);
+  // 1.2.0: `panels` is which view the column shows (at most one);
   // `free` the part of the view no panel covers now, `framed` the one the
   // camera was last framed into; `column` the column's box (null: closed)
   layout: () => ({
@@ -6183,12 +6178,12 @@ window.__involve = {
     selectDetail(i);
     if (S.run) loadMeshes(S.run, S.generation);
   },
-  // rung N.6b: the features.  F-1's read-out as computed and as shown;
+  // 1.1.0: the features.  F-1's read-out as computed and as shown;
   // F-3's pick and marks; F-2's plot (its values over the run, as drawn,
   // and the words under it); F-4's view; F-5's triad and grid
   readout: () => ({ value: currentReadout(), shown: $("readout").hidden ? null : ($("readout").textContent ?? "") }),
   select: (i: number | null) => select(i),
-  // rung F.8: the selection, a kind and an index, made as a click makes it
+  // 1.7.0: the selection, a kind and an index, made as a click makes it
   // (a second of the same lets it go), and as it stands
   choose: (kind: SelectionKind | null, index = 0) => choose(kind === null ? null : toggled(S.selection, { kind, index })),
   selection: () => ({
@@ -6198,7 +6193,7 @@ window.__involve = {
     scroll: $("components").scrollTop,
   }),
   pickBody: (x: number, y: number) => viewer.pickBody(x, y),
-  // rung L.3: the popup as shown (its box on the page, the anchor it was
+  // 1.8.0: the popup as shown (its box on the page, the anchor it was
   // placed beside, its controls) and each body's opacity as drawn
   popup: () => {
     const el = $("popup");
@@ -6209,7 +6204,7 @@ window.__involve = {
       rect: { x: r.left, y: r.top, w: r.width, h: r.height },
       title: $("popupTitle").textContent ?? "", opacity: $("popupOpacityRow").hidden ? null : Number($<HTMLInputElement>("popupOpacity").value),
       opacityText: $("popupOpacityValue").textContent ?? "", shown: $<HTMLInputElement>("popupShown").checked,
-      // the controls shown (a cable's and a spring's: no slider, rung L.4)
+      // the controls shown (a cable's and a spring's: no slider, 1.8.0)
       labels: [...el.querySelectorAll<HTMLElement>("input, button")].filter((c) => [el, null].includes(c.closest("[hidden]"))).map((c) => c.getAttribute("aria-label") ?? ""),
       focusIn: el.contains(document.activeElement),
     };
@@ -6230,12 +6225,12 @@ window.__involve = {
       hidden: $("plot").hidden,
     };
   },
-  // `free`: the part of the view the camera was last framed into (M.1: a
+  // `free`: the part of the view the camera was last framed into (1.2.0: a
   // panel opened since moves nothing, so the model is fitted to that)
   view: () => ({ ...viewer.viewState, box: viewer.framingBox, free: viewer.framedFree, freeNow: freeRect() }),
   triad: () => ({ rot: viewer.cameraRotation(), svg: $("triad").innerHTML, rect: $("triad").getBoundingClientRect().toJSON(), grid: viewer.gridCell, gridText: $("gridNote").textContent }),
   jointsMeta: () => S.store?.jointsMeta ?? null,
-  // rung N.7: the settings as kept and as applied; one set as the panel
+  // 1.1.0: the settings as kept and as applied; one set as the panel
   // sets it; a theme drawn for a screenshot without being kept (null: the
   // settings' again); the camera's pose decided and whether it is easing
   settings: () => ({ settings: { ...settings }, theme, reduced: viewer.reducedMotion, kept: settingsKept, units: { ...units() } }),
@@ -6247,7 +6242,7 @@ window.__involve = {
     applyTheme();
   },
   camera: () => ({ pose: viewer.viewPose, easing: viewer.easing, position: viewer.camera.position.toArray(), target: viewer.controls.target.toArray() }),
-  // rung M.2: the ruler (its points where they are now and its reading),
+  // 1.2.0: the ruler (its points where they are now and its reading),
   // a mode set as its buttons set it, a point picked as a click picks it;
   // the event's mark and the boxes as drawn; the markers' sizes on
   // screen; the projection; the camera in the world; the view kept
@@ -6260,22 +6255,22 @@ window.__involve = {
   // what the pointer at (x, y) is on, as hover and a click take it
   pickAt: (x: number, y: number) => {
     const r = pickAt(x, y);
-    // rung J.7: and the twisted tube under it (pickTwist), which chooses its cord
+    // 1.9.0: and the twisted tube under it (pickTwist), which chooses its cord
     return { cord: r.cord !== null, cable: r.cord?.cable ?? null, spring: r.spring?.spring ?? null, twist: r.twist?.twist ?? null, runner: r.runner?.runner ?? null, coupling: r.coupling?.coupling ?? null, pin: r.loopPin?.pin ?? null, screw: r.screw?.screw ?? null, joint: r.joint?.joint ?? null, jointSpring: r.jointSpring?.jointSpring ?? null, contact: r.contact?.contact ?? null, law: r.law?.law ?? null, force: r.force?.force ?? null, stop: r.stop?.stop ?? null, load: r.load?.load ?? null, body: r.body, chooses: r.chooses };
   },
   rulerClick: (x: number, y: number) => rulerClick(x, y),
   rulerSnap: (x: number, y: number) => rulerSnap(x, y),
   eventMark: () => ({ mark: markShown, drawn: viewer.marksDrawn(), title: $("eventNote").title }),
   /** The chosen event's mark as points of the world by part, the points a
-   *  framing of it fits and the sphere it fits (rung M.5; M.6's walk 2,
-   *  finding 1: the sleeve alone when one is drawn). */
+   *  framing of it fits and the sphere it fits (1.2.0: the sleeve alone
+   *  when one is drawn). */
   eventFrame: () => {
     const parts = viewer.eventParts();
     const points = eventFramePoints(parts);
     return { parts, points, frame: eventFrame(points, viewer.modelSize) };
   },
   markers: () => viewer.markersDrawn(),
-  // rung AH.9: each body's surface drawn as a mesh (an STL or its shape)
+  // 1.23.0: each body's surface drawn as a mesh (an STL or its shape)
   meshes: () => viewer.meshesDrawn(),
   orthographic: () => viewer.isOrthographic,
   cameraWorld: () => viewer.cameraWorld(),
@@ -6288,11 +6283,11 @@ window.__involve = {
   },
   snapPx: SNAP_PX,
   turnsErrors: () => ({ turns: S.store?.turnsError ?? null, joints: S.store?.jointsError ?? null, springs: S.store?.springsError ?? null }),
-  // rung F.6: the springs' series as the first turns answer named them
+  // 1.7.0: the springs' series as the first turns answer named them
   springsMeta: () => S.store?.springsMeta ?? null,
 };
 
-// ---- the workbench shell (layout.ts; rung M.1, before it N.6a's panels) -------
+// ---- the workbench shell (layout.ts; 1.2.0, before it 1.1.0's panels) -------
 
 /** Each view's pane, its icon on the activity bar, and the words its
  *  icon's title gives while it is shown and while it is not. */
@@ -6401,7 +6396,7 @@ function onToggle(id: PanelId): void {
     remember(VIEW_KEY, wideView ?? "none");
   }
   applyPanels();
-  // the Components view opened: the row selected in sight (rung F.8)
+  // the Components view opened: the row selected in sight (1.7.0)
   if (panels.bodies) revealSelected();
 }
 
@@ -6434,7 +6429,7 @@ function setupShell(): void {
       icons[k]!.focus();
     });
   });
-  // rung AN.8: the View's Symbols section, after Display, before the sections are wired
+  // 2.0.0: the View's Symbols section, after Display, before the sections are wired
   buildSymbolsSection();
   // the sections of the views fold and unfold (1a), each by its header
   for (const head of document.querySelectorAll<HTMLButtonElement>(".section-head")) {
@@ -6448,10 +6443,10 @@ function setupShell(): void {
   }
   $("filesCollapse").addEventListener("click", () => files.collapseAll());
   // Escape closes the column from anywhere on the page (the settings did
-  // so since the closing walk-through's round 2, item 4), unless a control
+  // so already), unless a control
   // takes it: the filter clears its words first, an open menu closes.  In
   // the bubbling phase, after the filter's own handler.
-  // Since rung M.2 Escape outside the column first lets go what the 3-D
+  // Since 1.2.0 Escape outside the column first lets go what the 3-D
   // view holds: a measure's points, the ruler, the chosen body (keys.ts,
   // escapeAction).
   window.addEventListener("keydown", (ev) => {
@@ -6473,7 +6468,7 @@ function setupShell(): void {
 /** The sash on the column's right edge: dragged, it sets the column's
  *  width (held by layout.ts, columnWidth, and remembered); a double-click
  *  gives the default back.  The 3-D view does not move: the column lies
- *  over it (item 1). */
+ *  over it. */
 function setupSash(): void {
   const sash = $("sash");
   let start: { x: number; w: number } | null = null;
@@ -6513,25 +6508,25 @@ function setupSash(): void {
 }
 
 /** The part of the view no panel covers, measured when the panels or the
- *  window change and kept for the next fit the user asks for (U-2; item 1:
- *  never a refit by itself). */
+ *  window change and kept for the next fit the user asks for (U-2: never
+ *  a refit by itself). */
 let freeQueued = false;
 
 /** The run's own framing (its meshes in, its whole stroke in), unless the
  *  user has moved the camera: the free part measured now, not at the next
  *  animation frame, so the run's card shown in the same task is in it.
- *  Seen under load in M.1's gate: a card shown a frame before the fit was
+ *  Seen under load in 1.2.0: a card shown a frame before the fit was
  *  not yet in the measure, and the model was framed under it. */
 function homeIfUntouched(): void {
-  // rung AH.5 (AH.2's note 3, the owner's ruling 2 on it): the run's own
+  // 1.23.0: the run's own
   // framing measured without the events' line.  The line docks over the
   // view's bottom when the run's events come (getEvents, asked beside the
   // meshes in load), and this framing is made when the meshes and the
   // stroke are in: which of the two came first decided whether the home
   // view fitted the 27 px under it, so a docs example at 1400 x 900 opened
-  // at one of two framings about 13 px apart (13-sheath-core, AH.2;
-  // 18-cam and 17-latch, AH.5: the line forced shown from the start, the
-  // framing's free area was 781 px high, 808 without).  Without the line
+  // at one of two framings about 13 px apart (13-sheath-core; 18-cam and
+  // 17-latch with the line forced shown from the start: the framing's
+  // free area was 781 px high, 808 without).  Without the line
   // it is the framing every run opened to when its events came after, the
   // usual order and every docs example's picture since 1.2.0.  The user's
   // own framing (Reset view, a standard view) and a window resized still
@@ -6543,7 +6538,7 @@ function homeIfUntouched(): void {
 }
 
 function queueFree(): void {
-  // the free box the popup is placed in changed with it (rung L.3)
+  // the free box the popup is placed in changed with it (1.8.0)
   popupDirty = true;
   if (freeQueued) return;
   freeQueued = true;
@@ -6584,8 +6579,8 @@ window.addEventListener("resize", () => {
   viewer.windowResized(framing("window"));
   queueFitEvents();
 });
-// the events list takes the View's free height (layout.ts, eventListCap;
-// round 4, item 2): measured again whenever the view's content changes
+// the events list takes the View's free height (layout.ts, eventListCap):
+// measured again whenever the view's content changes
 // size (a run's events, the section's rows, the text size) and on a resize
 const controlsSizes = new ResizeObserver(() => queueFitEvents());
 controlsSizes.observe($("controlsBody"));
@@ -6596,11 +6591,11 @@ for (const id of ["column", "info", "plot", "eventLine", "view"]) panelSizes.obs
 // ---- start -----------------------------------------------------------------
 
 async function start(): Promise<void> {
-  // rung AH.1: the Stops section after the force laws' (components.ts,
-  // stopSectionHtml: the page is not this rung's to change), before any
+  // 1.23.0: the Stops section after the force laws' (components.ts,
+  // stopSectionHtml: index.html is left as it was), before any
   // section is wired or filled, and the Components heading naming them
   $("forceList").closest(".section")?.insertAdjacentHTML("afterend", stopSectionHtml());
-  // rung AN.11: the Loads section after the stops' (loads.ts loadSectionHtml)
+  // 2.0.0: the Loads section after the stops' (loads.ts loadSectionHtml)
   $("stopList").closest(".section")?.insertAdjacentHTML("afterend", loadSectionHtml());
   $("componentsTitle").title = COMPONENTS_TITLE;
   setupControls();
@@ -6612,7 +6607,7 @@ async function start(): Promise<void> {
   $<HTMLSelectElement>("detail").value = settings.detail;
   applySettings(true);
   renderUi();
-  // the title's version and commit: the server's (rung N.7)
+  // the title's version and commit: the server's (1.1.0)
   getStatus()
     .then((st) => {
       const b = brandText(st.involve, st.commit);
@@ -6632,7 +6627,7 @@ async function start(): Promise<void> {
   files.setList(roots, S.runs);
   layoutPanels(true);
   // the free part measured before the first run's framing (its fit uses
-  // the column's place as the page opens: item 1, U-2)
+  // the column's place as the page opens: U-2)
   viewer.setFree(freeRect());
   // the address's frame read as a whole frame, anything garbled as 0 (B-1)
   const a = readAddress(location.search);

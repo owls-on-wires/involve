@@ -1,8 +1,8 @@
-// The scene's pins and slots as the viewer draws and names them (rung W.7,
-// 1.13.0: item 6's app half; the peer is the spring, CONTRIBUTING's peer
-// table).
+// The scene's pins and slots as the viewer draws and names them (1.13.0:
+// the viewer's half of pins and slots, each surface modelled on the
+// spring's).
 //
-// What.  A pin (`pins[]`, `/api/nodes?pins=1`, rung W.6) holds a
+// What.  A pin (`pins[]`, `/api/nodes?pins=1`, 1.13.0) holds a
 // point of `body_a` and a point of `body_b` together in the plane normal
 // to its `axis`: it closes a loop of the bodies' tree (a four-bar, a
 // crank and slider).  A slot (`slots[]`) holds a point of `body_a`
@@ -18,8 +18,8 @@
 //   to ride the line.
 //
 // Why one kind for two lists.  The server answers `pins` and `slots`
-// apart (W.6: each only in a scene with one of its kind); the column lists
-// them in one Pins section, a row each (the pass line), so the app reads
+// apart (1.13.0: each only in a scene with one of its kind); the column lists
+// them in one Pins section, a row each, so the app reads
 // both into one list, the pins first then the slots (`pinsOf`), and a
 // selection, a row, a hidden one are an index into it.
 //
@@ -32,14 +32,14 @@
 // a pin's two normals are orthonormal (crates/tendon's t1, t2), so it is
 // the force's size exactly; a slot's is its one component's size.
 //
-// Their diameters (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the turning
+// Their diameters (1.23.0, with the other turning
 // parts).  The scene may give a pin's or a slot's `diameter` (a display
 // field).  Where it does the pin is drawn at it, PIN_LENGTH_DIAMETERS of it
 // long as the rule's is; a slot is drawn as its two walls, `diameter`
 // apart across its line in the plane square to its axis, its riding pin at
 // the diameter between them (a slot is as wide as the pin that rides it).
 // Where it does not, the pin is the viewer's size and the slot its one
-// line, as before (turningcases.ts, the record).
+// line, as before (turningcases.ts's record of the defaults).
 //
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (pin.test.ts); viewer.ts draws the pins (a cylinder mesh each) and the
@@ -55,7 +55,7 @@ import { dirAt } from "./coupling";
 /** Which of the server's two lists an entry came from. */
 export type PinKind = "pin" | "slot";
 
-/** One pin or slot as `/api/nodes?pins=1` gives it (rung W.6), in one
+/** One pin or slot as `/api/nodes?pins=1` gives it (1.13.0), in one
  *  shape: `point_b` a pin's only, `line_point` and `line_dir` a slot's
  *  only (null on the other).  `axis` is in `body_a`'s frame for a pin and
  *  in `body_b`'s for a slot, made unit by the server (PROTOCOL.md, "With
@@ -72,11 +72,11 @@ export interface PinInfo {
   line_point: V3 | null;
   line_dir: V3 | null;
   axis: V3;
-  /** Its diameter as the scene gives it (rung AH.5: `/api/nodes?pins=1&
+  /** Its diameter as the scene gives it (1.23.0: `/api/nodes?pins=1&
    *  display=1`, api.ts decodeDisplay); absent or null where it gives
    *  none: the viewer's size. */
   display?: DiameterDisplay;
-  /** A slot's drawn line's length as the scene gives it (rung AN.10:
+  /** A slot's drawn line's length as the scene gives it (2.0.0:
    *  `/api/nodes?pins=1&sizes=1`, api.ts decodeSizes); absent or null where
    *  it gives none: the rule's (SLOT_SCENE_FRACTION of the scene). */
   sizes?: SizesOf["slot"];
@@ -115,7 +115,7 @@ export function pinsOf(j: unknown): PinInfo[] {
         line_dir,
         axis,
         display: decodeDisplay(kind, e),
-        // rung AN.10: a slot's line's length, where the answer was asked it
+        // 2.0.0: a slot's line's length, where the answer was asked it
         ...(kind === "slot" && "length" in e ? { sizes: decodeSizes("slot", e) } : {}),
       });
     }
@@ -152,7 +152,7 @@ const unit = (a: V3): V3 | null => {
 };
 
 /** A pin's drawn size (m) for a scene of `sceneSize` (m): at the scene's
- *  `diameter` where given (rung AH.5), else the viewer's share of the
+ *  `diameter` where given (1.23.0), else the viewer's share of the
  *  scene; PIN_LENGTH_DIAMETERS of it long either way. */
 export function pinSize(sceneSize: number, given: number | null = null): { diameter: number; length: number } {
   const s = sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1;
@@ -165,7 +165,7 @@ export function pinSizeOf(p: Pick<PinInfo, "display">, sceneSize: number): { dia
   return pinSize(sceneSize, p.display?.diameter ?? null);
 }
 
-/** A slot's lines in `body_b`'s frame as drawn (rung AH.5): its one line
+/** A slot's lines in `body_b`'s frame as drawn (1.23.0): its one line
  *  (`slotLine`) where the scene gives no `diameter`; with one, its two
  *  walls, the line moved half the diameter either way across it in the
  *  plane square to its axis.  Null where `slotLine` is. */
@@ -229,13 +229,13 @@ export function slotLine(p: PinInfo, lay: (i: number) => BodyPose | null, sceneS
   return [add(foot, mul(u, -half)), add(foot, mul(u, half))];
 }
 
-/** A slot's drawn line's length (m) and whose (rung AN.10): the scene's
+/** A slot's drawn line's length (m) and whose (2.0.0): the scene's
  *  `length`, else SLOT_SCENE_FRACTION of the scene's size `sceneSize`. */
 export function slotLength(p: Pick<PinInfo, "sizes">, sceneSize: number): { value: number; from: SizeFrom } {
   return sizeOr(p.sizes?.length, SLOT_SCENE_FRACTION * (sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1));
 }
 
-/** A slot's sizes in the read-out's one line (rung AN.10, readout.ts
+/** A slot's sizes in the read-out's one line (2.0.0, readout.ts
  *  sizeWords): its line's length and its pin's diameter, each the scene's
  *  or the rule's; null for a pin (its diameter is `diameterWords`'). */
 export function slotSizeWords(p: PinInfo, sceneSize: number, fmtLength: (m: number) => string): string | null {
@@ -278,7 +278,7 @@ export interface PinSeries {
  *  NaN where the server sent null. */
 export type FramePins = number[][];
 
-/** `/api/turns?pins=1`'s `pins` and `slots` (rung W.6), a frame at a time
+/** `/api/turns?pins=1`'s `pins` and `slots` (1.13.0), a frame at a time
  *  as the couplings' are: null when the answer has neither list (a run
  *  with no pin or slot); a value that is not a number, or a column shorter
  *  than the answer's `count`, is NaN. */
@@ -341,7 +341,7 @@ export function componentWords(kind: PinKind, components: readonly number[], nor
   return components.map((c, k) => `${fmtForce(c)} along ${kind === "slot" ? "its normal" : normals?.[k] ? dirWords(normals[k]!) : `normal ${k + 1}`}`).join(", ");
 }
 
-/** Its diameter in words where the scene gives it (rung AH.5): "diameter
+/** Its diameter in words where the scene gives it (1.23.0): "diameter
  *  4 mm, the scene's"; null where not, so a pin without it reads as it
  *  did. */
 export function diameterWords(p: Pick<PinInfo, "display">, fmtLength: (m: number) => string): string | null {
@@ -357,7 +357,7 @@ export function pinTip(p: PinInfo, components: readonly number[] | null, normals
   const lines = [`${kindWords(p)}, about ${dirWords(p.axis)} in ${p.kind === "pin" ? p.body_a : p.body_b}'s frame`];
   const dia = fmtLength ? diameterWords(p, fmtLength) : null;
   if (dia) lines.push(dia);
-  // rung AN.10: a slot's sizes, its line's and its pin's, each the scene's or the rule's
+  // 2.0.0: a slot's sizes, its line's and its pin's, each the scene's or the rule's
   // (slotSizeWords), where the caller gives them
   if (sizes) lines.push(sizes);
   const m = reactionMagnitude(components);
@@ -376,13 +376,13 @@ export function pinWords(p: PinInfo, fmtLength: (m: number) => string): { detail
     p.kind === "pin"
       ? [`pin joining ${p.body_a} at ${pt(p.point_a)} to ${p.body_b} at ${pt(p.point_b ?? [0, 0, 0])}`, `axis ${dirWords(p.axis)} in ${p.body_a}'s frame`]
       : [`slot holding ${p.body_a}'s point ${pt(p.point_a)} on ${p.body_b}'s line through ${pt(p.line_point ?? [0, 0, 0])} along ${dirWords(p.line_dir ?? [0, 0, 0])}`, `axis ${dirWords(p.axis)} in ${p.body_b}'s frame`];
-  // rung AH.5: its diameter, where the scene gives it
+  // 1.23.0: its diameter, where the scene gives it
   const dia = diameterWords(p, fmtLength);
   if (dia) parts.push(dia);
   return { detail: p.kind, title: `${p.name}: ${parts.join(", ")}` };
 }
 
-/** A pin's or slot's read-out at a frame (rung W.7, the spring's peer:
+/** A pin's or slot's read-out at a frame (1.13.0, the spring's peer:
  *  selected, it is read out on the card as a spring is, and compared with
  *  the pinned frame, compare.ts): its reaction's size on `body_a` and each
  *  component; each null where not read (a scene alone, a frame not
@@ -403,7 +403,7 @@ export function pinReadout(
   lines.push(kindWords(p));
   const dia = fmtLength ? diameterWords(p, fmtLength) : null;
   if (dia) lines.push(dia);
-  // rung AN.10: a slot's sizes where the caller gives them (pinTip's rule)
+  // 2.0.0: a slot's sizes where the caller gives them (pinTip's rule)
   if (sizes) lines.push(sizes);
   const values: ElementValue[] = [{ label: "reaction", value: m, fmt: fmtForce }];
   for (let k = 0; k < n; k++) {

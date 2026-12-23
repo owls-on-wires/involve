@@ -1,5 +1,5 @@
-// A sleeve's runners as the viewer draws them (rung K.8, 1.10.0; the
-// runner is goal-v1.10.0's item 1, its protocol rung K.7's).
+// A sleeve's runners as the viewer draws them (1.10.0, the
+// release that brought the runner and its protocol).
 //
 // What.  A runner (`/api/nodes`: `type: "runner"`, PROTOCOL.md "A
 // runner") is a cord's inner node that is a material point of a sleeve:
@@ -33,11 +33,11 @@
 //   than it, the section the fabric is held at, in the fibres' colour,
 //   pointed at for its place, normal force and friction (`runnerTip`).
 //
-// A runner is carried by its cord, as a twisted segment is (rung J.7): its
+// A runner is carried by its cord, as a twisted segment is (1.9.0): its
 // cord's row shows and hides it, a click on it chooses the cord, and its
 // place, normal force and friction are quantities of the plot and columns
 // of the CSV export (plot.ts `runner_z`, `runner_friction`,
-// `runner_normal`, the owner's ruling (a) on K.8's question 4).
+// `runner_normal`, as decided in 1.10.0).
 //
 // Everything here is plain numbers (no three.js), so it is unit tested
 // (runner.test.ts); viewer.ts draws it and picks the collars, main.ts
@@ -50,7 +50,7 @@ import { sleeveAt, type SleeveFrame, type TwistInfo, type V3 } from "./twist";
 
 /** A runner as the viewer names it: its cord, its node on the route, its
  *  body (the guide's) and its guide, the name tendon.npz's `meta.runners`
- *  gives it (`cable:k:body:guide`, rung K.6), its laid point (the body's
+ *  gives it (`cable:k:body:guide`, 1.10.0), its laid point (the body's
  *  frame) and laid z. */
 export interface RunnerInfo {
   name: string;
@@ -66,8 +66,8 @@ export interface RunnerInfo {
   z: number;
 }
 
-/** The name tendon.npz's `meta.runners` gives a runner (rung K.6, the
- *  owner's ruling of 2026-12-01): its cord, its node, its body, its guide. */
+/** The name tendon.npz's `meta.runners` gives a runner (1.10.0,
+ *  decided 2026-12-01): its cord, its node, its body, its guide. */
 export function runnerName(cable: string, node: number, body: string, guide: string): string {
   return `${cable}:${node}:${body}:${guide}`;
 }
@@ -328,8 +328,8 @@ export function readingAt(f: { runners?: { z: ArrayLike<number>; normal: ArrayLi
   return { z: r.z[index]!, normal: r.normal[index]!, friction: r.friction[index]! };
 }
 
-/** What the tooltip says of a runner (the pass line's "named with their
- *  place, normal and friction"): its cord's name, then its node, body and
+/** What the tooltip says of a runner (named with
+ *  their place, normal and friction): its cord's name, then its node, body and
  *  guide with the guide's radius and track, its place along the axis
  *  (and how far it has moved from where it was laid), its normal force on
  *  the core, and the friction along the axis with its share of the normal
@@ -353,7 +353,7 @@ export function runnerTip(r: RunnerInfo, at: RunnerReading | null, fmtLength: (m
 }
 
 /** A place within this of a track's end (m) is said to be at it: the
- *  solver stops a runner at the end to the double (rung K.3's
+ *  solver stops a runner at the end to the double (1.10.0's
  *  a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest); a
  *  nanometre is far below any length the tooltip prints. */
 export const AT_END = 1e-9;

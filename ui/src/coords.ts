@@ -1,14 +1,14 @@
 // The joints of more than one coordinate as the viewer draws, names and
-// reads them (rung AC.9, 1.19.0: item 5's app half; the peer is the
+// reads them (1.19.0, the viewer's half of these joints; the peer is the
 // hinge's, CONTRIBUTING's peer table).
 //
 // What.  A tendon body whose joint has more than one coordinate carries its
-// joint in the run's summary (`/api/run`'s `joint`, rung AC.8: its kind, its
+// joint in the run's summary (`/api/run`'s `joint`, 1.19.0: its kind, its
 // coordinates' names, and the scene's point and axes, in the world at the
 // scene's pose, moving with the body's `parent`), and its coordinates over
 // the run come from `/api/turns?coords=1` (each body's `q` and `v`, an
 // n-vector a frame, tendon.npz's own columns named by `meta.coords`).  Each
-// is drawn at its joint as screen-space lines, the screw's way (rung X.7):
+// is drawn at its joint as screen-space lines, the screw's way (1.14.0):
 //
 // - a `ball` as its socket: three great circles about its `point`, the
 //   parent's part, with a spoke from the point towards the body's centre of
@@ -59,8 +59,8 @@ import { coordinateUnit, fmtDrive, fmtNumber, shownCoordinate, type FrameJoints,
 export const JOINT_KINDS = ["ball", "cylindrical", "universal", "free"] as const;
 export type MultiJointKind = (typeof JOINT_KINDS)[number];
 
-/** A body's joint of more than one coordinate as the summary gives it (rung
- *  AC.8): its kind, its coordinates' names in q's order, and the scene's
+/** A body's joint of more than one coordinate as the summary gives it
+ *  (1.19.0): its kind, its coordinates' names in q's order, and the scene's
  *  point and axes (the world at the scene's pose; null where its kind has
  *  none). */
 export interface JointInfo {
@@ -102,7 +102,7 @@ export function coordKind(name: string): "slide" | "hinge" {
  *  viewer.ts `size`): chosen larger than a body marker's, so the socket is
  *  seen round a marker drawn at the same point. (The ratio to viewer.ts's
  *  private marker fraction is not quoted here: a quoted ratio would go
- *  stale unseen; AC.9's verifier's minor note 2, rung AC.11.) */
+ *  stale unseen.) */
 export const JOINT_MARK_SCENE_FRACTION = 0.03;
 /** The points a circle of the mark is drawn with. */
 export const JOINT_RING_POINTS = 48;
@@ -251,7 +251,7 @@ export interface FrameCoords {
   v: number[][];
 }
 
-/** `/api/turns?coords=1`'s `coords` (rung AC.8) a frame at a time, or
+/** `/api/turns?coords=1`'s `coords` (1.19.0) a frame at a time, or
  *  null where the answer has no such list.  A run with no such body
  *  answers `[]`: no bodies, `count` empty frames. */
 export function decodeCoords(j: unknown): { bodies: CoordsBody[]; frames: FrameCoords[] } | null {
@@ -288,7 +288,7 @@ export interface CoordReading {
 /** Body `body`'s coordinates at a frame: q and v from the coords series
  *  (`bodies` its bodies, `f` the frame's), the drive from the joints'
  *  columns naming the body with each coordinate (`/api/turns?joints=1`'s
- *  `coord`, rung AC.8).  Its coordinates' names are the joint's (`joint`),
+ *  `coord`, 1.19.0).  Its coordinates' names are the joint's (`joint`),
  *  so a run not yet read still lists them. */
 export function coordReadings(
   body: string,
@@ -375,7 +375,7 @@ export function coordLabel(name: string, rate: boolean): string {
   return rate ? `${name} rate, ${u}/s` : `${name}, ${u}`;
 }
 
-/** A body's read-out with its coordinates (rung AC.9: the hinge's peer, a
+/** A body's read-out with its coordinates (1.19.0: the hinge's peer, a
  *  joint of several read out a line a coordinate): readout.ts's for the
  *  body (its stops, contacts and laws; its one drive left out, `bodyForces`
  *  reading only a body's first column) with its "no joint to measure" line

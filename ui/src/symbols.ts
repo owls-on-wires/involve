@@ -1,6 +1,6 @@
 // What the viewer draws by default, and what the scene and the View's
-// symbols switches may say (rung AN.8, 2.0.0's item 4; the owner's
-// decisions 3 and 11).  Pure: main.ts reads each element's `draw` from the
+// symbols switches may say (2.0.0, the two defaults below as decided
+// then).  Pure: main.ts reads each element's `draw` from the
 // server's answers (`/api/nodes?...&draw=1`), asks this module what each
 // symbol's parts are, and hands the viewer the mask; the viewer only
 // draws what the mask leaves on.
@@ -14,11 +14,11 @@
 //   a force law, a pin and a slot are parts the scene has no mesh for; a
 //   contact's mark carries the run's force; a law's follower point is a
 //   point, never a part.
-// - "meshless": drawn only where its body has no mesh or shape (decision
-//   11: a box-and-cord ladder scene stays legible), unless the scene says.
+// - "meshless": drawn only where its body has no mesh or shape (so a
+//   box-and-cord ladder scene stays legible), unless the scene says.
 //   A stop's block behind each face, a wrap's sheave, a drum's barrel, a
 //   law's profile and a coupling's pitch circles draw a part the mesh
-//   already shows, so on a meshed body they would overlap it (decision 3).
+//   already shows, so on a meshed body they would overlap it.
 //
 // The scene's `draw` overrides the default for its element, all its parts
 // at once (a stop's two blocks, a coupling's two sides, a law's profile and
@@ -26,18 +26,18 @@
 // session, every element of its kind.  The switches are never written to
 // the scene.
 //
-// Rung AN.9 (2.0.0's item 4): a spring is drawn as the real spring, its
+// Since 2.0.0 a spring is drawn as the real spring, its
 // `form`, so its row is one a form (and a damper), each reading the sizes
 // spring.ts SPRING_FORM_SIZES lists, and changed by `form` as well as `draw`.
 //
-// Rung AN.10 (2.0.0's item 4): a coupling is drawn as its `kind`, so its
+// Since 2.0.0 a coupling is drawn as its `kind`, so its
 // row is one a kind (a gear pair's is the rule's on parallel axes and keeps
 // the id `coupling`), each reading the sizes coupling.ts COUPLING_KIND_SIZES
 // lists and changed by `kind` as well as `draw`; a slot's line, a law's
 // point, a force law's damper and a contact's mark gain the sizes the scene
 // may give them.
 //
-// Rung AN.11 (2.0.0's item 4): a load is drawn, an arrow at its point (its
+// Since 2.0.0 a load is drawn, an arrow at its point (its
 // row `load`, its switch `loads`); and the table holds every element kind
 // the format has, so a body (its mesh or shape, hidden by its own row's box,
 // never a symbol) and a drive (not drawn: it moves its body) have a row each
@@ -57,7 +57,7 @@ export type SymbolKind = "cords" | "sheaves" | "springs" | "screws" | "couplings
  *  element drawn, none drawn. */
 export type SymbolSetting = "scene" | "on" | "off";
 
-/** A row's default (module header); "never" a drive's (rung AN.11): it
+/** A row's default (module header); "never" a drive's (2.0.0): it
  *  moves its body and has nothing of its own to draw. */
 export type SymbolDefault = "drawn" | "meshless" | "never";
 
@@ -74,28 +74,28 @@ export interface SymbolRow {
   /** The scene's sizes it is drawn at (the rule's where the scene gives
    *  none); empty where its size is the run's or the rule's alone. */
   sizes: readonly string[];
-  /** The switch it answers to; null: none (rung AN.11, a body and a drive:
+  /** The switch it answers to; null: none (2.0.0, a body and a drive:
    *  not symbols). */
   kind: SymbolKind | null;
   /** The sizes cell's words where they are not a list of the scene's
-   *  fields (rung AN.11: a load's arrow, a drive's none). */
+   *  fields (2.0.0: a load's arrow, a drive's none). */
   sizesWords?: string;
-  /** The scene's fields that change it: `draw`, a spring's `form` (rung
-   *  AN.9) and a coupling's `kind` (rung AN.10); left out, `draw` alone;
-   *  empty, none (a body, a drive: rung AN.11). */
+  /** The scene's fields that change it: `draw`, a spring's `form`
+   *  and a coupling's `kind` (both 2.0.0); left out, `draw` alone;
+   *  empty, none (a body, a drive: 2.0.0). */
   changedBy?: readonly string[];
 }
 
 /** A spring's row: one a form it may be drawn as, on a joint or between
- *  two points (rung AN.9), its sizes spring.ts SPRING_FORM_SIZES'. */
+ *  two points (2.0.0), its sizes spring.ts SPRING_FORM_SIZES'. */
 const springRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "springs[]", default: "drawn", sizes, kind: "springs", changedBy: ["draw", "form"] });
 
-/** A coupling's row: one a kind it may be drawn as (rung AN.10), its sizes
+/** A coupling's row: one a kind it may be drawn as (2.0.0), its sizes
  *  coupling.ts COUPLING_KIND_SIZES'. */
 const couplingRow = (id: string, element: string, sizes: readonly string[]): SymbolRow => ({ id, element, list: "couplings[]", default: "meshless", sizes, kind: "couplings", changedBy: ["draw", "kind"] });
 
 export const SYMBOL_ROWS: readonly SymbolRow[] = [
-  // rung AN.11: a body is drawn as its mesh or shape (else the rule's marks: glyphs.ts),
+  // 2.0.0: a body is drawn as its mesh or shape (else the rule's marks: glyphs.ts),
   // hidden by its own row's box in Bodies; a drive moves its body and draws nothing
   { id: "body", element: "a body's mesh or shape", list: "bodies[]", default: "drawn", sizes: ["mesh", "shape"], kind: null, changedBy: [] },
   { id: "drive", element: "a drive (it moves its body)", list: "drives[]", default: "never", sizes: [], sizesWords: "none", kind: null, changedBy: [] },
@@ -123,11 +123,11 @@ export const SYMBOL_ROWS: readonly SymbolRow[] = [
   { id: "force", element: "a force law's glyph", list: "forces[]", default: "drawn", sizes: ["size", "length"], kind: "forces" },
   { id: "stop", element: "a stop's blocks", list: "stops[]", default: "meshless", sizes: ["depth"], kind: "stops" },
   { id: "contact", element: "a contact's mark", list: "contacts[]", default: "drawn", sizes: ["size"], kind: "contacts" },
-  // rung AN.11: its length its force's share of the run's largest load (loads.ts)
+  // 2.0.0: its length its force's share of the run's largest load (loads.ts)
   { id: "load", element: "a load's arrow", list: "loads[]", default: "drawn", sizes: [], sizesWords: "the rule's, its length the force's share of the largest load's", kind: "loads" },
 ];
 
-/** The row a spring drawn as `form` is drawn by (rung AN.9): `spring` or
+/** The row a spring drawn as `form` is drawn by (2.0.0): `spring` or
  *  `joint-spring` for a coil, the form's own row otherwise. */
 export function springRowId(onJoint: boolean, form: DrawnForm): string {
   const base = onJoint ? "joint-spring" : "spring";
@@ -240,7 +240,7 @@ export interface SymbolMask {
   /** Each stop's two blocks, face a's then face b's. */
   stops: [boolean, boolean][];
   contacts: boolean[];
-  /** Each load's arrow (rung AN.11). */
+  /** Each load's arrow (2.0.0). */
   loads: boolean[];
 }
 

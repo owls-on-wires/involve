@@ -6,7 +6,7 @@
 // Firefox (deltaMode 1), one page (deltaMode 2).  three r160 read the
 // pixels against 100 * (window.devicePixelRatio | 0): an integer, so zero
 // below a ratio of 1, and every event zoomed infinitely to the camera's
-// bound (the owner, 2026-11-13, in VS Code at zoom level -0.5, whose
+// bound (reported 2026-11-13, in VS Code at zoom level -0.5, whose
 // webview has a ratio of 0.91; measured in headless Chromium at a ratio of
 // 0.9: one notch took the distance 20 times out, to the far bound).  The
 // ratio is not part of a notch: a wheel's click is the same on every

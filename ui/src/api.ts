@@ -39,23 +39,21 @@ export interface BodyInfo {
   com: [number, number, number] | null;
   axis: [number, number, number] | null;
   mesh: { url: string; faces: number; display_faces: number } | { error: string } | null;
-  /** The body its joint is on (rung M.4b, serial joints), null for the
+  /** The body its joint is on (1.2.0, serial joints), null for the
    *  world; asked for with `chain=1`, absent from an answer without it. */
   parent?: string | null;
-  /** The scene's own colour, `"#rrggbb"` (rung F.3's `bodies[].color`),
-   *  null where it gives none; asked for with `looks=1` (rung F.4), absent
+  /** The scene's own colour, `"#rrggbb"` (1.7.0's `bodies[].color`),
+   *  null where it gives none; asked for with `looks=1` (1.7.0), absent
    *  from an answer without it.  Not `colour`, the kind's. */
   color?: string | null;
-  /** A tendon body of more than one coordinate's joint (rung AC.8: its
+  /** A tendon body of more than one coordinate's joint (1.19.0: its
    *  kind, its coordinates' names, the scene's point and axes), absent
-   *  from every other body; the app reads it through coords.ts jointOf
-   *  (rung AC.9). */
+   *  from every other body; the app reads it through coords.ts jointOf. */
   joint?: unknown;
   /** The box or cylinder the scene gives the body to draw where it has no
-   *  mesh (rung AH.8's `bodies[].shape`), as the scene file gives it, null
+   *  mesh (1.23.0's `bodies[].shape`), as the scene file gives it, null
    *  where it gives none; asked for with `display=1`, absent from an answer
-   *  without it.  The app reads it through shape.ts decodeShape (rung
-   *  AH.9). */
+   *  without it.  The app reads it through shape.ts decodeShape. */
   shape?: unknown;
 }
 
@@ -70,18 +68,18 @@ export interface CableInfo {
   break_load: number | null;
   safety_factor: number | null;
   tension_max: number | null;
-  /** A closed cord, a belt (rung AB.6's field, drawn from rung AB.7,
-   *  1.18.0): its route's last node joins its first, and its polyline
-   *  holds the first point again.  Absent on every other cord. */
+  /** A closed cord, a belt (1.18.0's field): its route's last node joins
+   *  its first, and its polyline holds the first point again.  Absent on
+   *  every other cord. */
   closed?: boolean;
   /** The scene's colour of a cord (`cords[].color`, version 18's
    *  `tendons.cables[].color`), null
-   *  where it gives none or for a particle cable; `looks=1` (rung F.4). */
+   *  where it gives none or for a particle cable; `looks=1` (1.7.0). */
   color?: string | null;
   /** A cord's display width (`cords[].width`, version 18's
    *  `tendons.cables[].width`), null where
-   *  the scene gives none or for a particle cable; `display=1` (rung AH.4,
-   *  asked since AH.6: read through `decodeDisplay("cable", ...)`). */
+   *  the scene gives none or for a particle cable; `display=1` (1.23.0:
+   *  read through `decodeDisplay("cable", ...)`). */
   width?: unknown;
 }
 
@@ -109,7 +107,7 @@ export interface RunSummary {
   summary_md: boolean;
 }
 
-/** One node of a tendon cord as `/api/nodes` gives it (rung N.4): the
+/** One node of a tendon cord as `/api/nodes` gives it (1.1.0): the
  *  scene's own fields, in its body's frame, plus a wrap's or drum's
  *  in-plane basis `e1` and a drum's take-off angle from its anchor at the
  *  lay (`psi`, rad).  Fields a node type does not have are absent. */
@@ -126,28 +124,26 @@ export interface NodeInfo {
   pitch?: number;
   anchor?: number;
   /** A drum's axial place as the scene writes it; a runner's laid place
-   *  along its guide's axis (rung K.7), null where the model refused the
+   *  along its guide's axis (1.10.0), null where the model refused the
    *  scene. */
   z?: number | null;
   wound?: number;
   psi?: number | null;
   /** A via's bend radius as the scene gives it (an edge or rim guide at
-   *  it), the cord's centre line's; null where it gives none (rung N.3,
+   *  it), the cord's centre line's; null where it gives none (1.1.0,
    *  `/api/nodes?bends=1`). */
   bend_radius?: number | null;
-  /** A runner's guide (rung K.7, 1.10.0; the app draws it from rung K.8:
-   *  runner.ts): the `cylinder` it slides along, in its body's frame, the
-   *  axis unit, the track's ends `z0` .. `z1` along it from `point`.  A
-   *  runner's laid place along that axis is `z` (null where the model
-   *  refused the scene). */
+  /** A runner's guide (1.10.0; drawn by runner.ts): the `cylinder` it
+   *  slides along, in its body's frame, the axis unit, the track's ends
+   *  `z0` .. `z1` along it from `point`.  A runner's laid place along that
+   *  axis is `z` (null where the model refused the scene). */
   guide?: GuideInfo;
-  /** A toothed wrap (rung AB.6's field, drawn from rung AB.7, 1.18.0: a
-   *  timing belt's pulley, on which the cord does not slip); absent on a
-   *  smooth one. */
+  /** A toothed wrap (1.18.0): a timing belt's pulley, on which the cord
+   *  does not slip; absent on a smooth one. */
   teeth?: boolean;
 }
 
-/** A runner's guide as `/api/nodes` gives it (rung K.7, PROTOCOL.md "A
+/** A runner's guide as `/api/nodes` gives it (1.10.0, PROTOCOL.md "A
  *  runner"). */
 export interface GuideInfo {
   name: string;
@@ -162,12 +158,12 @@ export interface CableNodes {
   name: string;
   diameter: number;
   nodes: NodeInfo[];
-  /** A closed cord (rung AB.6's `/api/nodes` field, 1.18.0): absent on
-   *  every other cord. */
+  /** A closed cord (1.18.0's `/api/nodes` field): absent on every
+   *  other cord. */
   closed?: boolean;
 }
 
-/** One linear spring as `/api/nodes?springs=1` gives it (rung E.3, 1.6.0):
+/** One linear spring as `/api/nodes?springs=1` gives it (1.6.0):
  *  its ends as the scene writes them (`body_b` null: the world, `point_b`
  *  then a world point), k (N/m), c (N s/m), its rest length at the lay (m;
  *  null where only the model could say) and its travel (null: none). */
@@ -185,13 +181,13 @@ export interface SpringInfo {
   min_length: number | null;
   max_length: number | null;
   /** The coil's outer diameter, the wire's (m), the active coils and the
-   *  colour as the scene gives them (rung F.3), each null where it does
-   *  not; asked for with `looks=1` (rung F.4), absent without it. */
+   *  colour as the scene gives them (1.7.0), each null where it does
+   *  not; asked for with `looks=1` (1.7.0), absent without it. */
   diameter?: number | null;
   wire_diameter?: number | null;
   turns?: number | null;
   color?: string | null;
-  /** Its drawn form and the sizes only a form reads (rung AN.9; spring.ts
+  /** Its drawn form and the sizes only a form reads (2.0.0; spring.ts
    *  formLooks), asked for with `form=1`, absent without it. */
   form?: string | null;
   length?: number | null;
@@ -201,60 +197,58 @@ export interface SpringInfo {
 
 /** `/api/nodes`: every tendon cord of the run's scene (none for a particle
  *  scene); `exact` false when the server could only sketch the lay; the
- *  springs when asked for (`springs=1`; absent from a server before rung
- *  E.3, which refuses the parameter: `getNodes` asks again without it). */
+ *  springs when asked for (`springs=1`; absent from a server before
+ *  1.6.0, which refuses the parameter: `getNodes` asks again without it). */
 export interface NodesAnswer {
   cables: CableNodes[];
   exact: boolean;
   springs?: SpringInfo[];
-  /** The twisted segments when asked for (`twists=1`, rung J.5; the app
-   *  draws them from rung J.6: twist.ts); absent from a server before J.5,
-   *  which refuses the parameter, and getNodes asks again without it. */
+  /** The twisted segments when asked for (`twists=1`, 1.9.0; drawn by
+   *  twist.ts); absent from a server before 1.9.0, which refuses the
+   *  parameter, and getNodes asks again without it. */
   twists?: TwistInfo[];
-  /** The couplings when asked for (`couplings=1`, rung U.6; the app draws
-   *  them from rung U.7: coupling.ts, which reads the list, `couplingsOf`);
-   *  absent from a server before U.6, which refuses the parameter, and
-   *  getNodes asks again without it. */
+  /** The couplings when asked for (`couplings=1`, 1.12.0; drawn by
+   *  coupling.ts, which reads the list, `couplingsOf`); absent from a
+   *  server before 1.12.0, which refuses the parameter, and getNodes asks
+   *  again without it. */
   couplings?: unknown;
-  /** The pins and the slots when asked for (`pins=1`, rung W.6; the app
-   *  draws them from rung W.7: pin.ts, which reads both lists, `pinsOf`),
-   *  each only in a scene with one of its kind; absent from a server
-   *  before W.6, which refuses the parameter, and getNodes asks again
-   *  without it. */
+  /** The pins and the slots when asked for (`pins=1`, 1.13.0; drawn by
+   *  pin.ts, which reads both lists, `pinsOf`), each only in a scene with
+   *  one of its kind; absent from a server before 1.13.0, which refuses the
+   *  parameter, and getNodes asks again without it. */
   pins?: unknown;
   slots?: unknown;
   /** The screws and the joint springs when asked for (`screws=1&
-   *  joint_springs=1`, rung X.6; the app draws them from rung X.7:
-   *  screw.ts screwsOf, jointspring.ts jointSpringsOf), each only in a
-   *  scene with one; absent from a server before X.6, which refuses the
-   *  parameters, and getNodes asks again without them. */
+   *  joint_springs=1`, 1.14.0; drawn by screw.ts screwsOf, jointspring.ts
+   *  jointSpringsOf), each only in a scene with one; absent from a server
+   *  before 1.14.0, which refuses the parameters, and getNodes asks again
+   *  without them. */
   screws?: unknown;
   joint_springs?: unknown;
-  /** The contacts when asked for (`contacts=1`, rung Y.7; the app draws
-   *  them from rung Y.8: contact.ts contactsOf), `[]` for a scene with
-   *  none; absent from a server before Y.7, which refuses the parameter,
-   *  and getNodes asks again without it. */
+  /** The contacts when asked for (`contacts=1`, 1.15.0; drawn by contact.ts
+   *  contactsOf), `[]` for a scene with none; absent from a server before
+   *  1.15.0, which refuses the parameter, and getNodes asks again without
+   *  it. */
   contacts?: unknown;
-  /** The laws when asked for (`laws=1`, rung Z.6; the app draws them from
-   *  rung Z.7: law.ts lawsOf), `[]` for a scene with none; absent from a
-   *  server before Z.6, which refuses the parameter, and getNodes asks
-   *  again without it. */
+  /** The laws when asked for (`laws=1`, 1.16.0; drawn by law.ts lawsOf),
+   *  `[]` for a scene with none; absent from a server before 1.16.0, which
+   *  refuses the parameter, and getNodes asks again without it. */
   laws?: unknown;
 }
 
-/** `/api/nodes`' URL for the force laws alone (rung AD.7, 1.20.0): `forces=1`
- *  with `looks=1`, each one's kind's colour (rung AD.6).  Its own request,
- *  not a parameter of `nodesUrl`'s chain: a server before AD.6 refuses
+/** `/api/nodes`' URL for the force laws alone (1.20.0): `forces=1`
+ *  with `looks=1`, each one's kind's colour.  Its own request,
+ *  not a parameter of `nodesUrl`'s chain: a server before 1.20.0 refuses
  *  `forces` by name (422), and a refusal then costs the force laws alone
  *  (`getForces`), never the cords' answer. */
 export function forcesUrl(id: string, display = false): string {
-  // rung AH.6: the display fields last (each force law's size and
+  // 1.23.0: the display fields last (each force law's size and
   // scene_color, PROTOCOL.md "The display fields")
-  // rung AN.10: `sizes=1` after the draws, a damper's barrel `length`
+  // 2.0.0: `sizes=1` after the draws, a damper's barrel `length`
   return `/api/nodes?run=${q(id)}&forces=1&looks=1${display ? `${DISPLAY_AND_DRAW}&sizes=1` : ""}`;
 }
 
-/** An answer asked with `display=1` (rung AH.6, AH.5's rule for the
+/** An answer asked with `display=1` (1.23.0's rule for the
  *  nodes): a server that refuses `display` by name (422 naming it, a
  *  server that knows the parameter and not this value) is asked again
  *  once without it, and each part is then drawn by the rule; any other
@@ -271,8 +265,8 @@ async function withDisplay(url: (display: boolean) => string): Promise<unknown> 
 
 /** The run's force laws as `/api/nodes?forces=1&looks=1&display=1` answers
  *  them (the answer whole; forcelaw.ts forcesOf reads its `forces`), or
- *  null where the server refuses the parameter (a server before rung
- *  AD.6: 422, said); `display` dropped on a refusal naming it (rung AH.6,
+ *  null where the server refuses the parameter (a server before
+ *  1.20.0: 422, said); `display` dropped on a refusal naming it (1.23.0,
  *  `withDisplay`). */
 export async function getForces(id: string): Promise<unknown> {
   try {
@@ -284,19 +278,19 @@ export async function getForces(id: string): Promise<unknown> {
   }
 }
 
-/** `/api/nodes`' URL for the stops alone (rung AH.1, 1.23.0): `stops=1`.
- *  Its own request, as the force laws' (`forcesUrl`): a server before AH.1
+/** `/api/nodes`' URL for the stops alone (1.23.0): `stops=1`.
+ *  Its own request, as the force laws' (`forcesUrl`): a server before 1.23.0
  *  refuses `stops` by name (422), and a refusal then costs the stops alone
  *  (`getStops`), never the cords' answer. */
 export function stopsUrl(id: string, display = false): string {
-  // rung AH.6: the display fields last (each stop's depth and color)
+  // 1.23.0: the display fields last (each stop's depth and color)
   return `/api/nodes?run=${q(id)}&stops=1${display ? DISPLAY_AND_DRAW : ""}`;
 }
 
 /** The run's stops as `/api/nodes?stops=1&display=1` answers them (the
  *  answer whole; stop.ts stopsOf reads its `stops`), or null where the
- *  server refuses the parameter (a server before rung AH.1: 422, said);
- *  `display` dropped on a refusal naming it (rung AH.6, `withDisplay`). */
+ *  server refuses the parameter (a server before 1.23.0: 422, said);
+ *  `display` dropped on a refusal naming it (1.23.0, `withDisplay`). */
 export async function getStops(id: string): Promise<unknown> {
   try {
     return await withDisplay((d) => stopsUrl(id, d));
@@ -307,10 +301,10 @@ export async function getStops(id: string): Promise<unknown> {
   }
 }
 
-/** `/api/nodes`' URL for the loads alone (rung AN.11, 2.0.0's item 4):
+/** `/api/nodes`' URL for the loads alone (2.0.0):
  *  `loads=1`, with the display fields and the draws (each load's `color`
  *  and `draw`).  Its own request, as the stops' (`stopsUrl`): a server
- *  before AN.11 refuses `loads` by name (422), and a refusal then costs the
+ *  before 2.0.0 refuses `loads` by name (422), and a refusal then costs the
  *  loads alone (`getLoads`), never the cords' answer. */
 export function loadsUrl(id: string, display = false): string {
   return `/api/nodes?run=${q(id)}&loads=1${display ? DISPLAY_AND_DRAW : ""}`;
@@ -318,7 +312,7 @@ export function loadsUrl(id: string, display = false): string {
 
 /** The run's loads as `/api/nodes?loads=1&display=1&draw=1` answers them
  *  (the answer whole; loads.ts loadsOf reads its `loads`), or null where
- *  the server refuses the parameter (a server before rung AN.11: 422,
+ *  the server refuses the parameter (a server before 2.0.0: 422,
  *  said); `display` dropped on a refusal naming it (`withDisplay`). */
 export async function getLoads(id: string): Promise<unknown> {
   try {
@@ -337,13 +331,13 @@ export interface RunEvent {
   body: string | null;
   where: string;
   values: Record<string, number | string>;
-  /** The tendon cord `where` names, or null (`cords=1`, rung M.4a; absent
+  /** The tendon cord `where` names, or null (`cords=1`, 1.2.0; absent
    *  from an answer asked without it). */
   cord?: string | null;
 }
 
 export class ApiError extends Error {
-  /** `detail` (rung AH.5): the answer's own `detail`, as the server sent
+  /** `detail` (1.23.0): the answer's own `detail`, as the server sent
    *  it, where it sent one (a refusal's list of what it refused, each
    *  naming its parameter by `loc`). */
   constructor(readonly status: number, message: string, readonly detail: unknown = undefined) {
@@ -353,7 +347,7 @@ export class ApiError extends Error {
 
 /** Whether `e` is a refusal (422) that names query parameter `name` among
  *  what it refused (each entry's `loc`, `["query", name]`, app.rs
- *  int_param), so a caller drops that parameter alone (rung AH.5). */
+ *  int_param), so a caller drops that parameter alone (1.23.0). */
 export function refusesParam(e: unknown, name: string): boolean {
   if (!(e instanceof ApiError && e.status === 422) || !Array.isArray(e.detail)) return false;
   return e.detail.some((d) => {
@@ -390,7 +384,7 @@ export const q = encodeURIComponent;
 
 /** `/api/runs` whole: the server's roots (in the order the ids number
  *  them) and every run under them.  The server walks its roots again for
- *  each one, so asking again is a refresh (rung N.2's file tree). */
+ *  each one, so asking again is a refresh (1.1.0's file tree). */
 export interface RunList {
   roots: string[];
   runs: RunListing[];
@@ -401,8 +395,8 @@ export async function getRunList(): Promise<RunList> {
   return { roots: Array.isArray(j.roots) ? j.roots : [], runs: Array.isArray(j.runs) ? j.runs : [] };
 }
 
-/** The server's version and commit (`/api/status`: the app's title, rung
- *  N.7); null for a field an older server does not send. */
+/** The server's version and commit (`/api/status`: the app's title,
+ *  1.1.0); null for a field an older server does not send. */
 export async function getStatus(): Promise<{ involve: string | null; commit: string | null }> {
   const j = (await (await get("/api/status")).json()) as { involve?: unknown; commit?: unknown };
   const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -413,48 +407,48 @@ export async function getRuns(): Promise<RunListing[]> {
   return (await getRunList()).runs;
 }
 
-/** `/api/run`'s URL: `chain=1` always (rung M.4b), `looks=1` (rung F.4)
- *  when asked: each body's and cable's scene colour; `display=1` (rung
- *  AH.4) when asked: each cable's display `width` (`decodeDisplay`). */
+/** `/api/run`'s URL: `chain=1` always (1.2.0), `looks=1` (1.7.0) when
+ *  asked: each body's and cable's scene colour; `display=1` (1.23.0) when
+ *  asked: each cable's display `width` (`decodeDisplay`). */
 export function runUrl(id: string, looks = false, display = false): string {
   return `/api/run?run=${q(id)}&chain=1${looks ? "&looks=1" : ""}${display ? "&display=1" : ""}`;
 }
 
 export async function getRun(id: string, looks = false, display = false): Promise<RunSummary> {
-  // chain=1 (rung M.4b): each body's parent, so the read-out can name it and measure a chained
-  // slide on it; rung AH.6: display=1 when asked, each cable's `width`,
-  // dropped on a refusal naming it (`withDisplay`)
+  // chain=1 (1.2.0): each body's parent, so the read-out can name it and
+  // measure a chained slide on it; 1.23.0: display=1 when asked, each
+  // cable's `width`, dropped on a refusal naming it (`withDisplay`)
   return (await withDisplay((d) => runUrl(id, looks, display && d))) as RunSummary;
 }
 
-/** `/api/nodes`' last parameters when the display fields are asked (rung
- *  AH.5): `display=1`, and since rung AN.8 `draw=1` after it, each entry's
- *  scene `draw` (symbols.ts).  Asked together: a server before AN.8 reads
+/** `/api/nodes`' last parameters when the display fields are asked
+ *  (1.23.0): `display=1`, and since 2.0.0 `draw=1` after it, each entry's
+ *  scene `draw` (symbols.ts).  Asked together: a server before 2.0.0 reads
  *  only the parameters it knows and answers without `draw` (each symbol
  *  then as its default), and one that refuses `display` is asked again
  *  without both (`withDisplay`, the nodes' chain). */
 const DISPLAY_AND_DRAW = "&display=1&draw=1";
-/** The nodes' own: since rung AN.9 `form=1` after `draw=1`, each spring's
+/** The nodes' own: since 2.0.0 `form=1` after `draw=1`, each spring's
  *  and joint spring's drawn form (spring.ts formLooks), asked with them (a
- *  server before AN.9 answers without it: every spring then a coil); since
- *  rung AN.10 `sizes=1` after it, each slot's, contact's, law's and
- *  coupling's sizes from the scene (`decodeSizes`; a server before AN.10
+ *  server before 2.0.0 answers without it: every spring then a coil); since
+ *  2.0.0 `sizes=1` after it, each slot's, contact's, law's and
+ *  coupling's sizes from the scene (`decodeSizes`; a server before 2.0.0
  *  answers without them: each then the rule's). */
 const DISPLAY_DRAW_AND_FORM = `${DISPLAY_AND_DRAW}&form=1&sizes=1`;
 
-/** `/api/nodes`' URL: `bends`, `springs` and (rung F.4, with `springs`)
- *  `looks`, each spring's sizes and colour; `display` (rung AH.5, the
- *  server's since AH.4) last, each node's and entry's display fields. */
+/** `/api/nodes`' URL: `bends`, `springs` and (1.7.0, with `springs`)
+ *  `looks`, each spring's sizes and colour; `display` (1.23.0) last, each
+ *  node's and entry's display fields. */
 export function nodesUrl(id: string, bends = false, springs = false, looks = false, twists = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, display = false): string {
-  // rung X.7: the screws and the joint springs asked together (one rung of
-  // the server gave both, X.6); rung Y.8: the contacts; rung Z.7: the laws;
-  // rung AH.5: the display fields last (rung AN.8 the draws, AN.9 the forms)
+  // 1.14.0: the screws and the joint springs asked together (the server
+  // gave both in the same release); 1.15.0: the contacts; 1.16.0: the laws;
+  // 1.23.0: the display fields last (2.0.0: the draws and the forms)
   return `/api/nodes?run=${q(id)}${bends ? "&bends=1" : ""}${springs ? "&springs=1" : ""}${springs && looks ? "&looks=1" : ""}${twists ? "&twists=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${display ? DISPLAY_DRAW_AND_FORM : ""}`;
 }
 
-/** Whether a call of `getNodes` still asks for the display fields (rung
- *  AH.5): shared by its whole chain, so a refusal turns them off once for
- *  every request after it rather than at each of the chain's layers. */
+/** Whether a call of `getNodes` still asks for the display fields (1.23.0):
+ *  shared by its whole chain, so a refusal turns them off once for every
+ *  request after it rather than at each of the chain's layers. */
 interface DisplayAsk {
   on: boolean;
 }
@@ -465,7 +459,7 @@ export async function getNodes(id: string, bends = false, springs = false, looks
   try {
     return await getNodesTouching(id, bends, springs, looks, twists, couplings, pins, screws, contacts, true, ask);
   } catch (e) {
-    // rung Z.7: a server before rung Z.6 refuses `laws` by name (422):
+    // a server before 1.16.0 refuses `laws` by name (422):
     // asked again without it, everything else as before and no law drawn
     // or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
@@ -479,7 +473,7 @@ async function getNodesTouching(id: string, bends: boolean, springs: boolean, lo
   try {
     return await getNodesScrewed(id, bends, springs, looks, twists, couplings, pins, screws, true, laws, display);
   } catch (e) {
-    // rung Y.8: a server before rung Y.7 refuses `contacts` by name (422):
+    // a server before 1.15.0 refuses `contacts` by name (422):
     // asked again without it, everything else as before and no contact
     // drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
@@ -493,7 +487,7 @@ async function getNodesScrewed(id: string, bends: boolean, springs: boolean, loo
   try {
     return await getNodesPinned(id, bends, springs, looks, twists, couplings, pins, true, contacts, laws, display);
   } catch (e) {
-    // rung X.7: a server before rung X.6 refuses `screws` by name (422):
+    // a server before 1.14.0 refuses `screws` by name (422):
     // asked again without the screws and the joint springs, everything
     // else as before and neither drawn nor listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
@@ -507,7 +501,7 @@ async function getNodesPinned(id: string, bends: boolean, springs: boolean, look
   try {
     return await getNodesCoupled(id, bends, springs, looks, twists, couplings, true, screws, contacts, laws, display);
   } catch (e) {
-    // rung W.7: a server before rung W.6 refuses `pins` by name (422):
+    // a server before 1.13.0 refuses `pins` by name (422):
     // asked again without it, everything else as before and no pin or
     // slot drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
@@ -521,7 +515,7 @@ async function getNodesCoupled(id: string, bends: boolean, springs: boolean, loo
   try {
     return await getNodesWith(id, bends, springs, looks, twists, true, pins, screws, contacts, laws, display);
   } catch (e) {
-    // rung U.7: a server before rung U.6 refuses `couplings` by name
+    // a server before 1.12.0 refuses `couplings` by name
     // (422): asked again without it, everything else as before and no
     // coupling drawn or listed, the refusal said
     if (!(e instanceof ApiError && e.status === 422)) throw e;
@@ -539,8 +533,8 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
       try {
         return await fetchNodes(sp, tw, true);
       } catch (e) {
-        // rung AH.5: a server that refuses `display` by name (422; one
-        // before AH.4 reads only the parameters it knows, and answers
+        // 1.23.0: a server that refuses `display` by name (422; one
+        // before 1.23.0 reads only the parameters it knows, and answers
         // without the fields): asked again without it, and not again by
         // this call, each part then drawn by the rule, the refusal said.
         // A refusal of another parameter is its own layer's (above).
@@ -556,7 +550,7 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
     try {
       return await ask(true, tw);
     } catch (e) {
-      // a server before rung E.3 refuses the parameter by name (422): the
+      // a server before 1.6.0 refuses the parameter by name (422): the
       // cords as it gives them, and no springs (as the joints are asked
       // again without them, frames.ts)
       if (refused(e)) return ask(false, tw);
@@ -567,7 +561,7 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
   try {
     return await withSprings(true);
   } catch (e) {
-    // rung J.6: a server before rung J.5 refuses `twists` by name (422):
+    // a server before 1.9.0 refuses `twists` by name (422):
     // asked again without it, the cords and the springs as before and no
     // twisted tube (the cord's own line still drawn), the refusal said
     if (!refused(e)) throw e;
@@ -576,21 +570,21 @@ async function getNodesWith(id: string, bends: boolean, springs: boolean, looks:
   }
 }
 
-/** `/api/turns` for frames start .. start + count - 1 (rung N.3): each
+/** `/api/turns` for frames start .. start + count - 1 (1.1.0): each
  *  wrap's theta and each drum's wound length a frame, from tendon.npz;
- *  `joints` (rung N.6) adds each moving body's drive and each stop's
- *  force over the same frames; `springs` (rung F.4) each spring's force
+ *  `joints` (1.1.0) adds each moving body's drive and each stop's
+ *  force over the same frames; `springs` (1.7.0) each spring's force
  *  and length. */
 export function turnsUrl(id: string, start: number, count: number, joints = false, springs = false, twists = false, runners = false, couplings = false, pins = false, screws = false, contacts = false, laws = false, reactions = false, coords = false, forces = false): string {
-  // the joints with their rates (rung M.6: the speed at the run's ends);
-  // the couplings' series (rung U.7), the pins' (rung W.7), the contacts'
-  // (rung Y.8), the laws' (rung Z.7), the joints' reactions (rung AA.7)
-  // and the force laws' (rung AD.7) each on a request of its own
+  // the joints with their rates (1.2.0: the speed at the run's ends);
+  // the couplings' series (1.12.0), the pins' (1.13.0), the contacts'
+  // (1.15.0), the laws' (1.16.0), the joints' reactions (1.17.0)
+  // and the force laws' (1.20.0) each on a request of its own
   return `/api/turns?run=${q(id)}&start=${start}&count=${count}${joints ? "&joints=1&rates=1" : ""}${springs ? "&springs=1" : ""}${twists ? "&twists=1" : ""}${runners ? "&runners=1" : ""}${couplings ? "&couplings=1" : ""}${pins ? "&pins=1" : ""}${screws ? "&screws=1&joint_springs=1" : ""}${contacts ? "&contacts=1" : ""}${laws ? "&laws=1" : ""}${reactions ? "&reactions=1" : ""}${coords ? "&coords=1" : ""}${forces ? "&forces=1" : ""}`;
 }
 
 /** One frame's runners, in their `names`' order (tendon.npz
- *  `meta.runners`, rung K.7): each one's place along its guide's axis (m),
+ *  `meta.runners`, 1.10.0): each one's place along its guide's axis (m),
  *  its normal force on the core and the friction along the axis (N); NaN
  *  where the server sent null. */
 export interface FrameRunners {
@@ -599,7 +593,7 @@ export interface FrameRunners {
   friction: number[];
 }
 
-/** `/api/turns?runners=1`'s `runners` (rung K.7, PROTOCOL.md "The
+/** `/api/turns?runners=1`'s `runners` (1.10.0, PROTOCOL.md "The
  *  runners' series"), a frame at a time as the twists' are
  *  (`decodeTwists`): null when the answer has no `runners` list; a value
  *  that is not a number, or a column shorter than the answer's `count`,
@@ -623,7 +617,7 @@ export interface FrameTwists {
   length: number[];
 }
 
-/** `/api/turns?twists=1`'s `twists` (rung J.5, PROTOCOL.md "The twists'
+/** `/api/turns?twists=1`'s `twists` (1.9.0, PROTOCOL.md "The twists'
  *  series"), a frame at a time as the springs' are (`decodeSprings`): null
  *  when the answer has no `twists` list; a value that is not a number, or
  *  a column shorter than the answer's `count`, is NaN. */
@@ -651,9 +645,9 @@ export interface SpringsMeta {
   names: string[];
 }
 
-/** `/api/turns?springs=1`'s `springs` (rung F.4, PROTOCOL.md "The springs'
+/** `/api/turns?springs=1`'s `springs` (1.7.0, PROTOCOL.md "The springs'
  *  series"), a frame at a time as the joints are (`parseJoints`): null when
- *  the answer has no `springs` list (not asked, or a server before F.4,
+ *  the answer has no `springs` list (not asked, or a server before 1.7.0,
  *  which leaves the parameter unread); a value that is not a number, or a
  *  column shorter than the answer's `count`, is NaN. */
 export function decodeSprings(j: unknown): { meta: SpringsMeta; frames: FrameSprings[] } | null {
@@ -669,15 +663,15 @@ export function decodeSprings(j: unknown): { meta: SpringsMeta; frames: FrameSpr
   return { meta: { names: list.map((s) => (typeof s?.name === "string" ? s.name : "")) }, frames };
 }
 
-/** A scene colour as the server sends it (rung F.3's `"#rrggbb"`), or
+/** A scene colour as the server sends it (1.7.0's `"#rrggbb"`), or
  *  null: anything else (absent, null, another form) is no colour, and the
  *  viewer colours by kind as before. */
 export function decodeColor(v: unknown): string | null {
   return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : null;
 }
 
-/** A spring's sizes and colour (`/api/nodes?springs=1&looks=1`, rung
- *  F.4): each the scene's, or null where it gives none (or the answer was
+/** A spring's sizes and colour (`/api/nodes?springs=1&looks=1`,
+ *  1.7.0): each the scene's, or null where it gives none (or the answer was
  *  asked without `looks`); a size that is not a positive finite number is
  *  null, so the viewer draws its own and says so. */
 export interface SpringLooks {
@@ -692,13 +686,13 @@ export function springLooks(s: SpringInfo): SpringLooks {
   return { diameter: size(s.diameter), wire_diameter: size(s.wire_diameter), turns: size(s.turns), color: decodeColor(s.color) };
 }
 
-/** The kinds whose display fields `display=1` adds (rung AH.4, 1.23.0;
+/** The kinds whose display fields `display=1` adds (1.23.0;
  *  PROTOCOL.md "The display fields"): a cable of `/api/run`, and in
  *  `/api/nodes` a `wrap` or `drum` node and an entry of `couplings`, `pins`,
  *  `slots`, `screws`, `contacts`, `forces` or `stops`. */
 export type DisplayKind = "cable" | "wrap" | "drum" | "coupling" | "pin" | "slot" | "screw" | "contact" | "force" | "stop";
 
-/** The kinds whose sizes `sizes=1` adds (rung AN.10, PROTOCOL.md "The sizes
+/** The kinds whose sizes `sizes=1` adds (2.0.0, PROTOCOL.md "The sizes
  *  from the scene"). */
 export type SizesKind = "slot" | "contact" | "law" | "force" | "coupling";
 
@@ -717,7 +711,7 @@ export interface SizesOf {
   coupling: { kind: CouplingKindWord | null; length: number | null; z: number | null; point: [number, number, number] | null };
 }
 
-/** One entry's sizes (`/api/nodes?...&sizes=1`, rung AN.10), each read on
+/** One entry's sizes (`/api/nodes?...&sizes=1`, 2.0.0), each read on
  *  its own, null where absent, null or not drawable (a length not a
  *  positive finite number, a `z` not finite, a `point` not three finite
  *  numbers, a `kind` not one of COUPLING_KIND_WORDS); every other field of
@@ -748,9 +742,9 @@ export interface CouplingDisplay {
   face_width: number | null;
   teeth_a: number | null;
   teeth_b: number | null;
-  /** Each side's pitch radius as the scene gives it (deriving the ratio,
-   *  or drawn beside a typed one: ruling Q2 (a)); the server's
-   *  `drawn_radius_a` and `drawn_radius_b`. */
+  /** Each side's pitch radius as the scene gives it (deriving the ratio, or
+   *  drawn beside a typed one, which then rules the solver; 1.23.0); the
+   *  server's `drawn_radius_a` and `drawn_radius_b`. */
   radius_a: number | null;
   radius_b: number | null;
   color: string | null;
@@ -788,7 +782,7 @@ function displayCount(v: unknown): number | null {
 }
 
 /** One entry's display fields (`/api/run?display=1`'s cable, `/api/nodes?
- *  ...&display=1`'s node or item, rung AH.4), decoded into its kind's info:
+ *  ...&display=1`'s node or item, 1.23.0), decoded into its kind's info:
  *  each field the kind has read on its own, null where it is absent, null,
  *  or not a value the app can draw (a length not a positive finite number,
  *  a count not whole, a colour not `#rrggbb`), so a malformed field is
@@ -819,7 +813,7 @@ export function decodeDisplay<K extends DisplayKind>(kind: K, entry: unknown): D
 }
 
 /** Every body's and cable's scene colour in the summary's order (`/api/run
- *  ?looks=1`, rung F.4), null where it has none. */
+ *  ?looks=1`, 1.7.0), null where it has none. */
 export function runColors(r: RunSummary): { bodies: (string | null)[]; cables: (string | null)[] } {
   return { bodies: r.bodies.map((b) => decodeColor(b.color)), cables: r.cables.map((c) => decodeColor(c.color)) };
 }
@@ -829,8 +823,9 @@ export async function getJson(path: string, signal?: AbortSignal): Promise<unkno
 }
 
 export async function getEvents(id: string): Promise<RunEvent[]> {
-  // cords=1 (rung M.4a): each event's tendon cord named by the server, where `cable` is null for
-  // a tendon run (its cords are not the scene's top-level cables)
+  // cords=1 (1.2.0): each event's tendon cord named by the server, where
+  // `cable` is null for a tendon run (its cords are not the scene's
+  // top-level cables)
   return ((await (await get(`/api/events?run=${q(id)}&cords=1`)).json()) as { events: RunEvent[] }).events;
 }
 

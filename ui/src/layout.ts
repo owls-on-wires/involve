@@ -1,5 +1,5 @@
-// The workbench shell's layout (rung M.1, the work list's items 1 and 1a;
-// before it rung N.6a's panels, U-1 and U-14), pure logic; main.ts
+// The workbench shell's layout (1.2.0; before it 1.1.0's panels,
+// ui/e2e/audit.spec.ts's U-1 and U-14), pure logic; main.ts
 // measures the window and sets the page's classes from it.
 //
 // The shell is VS Code's: a header across the top, an activity bar at the
@@ -8,14 +8,14 @@
 // and the player (the transport, the track) along the bottom right of the
 // column, as VS Code's terminal panel sits right of its side bar.  One view
 // is shown at a time; pressing the active view's icon closes the column.
-// The column lies over the 3-D view (the owner's item 1: nothing but the
-// user's own view controls moves the view), so opening, switching or
+// The column lies over the 3-D view (nothing but the user's own view
+// controls moves the view), so opening, switching or
 // closing a view never resizes the canvas or moves the camera.
 //
-// Until M.1 the three panels floated over the view, each opening and
+// Until 1.2.0 the three panels floated over the view, each opening and
 // folding alone to an edge strip with its name written down it, and the
-// home fit followed them (N.6a, U-2): a panel opened moved the model.  The
-// strips, the vertical text and the refit are gone; what N.6a found about
+// home fit followed them (1.1.0, U-2): a panel opened moved the model.  The
+// strips, the vertical text and the refit are gone; what 1.1.0 found about
 // a narrow window holds - there the column opens over the whole view, and
 // nothing scrolls sideways.
 
@@ -67,7 +67,7 @@ export function startView(remembered: string | null, items: number): PanelId | n
 
 /** A view's icon pressed: its view shown alone, or the column closed if it
  *  was the one shown (VS Code's activity bar).  One at a time at every
- *  width (until M.1 a wide window's panels opened and folded each alone). */
+ *  width (until 1.2.0 a wide window's panels opened and folded each alone). */
 export function togglePanel(open: OpenPanels, id: PanelId): OpenPanels {
   return only(open[id] ? null : id);
 }
@@ -126,13 +126,12 @@ export function activityKey(key: string, at: number, n: number): number | null {
   return null;
 }
 
-/** Whether a tap's tooltip outlives a press (the closing walk-through,
- *  round 2, item 5): on a touch screen a tap shows what hover shows and
- *  the tip stays until the next tap in the 3-D view, which picks again;
- *  a press anywhere else (the timeline, a panel, a button) is the user
- *  turned to something else, and the tip goes.  It stayed, over the
- *  model and beside the read-out, after a tap on the timeline.  A
- *  mouse's tip follows the pointer and is not a tap's. */
+/** Whether a tap's tooltip outlives a press (1.1.0): on a touch screen a tap
+ *  shows what hover shows and the tip stays until the next tap in the 3-D
+ *  view, which picks again; a press anywhere else (the timeline, a panel, a
+ *  button) is the user turned to something else, and the tip goes.  It
+ *  stayed, over the model and beside the read-out, after a tap on the
+ *  timeline.  A mouse's tip follows the pointer and is not a tap's. */
 export function tapTipStays(tapped: boolean, pressOnView: boolean): boolean {
   return tapped && pressOnView;
 }
@@ -148,8 +147,8 @@ export function placeTip(
   let top = y + gap;
   if (left + w > W) left = x - gap - w;
   if (top + h > H) top = y - gap - h;
-  // rung N.7: a tip that would lie over `avoid` (the info panel, whose
-  // read-out a tap's tip covered at 390 px: N.6's second pass) goes above
+  // 1.1.0: a tip that would lie over `avoid` (the info panel, whose
+  // read-out a tap's tip covered at 390 px, as 1.1.0 found) goes above
   // the pointer instead; and where the pointer is itself under the panel
   // (a tap whose read-out then opened over the place tapped), above the
   // panel, else below it - whichever is in the window first
@@ -175,7 +174,7 @@ export interface Box {
  *  `inset`; moved up clear of `avoid` (the info panel, which the free
  *  part leaves out) when the two would overlap, as long as it stays in
  *  `free`.  At 360 and 420 px the triad's box lay 20 and 9 px over the
- *  info panel's (N.6's second pass, S-2). */
+ *  info panel's (found in 1.1.0). */
 export function placeCorner(free: Box, size: number, inset: number, avoid: Box | null): { left: number; top: number } {
   const left = free.x + free.w - size - inset;
   let top = free.y + free.h - size - inset;
@@ -186,20 +185,20 @@ export function placeCorner(free: Box, size: number, inset: number, avoid: Box |
   return { left: Math.round(left), top: Math.round(top) };
 }
 
-/** The events list's height cap before this round, kept as its floor
+/** The events list's height cap before 1.1.0 changed it, kept as its floor
  *  (style.css gives it until the page has measured the panel). */
 export const EVENT_LIST_MIN_PX = 160;
 
-/** The events list's height cap (the closing walk-through, round 4, item
- *  2).  The list scrolls inside the View panel, and was capped at 160 px
- *  whatever the panel had free: in the shipped faults run, at 1400 x 860,
- *  its sixth event was cut in half (the scroll bar an overlay, unseen)
- *  with about 180 px of the panel's height unused below it.  Now it takes
- *  what the panel can give: its height now (`list`) plus the panel's
- *  height limit (`limit`, its max-height, or its height where top and
- *  bottom fix it) less the height the panel's content needs (`need`).
- *  Where the panel is already full (a short window, the section's rows
- *  open) the list keeps the old floor and the panel scrolls, as before.
+/** The events list's height cap (1.1.0).  The list scrolls inside the View
+ *  panel, and was capped at 160 px whatever the panel had free: in the
+ *  shipped faults run, at 1400 x 860, its sixth event was cut in half (the
+ *  scroll bar an overlay, unseen) with about 180 px of the panel's height
+ *  unused below it.  Now it takes what the panel can give: its height now
+ *  (`list`) plus the panel's height limit (`limit`, its max-height, or its
+ *  height where top and bottom fix it) less the height the panel's content
+ *  needs (`need`).  Where the panel is already full (a short window, the
+ *  section's rows open) the list keeps the old floor and the panel scrolls,
+ *  as before.
  *  The cap does not depend on the list's own height (a taller list adds
  *  as much to `need`), so applying it settles at once. */
 export function eventListCap(list: number, limit: number, need: number, floor = EVENT_LIST_MIN_PX): number {
@@ -208,7 +207,7 @@ export function eventListCap(list: number, limit: number, need: number, floor = 
 }
 
 /** Whether a panel that scrolls has more of itself below what is shown
- *  (the closing walk-through, round 5: the Settings panel was cut mid-row
+ *  (1.1.0: the Settings panel was cut mid-row
  *  at its edge, the browser's scroll bar an overlay that shows only while
  *  scrolling, and nothing said that it scrolls).  `top`, `client` and
  *  `height` are the panel's scrollTop, clientHeight and scrollHeight;

@@ -46,62 +46,62 @@ export interface Frame {
   Q: Float32Array; // [nb * 4], x y z w
   angle: Float32Array; // [nb]
   cables: CableFrame[];
-  /** Each cord's turns at this frame (/api/turns, rung N.3; frames.ts
+  /** Each cord's turns at this frame (/api/turns, 1.1.0; frames.ts
    *  adds them for a tendon run): what lays its wraps and drums. */
   turns?: (CordTurns | null)[];
-  /** Its joints' forces (/api/turns?joints=1, rung N.6; frames.ts adds
+  /** Its joints' forces (/api/turns?joints=1, 1.1.0; frames.ts adds
    *  them for a tendon run): each moving body's drive, each stop's force,
    *  in the store's `jointsMeta` order. */
   joints?: { drive: number[]; force: number[] };
   /** Its twisted segments' twist angles and helix lengths (/api/turns?
-   *  twists=1, rung J.5; frames.ts adds them for a run with one, rung J.6),
+   *  twists=1, 1.9.0; frames.ts adds them for a run with one),
    *  in the store's `twistNames` order: what draws the twisted tube. */
   twists?: { angle: number[]; length: number[] };
   /** Its runners' place along their guides (m), normal force and friction
-   *  (N) (/api/turns?runners=1, rung K.7; frames.ts adds them for a run
-   *  with a runner, rung K.8), in the store's `runnerNames` order: what
+   *  (N) (/api/turns?runners=1, 1.10.0; frames.ts adds them for a run
+   *  with a runner), in the store's `runnerNames` order: what
    *  lays each runner's section of its sleeve. */
   runners?: { z: number[]; normal: number[]; friction: number[] };
   /** Its couplings' force or torque (N, N m), relative coordinate d (m,
-   *  rad) and loss since t = 0 (J) (/api/turns?couplings=1, rung U.6;
-   *  frames.ts adds them for a run with one, rung U.7), in the store's
+   *  rad) and loss since t = 0 (J) (/api/turns?couplings=1, 1.12.0;
+   *  frames.ts adds them for a run with one), in the store's
    *  `couplingNames` order: what the tooltip, the plot and the export read. */
   couplings?: { force: number[]; d: number[]; loss: number[] };
   /** Its pins' and slots' reactions (N), an entry each in the store's
    *  `pinSeries` order (the pins then the slots), its components along its
-   *  normals (/api/turns?pins=1, rung W.6; frames.ts adds them for a run
-   *  with one, rung W.7): what the tooltip, the plot and the export read. */
+   *  normals (/api/turns?pins=1, 1.13.0; frames.ts adds them for a run
+   *  with one): what the tooltip, the plot and the export read. */
   pins?: number[][];
   /** Its screws' turn (rad) and friction torque (N m), in the store's
-   *  `screwNames` order (/api/turns?screws=1, rung X.6; frames.ts adds them
-   *  for a run with one, rung X.7). */
+   *  `screwNames` order (/api/turns?screws=1, 1.14.0; frames.ts adds them
+   *  for a run with one). */
   screws?: { turn: number[]; torque: number[] };
   /** Its joint springs' moment (N m, or N on a slide or a screw) and their
    *  joints' coordinate q (rad or m), in the store's `jointSpringNames`
-   *  order (/api/turns?joint_springs=1, rung X.6; rung X.7). */
+   *  order (/api/turns?joint_springs=1, 1.14.0). */
   jointSprings?: { moment: number[]; q: number[] };
   /** Its contacts' normal force (N), friction on body_a (N, a world
    *  vector), gap (m) and contact point (m, the world), in the store's
-   *  `contactNames` order (/api/turns?contacts=1, rung Y.7; frames.ts adds
-   *  them for a run with one, rung Y.8: contact.ts FrameContacts). */
+   *  `contactNames` order (/api/turns?contacts=1, 1.15.0; frames.ts adds
+   *  them for a run with one: contact.ts FrameContacts). */
   contacts?: FrameContacts;
   /** Its laws' force (N or N m), gap (m or rad), friction (N) and
    *  `body_a`'s coordinate wrapped into the table, in the store's
-   *  `lawNames` order (/api/turns?laws=1, rung Z.6; frames.ts adds them
-   *  for a run with one, rung Z.7: law.ts FrameLaws). */
+   *  `lawNames` order (/api/turns?laws=1, 1.16.0; frames.ts adds them
+   *  for a run with one: law.ts FrameLaws). */
   laws?: FrameLaws;
   /** Its force laws' force (N, a pull positive) and length (m), in the
-   *  store's `forceNames` order (/api/turns?forces=1, rung AD.6; frames.ts
-   *  adds them for a run with one, rung AD.7: forcelaw.ts FrameForces). */
+   *  store's `forceNames` order (/api/turns?forces=1, 1.20.0; frames.ts
+   *  adds them for a run with one: forcelaw.ts FrameForces). */
   forces?: FrameForces;
   /** Its bodies' joint reactions, force (N) and moment (N m) as world
    *  vectors, in the store's `reactionNames` order (/api/turns?reactions=1,
-   *  rung AA.6; frames.ts adds them for a run that wrote them, rung AA.7:
+   *  1.17.0; frames.ts adds them for a run that wrote them:
    *  reaction.ts FrameReactions). */
   reactions?: FrameReactions;
   /** Its bodies of more than one coordinate's q and v, an n-vector each
-   *  (SI), in the store's `coordsBodies` order (/api/turns?coords=1, rung
-   *  AC.8; frames.ts adds them for a run with such a body, rung AC.9:
+   *  (SI), in the store's `coordsBodies` order (/api/turns?coords=1,
+   *  1.19.0; frames.ts adds them for a run with such a body:
    *  coords.ts FrameCoords). */
   coords?: FrameCoords;
 }

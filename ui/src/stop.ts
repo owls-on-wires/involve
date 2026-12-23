@@ -1,13 +1,12 @@
-// The scene's stops as the viewer draws and names them (rung AH.1,
-// 1.23.0: goal-v1.23.0's item 1, the stop drawn at last; its peer the
-// contact, whose surfaces it takes: the listing, the hover, the selection
-// and the read-out).
+// The scene's stops as the viewer draws and names them (1.23.0:
+// the stop drawn at last; its peer the contact, whose surfaces it takes:
+// the listing, the hover, the selection and the read-out).
 //
-// What.  A stop (`scenario.stops[]`, `/api/nodes?stops=1`, rung AH.1) is
+// What.  A stop (`scenario.stops[]`, `/api/nodes?stops=1`, 1.23.0) is
 // two face guides on two bodies that may meet: its force (`stop_force`,
 // `/api/turns?joints=1`'s `joints.stops`, matched by name) holds them
-// apart and never pulls.  Until 1.23.0 nothing drew it: `CONTRIBUTING.md`'s
-// peer table called that a finding for a later batch, and a stop on two
+// apart and never pulls.  Until 1.23.0 nothing drew it: the viewer's
+// stop was left for a later release, and a stop on two
 // bodies without meshes (most of the ladder's) was an unseen wall.
 //
 // The block.  Each face is drawn as a block behind it, in its body's own
@@ -25,7 +24,7 @@
 //   inside its body: the face's outward normal points at the other face),
 //   `depth` being `STOP_DEPTH_SHARE` of the face's least span (a
 //   rectangle's shorter side, an annulus's ring width), floored for a face
-//   of no span; goal-v1.23.0's item 2 adds the scene's `depth`;
+//   of no span, or the scene's `depth` where it gives one (below);
 // - drawn as its edges: the front's and the back's outlines, joined at
 //   the rectangle's four corners, at a sector's ends, or at
 //   `STOP_SIDE_LINES` places round a whole turn.
@@ -35,9 +34,9 @@
 // `stopColourAt`), and the viewer's grey in a scene alone (no force to
 // show).
 //
-// The scene's display fields (rung AH.6, 1.23.0: goal-v1.23.0's item 3;
-// the scene's `depth` and `color` since AH.3, `/api/nodes?stops=1&display=1`
-// since AH.4): face a's block at the scene's `depth` (the scene format's
+// The scene's display fields (1.23.0, with the other parts' display
+// fields: the scene's `depth` and `color`, `/api/nodes?stops=1&display=1`):
+// face a's block at the scene's `depth` (the scene format's
 // words: "the depth of the block drawn behind face a"; face b's keeps the
 // rule's), and both blocks in the scene's `color`, in place of the ramp
 // (theme.ts stopColour), its force still named under the pointer and on
@@ -52,7 +51,7 @@ import type { ElementReadout, ElementValue } from "./readout";
 import type { BodyPose } from "./rope";
 import { endAt, type V3 } from "./spring";
 
-/** One stop as `/api/nodes?stops=1` gives it (rung AH.1): its name as the
+/** One stop as `/api/nodes?stops=1` gives it (1.23.0): its name as the
  *  run names it (`A.fa|B.fb`), its bodies by name and index and both faces
  *  in their bodies' frames (null: not a face guide the app can read). */
 export interface StopInfo {
@@ -63,7 +62,7 @@ export interface StopInfo {
   body_b: string;
   body_b_index: number | null;
   face_b: ContactGuide | null;
-  /** Its display fields as the scene gives them (rung AH.6:
+  /** Its display fields as the scene gives them (1.23.0:
    *  `/api/nodes?stops=1&display=1`, api.ts decodeDisplay): face a's
    *  block's `depth` and the blocks' `color`; absent or null where it
    *  gives none (the rule's). */
@@ -109,8 +108,8 @@ export function stopsOf(j: unknown): StopInfo[] {
  *  the contact's outline draws (viewer.ts CONTACT_REACH_SCENE_FRACTION). */
 export const STOP_UNBOUNDED_SCENE_FRACTION = 0.02;
 /** An unbounded annulus with a hole is drawn out to at least this many
- *  times its inner radius (rung AH.1's rule, named at AH.6 with the guide's
- *  sentence it makes: AH.2's verifier's note 2), so a hole wider than the
+ *  times its inner radius (1.23.0's rule, given a name with the guide's
+ *  sentence it makes), so a hole wider than the
  *  scene's share still sits inside a ring that reads as a face. */
 export const STOP_UNBOUNDED_HOLE_RADII = 2;
 /** A block's depth behind its face, a share of the face's least span (a
@@ -285,7 +284,7 @@ export interface StopDrawn {
   b: { lines: V3[][]; centre: V3 } | null;
 }
 
-/** Face a's block's depth as the scene gives it (m, rung AH.6), or
+/** Face a's block's depth as the scene gives it (m, 1.23.0), or
  *  undefined where it gives none (the rule's, `blockDepth`). */
 export function sceneDepth(s: Pick<StopInfo, "display">): number | undefined {
   const d = s.display?.depth;
@@ -294,7 +293,7 @@ export function sceneDepth(s: Pick<StopInfo, "display">): number | undefined {
 
 /** A stop's two blocks at a frame, its bodies' poses given by `pose` (a
  *  body index; null where it has none: that face is not drawn); face a's
- *  at the scene's `depth` where it gives one (rung AH.6). */
+ *  at the scene's `depth` where it gives one (1.23.0). */
 export function stopDrawn(s: StopInfo, sceneSize: number, pose: (i: number) => BodyPose | null): StopDrawn {
   const side = (g: ContactGuide | null, i: number | null, depth: number | undefined): StopDrawn["a"] => {
     if (!g || i === null) return null;
@@ -358,10 +357,10 @@ export function stopStateWords(force: number | null): string {
   return force === null || !Number.isFinite(force) ? "-" : Math.abs(force) > 0 ? "closed" : "open";
 }
 
-/** The display fields the scene gives a stop, in words (rung AH.6): "face
+/** The display fields the scene gives a stop, in words (1.23.0): "face
  *  a's block 8.00 mm deep, the scene's"; null where it gives no `depth`
  *  (its `color` is said by the colour's own line, theme.ts colourWords,
- *  as the coupling's: AH.5). */
+ *  as the coupling's is). */
 export function stopDisplayWords(s: Pick<StopInfo, "display">, fmt: (m: number) => string): string | null {
   const d = sceneDepth(s);
   return d === undefined ? null : `face a's block ${fmt(d)} deep, the scene's`;
@@ -369,7 +368,7 @@ export function stopDisplayWords(s: Pick<StopInfo, "display">, fmt: (m: number) 
 
 /** The tooltip of a stop under the pointer: its bodies and faces; at the
  *  frame shown, its state and `stop_force` (the joints series); in a scene
- *  alone, what it holds; the depth the scene gives (rung AH.6). */
+ *  alone, what it holds; the depth the scene gives (1.23.0). */
 export function stopTip(s: StopInfo, force: number | null, fmt: ContactFmt): { name: string; lines: string[] } {
   const lines = [stopPairWords(s, fmt.length)];
   const shown = stopDisplayWords(s, fmt.length);
@@ -395,14 +394,14 @@ export function stopReadout(s: StopInfo, o: { scene: boolean; force: number | nu
   const none = o.scene ? "none in a scene alone (open its run to see it)" : "- (not loaded yet)";
   const f = o.force !== null && Number.isFinite(o.force) ? o.force : null;
   const lines = [`stop_force: ${f === null ? none : `${fmt.force(f)}, ${stopStateWords(f)}`}`, stopPairWords(s, fmt.length)];
-  // rung AH.6: the depth the scene gives, nothing new without it
+  // 1.23.0: the depth the scene gives, nothing new without it
   const shown = stopDisplayWords(s, fmt.length);
   if (shown) lines.push(shown);
   const values: ElementValue[] = [{ label: "stop_force", value: f, fmt: fmt.force }];
   return { title: `${s.name} (stop)`, lines, values };
 }
 
-// ---- its event (attempt 3 of rung AH.1) ------------------------------------------------
+// ---- its event (1.23.0) -----------------------------------------------------------
 
 /** The stop an event names by its `stop` value (`joint_past_stop`,
  *  crates/monitors route.rs: the solver's `A.fa|B.fb`, the name

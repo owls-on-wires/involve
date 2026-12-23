@@ -1,9 +1,8 @@
-// The scene's screws as the viewer draws and names them (rung X.7, 1.14.0:
-// item 6's app half; the peer is the slide's drawing, CONTRIBUTING's peer
-// table).
+// The scene's screws as the viewer draws and names them (1.14.0:
+// the viewer's half of screws, the slide's drawing their model).
 //
-// What.  A screw (a body of `kind: "screw"`, `/api/nodes?screws=1`, rung
-// X.6) travels q along its `axis` and turns about it by 2 pi q / `pitch`
+// What.  A screw (a body of `kind: "screw"`, `/api/nodes?screws=1`,
+// 1.14.0) travels q along its `axis` and turns about it by 2 pi q / `pitch`
 // (negative for a left `hand`).  It is drawn as its thread's pitch line: a
 // helix of `pitch` a turn about `axis` through `point`, at the thread's
 // `radius`, in the body's own frame, so placing it by the body's pose each
@@ -20,14 +19,14 @@
 // of the scene, between SCREW_MIN_TURNS and SCREW_MAX_TURNS turns) at the
 // screw's own pitch, never scaled.
 //
-// The thread's diameter (rung AH.5, 1.23.0: item 3 of goal-v1.23.0, the
-// turning parts).  The scene may give the thread's outer diameter (its
-// `joints[]` entry's `diameter`, a display field, the owner's
-// ruling Q7 (a)).  Where it does the helix is drawn at its crest, at half
-// that diameter, as a drawing of a thread shows its major diameter (ISO
-// 6410), and the spoke reaches it; where not, at the mean `radius` as
-// before, or the viewer's (screwRadius).  The pitch and the length are the
-// rule's either way.
+// The thread's diameter (1.23.0, with the other turning parts).  The scene
+// may give the thread's outer diameter (its `joints[]` entry's `diameter`,
+// a display field, beside the thread's mean `radius`, so the thread's
+// numbers stay in one entry).  Where it does the helix is drawn at its
+// crest, at half that diameter, as a drawing of a thread shows its major
+// diameter (ISO 6410), and the spoke reaches it; where not, at the mean
+// `radius` as before, or the viewer's (screwRadius).  The pitch and the
+// length are the rule's either way.
 //
 // Carried by its body (components.ts `CARRIED`): the screw is its body's
 // joint, so its body's row shows and hides it, a click on it chooses the
@@ -46,7 +45,7 @@ import { DEFAULT_COIL_SCENE_FRACTION, POINTS_PER_TURN, type V3 } from "./spring"
 /** A screw's hand: right turns positive about its axis as it travels +q. */
 export type Hand = "right" | "left";
 
-/** One screw as `/api/nodes?screws=1` gives it (rung X.6): its body by name
+/** One screw as `/api/nodes?screws=1` gives it (1.14.0): its body by name
  *  and index, its axis (unit) and a point of it in the body's frame, its
  *  pitch (m a turn), its hand, and its thread's mean radius (m; null where
  *  no `joints[]` entry gives one). */
@@ -58,7 +57,7 @@ export interface ScrewInfo {
   pitch: number;
   hand: Hand;
   radius: number | null;
-  /** The thread's outer diameter as the scene gives it (rung AH.5:
+  /** The thread's outer diameter as the scene gives it (1.23.0:
    *  `/api/nodes?screws=1&display=1`, api.ts decodeDisplay); absent or null
    *  where it gives none: drawn at `radius`. */
   display?: DiameterDisplay;
@@ -118,7 +117,7 @@ export function perpOf(t: V3): V3 {
 }
 
 /** The helix's radius (m): half the thread's outer diameter where the
- *  scene gives one (rung AH.5, "diameter"); else the thread's mean radius;
+ *  scene gives one (1.23.0, "diameter"); else the thread's mean radius;
  *  else half the point spring's default coil diameter (spring.ts
  *  DEFAULT_COIL_SCENE_FRACTION of the scene), so a screw with no thread
  *  radius reads beside a coil. */
@@ -199,7 +198,7 @@ export interface FrameJointSprings {
   q: number[];
 }
 
-/** `/api/turns?screws=1&joint_springs=1`'s two lists (rung X.6), a frame
+/** `/api/turns?screws=1&joint_springs=1`'s two lists (1.14.0), a frame
  *  at a time as the couplings' are: each null where the answer does not
  *  have it (a run with none of the kind); a value that is not a number, or
  *  a column shorter than the answer's `count`, is NaN. */
@@ -249,7 +248,7 @@ export function screwKindWords(s: Pick<ScrewInfo, "pitch" | "hand">, fmtLength: 
   return `screw, pitch ${fmtLength(s.pitch)} a turn, ${s.hand} hand`;
 }
 
-/** The thread's diameter in words where the scene gives it (rung AH.5):
+/** The thread's diameter in words where the scene gives it (1.23.0):
  *  "thread diameter 10 mm, the scene's (drawn at it)"; null where not, so
  *  a screw without it reads as it did. */
 export function threadWords(s: Pick<ScrewInfo, "display">, fmtLength: (m: number) => string): string | null {
@@ -280,7 +279,7 @@ export function screwWords(s: ScrewInfo, fmtLength: (m: number) => string): stri
   return `${screwKindWords(s, fmtLength)} along ${dirWords(s.axis)}, thread radius ${s.radius === null ? `not given${thread ? "" : " (drawn at the viewer's)"}` : fmtLength(s.radius)}${thread ? `, ${thread}` : ""}; drawn as its ${thread ? "thread" : "pitch line"}, shown and hidden with the body`;
 }
 
-/** The screw's lines on its body's read-out (rung X.7: a screw is read out
+/** The screw's lines on its body's read-out (1.14.0: a screw is read out
  *  as a slide, its travel, with its turn and friction torque beside): each
  *  value null where not read (a scene alone, a frame not loaded). */
 export function screwReadoutLines(s: ScrewInfo, o: { scene: boolean; turn: number | null; torque: number | null }, fmt: { length: (m: number) => string; torque: (n: number) => string }): string[] {

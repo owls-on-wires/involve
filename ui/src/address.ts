@@ -1,10 +1,10 @@
-// The address bar (rung N.6a: the audit's B-1, B-7, B-11, U-7 and U-19),
+// The address bar (1.1.0; ui/e2e/audit.spec.ts's B-1, B-7, B-11, U-7 and U-19),
 // pure logic; main.ts reads `location` and calls `history` with what this
 // says.
 //
 // `?run=ID&frame=N` opens a run at a frame, and is kept up to date so that
 // a view can be reloaded or shared.  Three things went wrong with it
-// (N.6's audit, 1.1.0; its report not kept):
+// (found by 1.1.0's audit of the viewer):
 //
 // - B-1: `frame=abc` or `frame=12.7` left the page "loading" for good: the
 //   clamp `Math.min(Math.max(frame, 0), n - 1)` keeps NaN as NaN and a
@@ -22,7 +22,7 @@
 //   file tree (or a retry onto another run) now adds an entry; the first
 //   run a page opens, a frame change and a Back or Forward replace or
 //   write nothing.  The section, the camera and hidden bodies stay out of
-//   the address (owner, item 3; the U-7 ruling).
+//   the address (decided in 1.1.0).
 
 /** While playing, the address is written at most this often (ms). */
 export const ADDRESS_INTERVAL_MS = 1000;
@@ -47,7 +47,7 @@ export function clampFrame(frame: number, n: number): number {
 
 /** The address of a run at a frame (the query string, the page's own path
  *  kept by the caller), and the theme the page was opened with if one was
- *  (rung N.7: the VS Code pane names the editor's; kept, so a reload in
+ *  (1.1.0: the VS Code pane names the editor's; kept, so a reload in
  *  the pane keeps it). */
 export function runAddress(id: string, frame: number, theme: "light" | "dark" | null = null): string {
   return `?run=${encodeURIComponent(id)}&frame=${frame}${theme ? `&theme=${theme}` : ""}`;
@@ -55,7 +55,7 @@ export function runAddress(id: string, frame: number, theme: "light" | "dark" | 
 
 /** What was asked for by an address: the run (null: none named, or named
  *  empty - `?run=` opened nothing and said the roots were empty beside a
- *  tree of 36 items, N.6's second pass, S-1), the frame, and a theme
+ *  tree of 36 items, as 1.1.0's audit found), the frame, and a theme
  *  ("light" or "dark"; anything else is none). */
 export function readAddress(search: string): { run: string | null; frame: number; theme: "light" | "dark" | null } {
   const p = new URLSearchParams(search);

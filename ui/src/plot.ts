@@ -1,5 +1,5 @@
-// One quantity plotted over the run, in a strip under the timeline (rung
-// N.6, the audit's F-2).  Pure: which quantities there are, each one's
+// One quantity plotted over the run, in a strip under the timeline
+// (1.1.0, asked for by an audit of the app).  Pure: which quantities there are, each one's
 // value at a frame, the strip's range and its line; main.ts draws the
 // line (an SVG path) and the playhead, and reads a value at the pointer.
 //
@@ -7,7 +7,7 @@
 // lands on its stop and what a cord's tension does then, whether a
 // pulling cord carries the friction's share more throughout - and before
 // this the only way to see one was to step frame by frame with the
-// pointer on a hairline (REPORT.md, F-2).  The ruling's smallest form:
+// pointer on a hairline.  It was decided in its smallest form:
 // one strip, one quantity, the playhead shared with the timeline, a value
 // read at the pointer.  No second plot, no axes editor, no export.
 //
@@ -17,8 +17,8 @@
 // frame is the largest, as the cable list's "peak" is over the run).  A
 // moving body's coordinate and speed (readout.ts: from the frames); its
 // drive and each stop's force, where the run's tendon.npz holds them
-// (readout.ts, /api/turns?joints=1).  A spring's force and length (rung
-// F.6, 1.7.0: the peer rule, a spring plotted where a cord is), each
+// (readout.ts, /api/turns?joints=1).  A spring's force and length
+// (1.7.0: the peer rule, a spring plotted where a cord is), each
 // tendon.npz's own number a frame through /api/turns?springs=1 (frames.ts),
 // once the first chunk has named the run's springs.  Values are in the
 // units shown (mm, deg, N, N m; a spring's length as a slide's travel, in
@@ -45,7 +45,7 @@ export type Quantity =
   | { kind: "speed"; body: number }
   | { kind: "drive"; body: number; dof: number; coord?: string; linear?: boolean }
   | { kind: "stop"; stop: number }
-  // rung AN.11 (attempt 4): a load's force, |F| from the scene's table read
+  // 2.0.0: a load's force, |F| from the scene's table read
   // as the solver reads it at each frame's time (loads.ts forceAt): an
   // input the scene holds, not a series of the run's, so the quantity
   // carries its table and no frame need be loaded to read it
@@ -79,7 +79,7 @@ export type Quantity =
   | { kind: "coord"; body: number; series: number; coord: number; name: string }
   | { kind: "coord_rate"; body: number; series: number; coord: number; name: string };
 
-/** A body of more than one coordinate's quantities (rung AC.9, 1.19.0: the
+/** A body of more than one coordinate's quantities (1.19.0: the
  *  hinge's peer surfaces, each coordinate plotted and exported), named
  *  after what tendon.npz's `q` and `v` columns hold for it: each
  *  coordinate (rad on a turn, m on a travel: coords.ts coordKind) and its
@@ -89,7 +89,7 @@ export type Quantity =
  *  coordinate's name. */
 export const COORD_KINDS = ["coord", "coord_rate"] as const;
 
-/** A body's joint reaction's quantities (rung AA.7, 1.17.0: plotted and
+/** A body's joint reaction's quantities (1.17.0: plotted and
  *  exported, the cord's tension's and the contact's peer surfaces), named
  *  after tendon.npz's arrays: the force the body's parent (or the world)
  *  exerts on it through its joint and that force's moment about the
@@ -99,7 +99,7 @@ export const COORD_KINDS = ["coord", "coord_rate"] as const;
  *  `reactionNames`, meta.reactions: every body of the scene). */
 export const REACTION_KINDS = ["reaction_force", "reaction_moment"] as const;
 
-/** A law's quantities (rung Z.7, 1.16.0: plotted and exported, the
+/** A law's quantities (1.16.0: plotted and exported, the
  *  contact's peer surfaces), named after tendon.npz's arrays: its force on
  *  `body_b`'s coordinate (a force on a slide, a moment on a hinge:
  *  `linear`), its gap (in `body_b`'s unit) and its friction at the point
@@ -107,14 +107,14 @@ export const REACTION_KINDS = ["reaction_force", "reaction_moment"] as const;
  *  store's `lawNames`, meta.laws). */
 export const LAW_KINDS = ["law_force", "law_gap", "law_friction"] as const;
 
-/** A force law's quantities (rung AD.7, 1.20.0: plotted and exported, the
+/** A force law's quantities (1.20.0: plotted and exported, the
  *  spring's peer surfaces), named after tendon.npz's arrays: its force
  *  along its line (N, a pull positive) and its length between its points
  *  (a magnet's gap, in the settings' length); `force` in a quantity is its
  *  index in the run's series (the store's `forceNames`, meta.forces). */
 export const FORCE_LAW_KINDS = ["force_law_force", "force_law_length"] as const;
 
-/** A law as the plot names it (rung Z.7): its name in the series' order
+/** A law as the plot names it (1.16.0): its name in the series' order
  *  and whether its `body_b`'s coordinate is a slide's (its force a force,
  *  its gap a length) or a hinge's (a moment, an angle). */
 export interface PlotLaw {
@@ -122,15 +122,15 @@ export interface PlotLaw {
   linear: boolean;
 }
 
-/** A contact's quantities (rung Y.8, 1.15.0: plotted and exported, the
+/** A contact's quantities (1.15.0: plotted and exported, the
  *  spring's peer surfaces), named after tendon.npz's arrays: its normal
  *  force, its friction's size (the world vector's length) and its gap;
  *  `contact` in a quantity is its index in the run's series (the store's
  *  `contactNames`, meta.contacts). */
 export const CONTACT_KINDS = ["contact_normal", "contact_friction", "contact_gap"] as const;
 
-/** The screws and the joint springs as the plot names them (rung X.7,
- *  1.14.0), in the run's series order (`/api/turns?screws=1&
+/** The screws and the joint springs as the plot names them (1.14.0),
+ *  in the run's series order (`/api/turns?screws=1&
  *  joint_springs=1`: meta.screws, each screw's body, and meta.joint_springs,
  *  the store's `screwNames` and `jointSpringNames`); `screw` and `spring`
  *  in a quantity are these indices.  A joint spring on a slide or a screw
@@ -140,12 +140,12 @@ export interface PlotScrewParts {
   jointSprings: readonly { name: string; linear: boolean }[];
 }
 
-/** A screw's and a joint spring's quantities (rung X.7: plotted and
+/** A screw's and a joint spring's quantities (1.14.0: plotted and
  *  exported, the slide's and the spring's peer surfaces), named after
  *  tendon.npz's arrays. */
 export const SCREW_KINDS = ["screw_turn", "screw_torque", "joint_spring_moment", "joint_spring_q"] as const;
 
-/** A pin or a slot as the plot names it (rung W.7, 1.13.0): its kind,
+/** A pin or a slot as the plot names it (1.13.0): its kind,
  *  its name and its normals (unit, the world at the scene's pose), in the
  *  run's series order (`/api/turns?pins=1`'s pins then slots, the store's
  *  `pinSeries`); `pin` in a quantity is this index. */
@@ -155,12 +155,12 @@ export interface PlotPin {
   normals: readonly (readonly number[])[];
 }
 
-/** A pin's and a slot's quantities (rung W.7: plotted per component and
+/** A pin's and a slot's quantities (1.13.0: plotted per component and
  *  exported, the spring's peer surfaces), named after tendon.npz's
  *  arrays. */
 export const PIN_KINDS = ["pin_reaction", "slot_reaction"] as const;
 
-/** A coupling as the plot names it (rung U.7, 1.12.0): its name and
+/** A coupling as the plot names it (1.12.0): its name and
  *  whether its driven body (`body_b`) slides, which makes its force a
  *  force (N) and its d a length, else a torque (N m) and an angle; in the
  *  run's series order (tendon.npz `meta.couplings`, the store's
@@ -170,11 +170,11 @@ export interface PlotCoupling {
   linear: boolean;
 }
 
-/** A coupling's three quantities (rung U.7: plotted per coupling and
+/** A coupling's three quantities (1.12.0: plotted per coupling and
  *  exported, the spring's peer surfaces). */
 export const COUPLING_KINDS = ["coupling_force", "coupling_d", "coupling_loss"] as const;
 
-/** A runner as the plot names it (rung K.8, 1.10.0): its cord's name and
+/** A runner as the plot names it (1.10.0): its cord's name and
  *  its node, in the run's series order (tendon.npz `meta.runners`, the
  *  store's `runnerNames`). */
 export interface PlotRunner {
@@ -183,11 +183,11 @@ export interface PlotRunner {
   node: number;
 }
 
-/** A runner's three quantities (rung K.8; the owner's ruling (a) on K.8's
- *  question 4: plotted per runner and exported). */
+/** A runner's three quantities (1.10.0, decided then: plotted per
+ *  runner and exported). */
 export const RUNNER_KINDS = ["runner_z", "runner_friction", "runner_normal"] as const;
 
-/** A twisted segment as the plot names it (rung J.7, 1.9.0): its cord's
+/** A twisted segment as the plot names it (1.9.0): its cord's
  *  name, in the run's series order (tendon.npz `meta.twists`, the store's
  *  `twistNames`), matched to `/api/nodes?twists=1` by its name. */
 export interface PlotTwist {
@@ -213,7 +213,7 @@ export function quantityKey(q: Quantity): string {
     case "speed":
       return `${q.kind}:${q.body}`;
     case "drive":
-      // rung AC.9: a drive on one of a body's several coordinates keyed by
+      // 1.19.0: a drive on one of a body's several coordinates keyed by
       // it (gimbal's two drives on Platform shared `drive:2`); every other
       // drive's key is as it was
       return q.coord === undefined ? `drive:${q.body}` : `drive:${q.body}:${q.coord}`;
@@ -267,8 +267,8 @@ export function quantityKey(q: Quantity): string {
 
 /** What the plot's values are kept under between renders: the run (its
  *  generation), the quantity, the frames loaded, and the units, since the
- *  values are in the units shown.  The closing walk-through, round 3,
- *  item 1: the key held no units, so after Settings > Lengths = in the
+ *  values are in the units shown.  Found walking through the app: the
+ *  key once held no units, so after Settings > Lengths = in the
  *  strip's labels kept the millimetres ("max 60.000 in") while the value
  *  at the playhead, made afresh, read 2.3622 in. */
 export function seriesKey(generation: number, q: Quantity, loaded: number, u: Units): string {
@@ -277,16 +277,16 @@ export function seriesKey(generation: number, q: Quantity, loaded: number, u: Un
 
 /** What the plot's menu is made again on a change of: each option's key
  *  and its words.  The words carry the unit ("Car: travel, mm"), so a
- *  change of unit makes the menu again (round 3, item 1: it kept "mm"
+ *  change of unit makes the menu again (when it was not, it kept "mm"
  *  and "N" while the strip and the read-out had moved to in and lbf). */
 export function menuKey(opts: readonly QuantityOption[]): string {
   return ["none", ...opts.map((o) => `${o.key}=${o.label}`)].join("|");
 }
 
 /** The menu: every cord's tension, then where the run's springs are
- *  known (`springs`, null: none, or the server refused them; rung F.6)
+ *  known (`springs`, null: none, or the server refused them; 1.7.0)
  *  each spring's force and length, where its twisted segments are known
- *  (`twists`, the series' order; rung J.7) each one's twist and helix
+ *  (`twists`, the series' order; 1.9.0) each one's twist and helix
  *  length after its cord's peers, every moving body's coordinate and
  *  speed, and where the run's joints are known (`meta`, null: none) each
  *  driven body's drive and each stop's force. */
@@ -320,10 +320,10 @@ export function quantityOptions(
     add({ kind: "spring_force", spring: k }, `${name}: spring force, ${F}`);
     add({ kind: "spring_length", spring: k }, `${name}: spring length, ${coordinateUnit("slide")}`);
   });
-  // a twisted segment by its cord's name (rung J.7: it is carried by its
+  // a twisted segment by its cord's name (1.9.0: it is carried by its
   // cord, which names it everywhere in the viewer), its twist in turns and
   // its helix length in the settings' length, as a spring's
-  // a sleeve's several segments each by its segment too (rung K.8: a
+  // a sleeve's several segments each by its segment too (1.10.0: a
   // route of twisted segments over runners; its name `cable:k`)
   twists?.forEach((t, k) => {
     const many = twists.filter((x) => x.cable === t.cable).length > 1;
@@ -331,7 +331,7 @@ export function quantityOptions(
     add({ kind: "twist_angle", twist: k }, `${who}: twist, turns`);
     add({ kind: "twist_length", twist: k }, `${who}: twisted length, ${coordinateUnit("slide")}`);
   });
-  // a runner by its cord and its node (rung K.8: carried by its cord, as
+  // a runner by its cord and its node (1.10.0: carried by its cord, as
   // a twisted segment is), its place along its guide in the settings'
   // length, its friction and its normal force on the core in force
   runners?.forEach((r, k) => {
@@ -340,7 +340,7 @@ export function quantityOptions(
     add({ kind: "runner_friction", runner: k }, `${who}: friction, ${F}`);
     add({ kind: "runner_normal", runner: k }, `${who}: normal force, ${F}`);
   });
-  // a coupling after the springs' peers (rung U.7): what it carries (a
+  // a coupling after the springs' peers (1.12.0): what it carries (a
   // torque on a hinge body_b, a force on a slide), its d in body_b's
   // coordinate's unit, and its loss in J
   couplings?.forEach((c, k) => {
@@ -350,7 +350,7 @@ export function quantityOptions(
     add({ kind: "coupling_loss", coupling: k }, `${c.name}: coupling loss, J`);
   });
   // a pin's reaction along each of its normals, a slot's along its one
-  // (rung W.7, after the couplings): the force on its body_a, in force
+  // (1.13.0, after the couplings): the force on its body_a, in force
   pins?.forEach((p, k) => {
     if (p.kind === "slot") {
       add({ kind: "slot_reaction", pin: k }, `${p.name}: slot reaction along its normal, ${F}`);
@@ -358,39 +358,39 @@ export function quantityOptions(
     }
     p.normals.forEach((n, c) => add({ kind: "pin_reaction", pin: k, component: c }, `${p.name}: pin reaction along ${dirWords(n)}, ${F}`));
   });
-  // a joint spring after the pins (rung X.7, the spring's peer): its
+  // a joint spring after the pins (1.14.0, the spring's peer): its
   // moment (a force on a slide or a screw) and its joint's coordinate
   screwParts?.jointSprings.forEach((js, k) => {
     add({ kind: "joint_spring_moment", spring: k, linear: js.linear }, `${js.name}: joint spring ${js.linear ? `force, ${F}` : `moment, ${torque}`}`);
     add({ kind: "joint_spring_q", spring: k, linear: js.linear }, `${js.name}: joint spring q, ${coordinateUnit(js.linear ? "slide" : "hinge")}`);
   });
-  // a contact after the joint springs (rung Y.8, the spring's peer): its
+  // a contact after the joint springs (1.15.0, the spring's peer): its
   // normal force, its friction's size and its gap
   contacts?.forEach((name, k) => {
     add({ kind: "contact_normal", contact: k }, `${name}: contact normal force, ${F}`);
     add({ kind: "contact_friction", contact: k }, `${name}: contact friction, ${F}`);
     add({ kind: "contact_gap", contact: k }, `${name}: contact gap, ${coordinateUnit("slide")}`);
   });
-  // a law after the contacts (rung Z.7, the contact's peer): its force (a
+  // a law after the contacts (1.16.0, the contact's peer): its force (a
   // moment on a hinge body_b), its gap in body_b's unit, its friction
   laws?.forEach((l, k) => {
     add({ kind: "law_force", law: k, linear: l.linear }, `${l.name}: law ${l.linear ? `force, ${F}` : `moment, ${torque}`}`);
     add({ kind: "law_gap", law: k, linear: l.linear }, `${l.name}: law gap, ${coordinateUnit(l.linear ? "slide" : "hinge")}`);
     add({ kind: "law_friction", law: k }, `${l.name}: law friction, ${F}`);
   });
-  // a force law after the laws (rung AD.7, the spring's peer): its force
+  // a force law after the laws (1.20.0, the spring's peer): its force
   // and its length, as a spring's
   forces?.forEach((name, k) => {
     add({ kind: "force_law_force", force: k }, `${name}: force law force, ${F}`);
     add({ kind: "force_law_length", force: k }, `${name}: force law length, ${coordinateUnit("slide")}`);
   });
-  // a screw by its body's name (rung X.7: carried by its body, the slide's
+  // a screw by its body's name (1.14.0: carried by its body, the slide's
   // peer): its turn in turns, as a twist's, and its friction torque
   screwParts?.screws.forEach((name, k) => {
     add({ kind: "screw_turn", screw: k }, `${name}: screw turn, turns`);
     add({ kind: "screw_torque", screw: k }, `${name}: screw friction torque, ${torque}`);
   });
-  // each body's joint reaction after the screws (rung AA.7, the screw's
+  // each body's joint reaction after the screws (1.17.0, the screw's
   // place: a body's own quantities), its force's and its moment's size;
   // every body the series names, a fixed one too (what holds it)
   reactions?.forEach((name, k) => {
@@ -398,7 +398,7 @@ export function quantityOptions(
     add({ kind: "reaction_moment", reaction: k }, `${name}: joint reaction moment's size, ${torque}`);
   });
   bodies.forEach((b, i) => {
-    // rung AC.9: a body of more than one coordinate, each coordinate and
+    // 1.19.0: a body of more than one coordinate, each coordinate and
     // its rate by name (coords.ts coordLabel), in the coords series' order
     const k = coordsBodies ? coordsBodies.findIndex((c) => c.body === b.name) : -1;
     if (k >= 0) {
@@ -420,7 +420,7 @@ export function quantityOptions(
       if (!d.driven) return;
       const i = bodies.findIndex((b) => b.name === d.body);
       if (i < 0) return;
-      // rung AC.9 (AC.8 verify note 1): a drive on one of a body's several
+      // 1.19.0: a drive on one of a body's several
       // coordinates names it, in its coordinate's unit (a travel's a force)
       if (d.coord !== undefined) {
         const linear = coordKind(d.coord) === "slide";
@@ -431,7 +431,7 @@ export function quantityOptions(
     });
     meta.stops.forEach((s, k) => add({ kind: "stop", stop: k }, `stop ${s.name}: force, ${F}`));
   }
-  // rung AN.11 (attempt 4): each load's force from the scene's table, the
+  // 2.0.0: each load's force from the scene's table, the
   // stop's peer (a load needs no series of the run's)
   loads?.forEach((l, k) => add({ kind: "load", load: k, force: l.force }, `${l.name} on ${l.body}: force, ${F}`));
   return out;
@@ -442,55 +442,55 @@ export function quantityOptions(
 export interface PlotFrame {
   X: ArrayLike<number>;
   /** Each body's rotation (x y z w): a chained slide's travel is read in
-   *  its parent's frame (readout.ts, bodyCoordinate; rung M.4b). */
+   *  its parent's frame (readout.ts, bodyCoordinate; 1.2.0). */
   Q?: ArrayLike<number>;
   angle: ArrayLike<number>;
   cables: { tension: ArrayLike<number> }[];
   joints?: { drive: number[]; force: number[]; rate?: number[] };
   /** Its springs' force (N) and length (m), in the store's `springsMeta`
-   *  order (/api/turns?springs=1, rung F.6; frames.ts `plotFrame`). */
+   *  order (/api/turns?springs=1, 1.7.0; frames.ts `plotFrame`). */
   springs?: FrameSprings;
   /** Its twisted segments' twist angle (rad) and helix length (m), in the
-   *  store's `twistNames` order (/api/turns?twists=1, rung J.6; decode.ts
-   *  Frame's own field, rung J.7 plots it). */
+   *  store's `twistNames` order (/api/turns?twists=1, 1.9.0; decode.ts
+   *  Frame's own field, 1.9.0 plots it). */
   twists?: { angle: ArrayLike<number>; length: ArrayLike<number> };
   /** Its runners' place (m), friction and normal force (N), in the
-   *  store's `runnerNames` order (/api/turns?runners=1, rung K.8; decode.ts
+   *  store's `runnerNames` order (/api/turns?runners=1, 1.10.0; decode.ts
    *  Frame's own field). */
   runners?: { z: ArrayLike<number>; friction: ArrayLike<number>; normal: ArrayLike<number> };
   /** Its couplings' force (N or N m), d (m or rad) and loss (J), in the
-   *  store's `couplingNames` order (/api/turns?couplings=1, rung U.7;
+   *  store's `couplingNames` order (/api/turns?couplings=1, 1.12.0;
    *  decode.ts Frame's own field). */
   couplings?: { force: ArrayLike<number>; d: ArrayLike<number>; loss: ArrayLike<number> };
   /** Its pins' and slots' reactions (N), an entry each in the store's
    *  `pinSeries` order, its components along its normals
-   *  (/api/turns?pins=1, rung W.7; decode.ts Frame's own field). */
+   *  (/api/turns?pins=1, 1.13.0; decode.ts Frame's own field). */
   pins?: readonly (ArrayLike<number> | undefined)[];
   /** Its screws' turn (rad) and friction torque (N m), in the store's
-   *  `screwNames` order (/api/turns?screws=1, rung X.7; decode.ts Frame's
+   *  `screwNames` order (/api/turns?screws=1, 1.14.0; decode.ts Frame's
    *  own field). */
   screws?: { turn: ArrayLike<number>; torque: ArrayLike<number> };
   /** Its joint springs' moment (N m or N) and q (rad or m), in the store's
-   *  `jointSpringNames` order (/api/turns?joint_springs=1, rung X.7). */
+   *  `jointSpringNames` order (/api/turns?joint_springs=1, 1.14.0). */
   jointSprings?: { moment: ArrayLike<number>; q: ArrayLike<number> };
   /** Its contacts' normal force (N), friction on body_a (N, a world
    *  vector) and gap (m), in the store's `contactNames` order
-   *  (/api/turns?contacts=1, rung Y.8; decode.ts Frame's own field). */
+   *  (/api/turns?contacts=1, 1.15.0; decode.ts Frame's own field). */
   contacts?: { normal: ArrayLike<number>; friction: readonly (readonly number[])[]; gap: ArrayLike<number> };
   /** Its laws' force (N or N m), gap (m or rad) and friction (N), in the
-   *  store's `lawNames` order (/api/turns?laws=1, rung Z.7; decode.ts
+   *  store's `lawNames` order (/api/turns?laws=1, 1.16.0; decode.ts
    *  Frame's own field). */
   laws?: { force: ArrayLike<number>; gap: ArrayLike<number>; friction: ArrayLike<number> };
   /** Its force laws' force (N) and length (m), in the store's `forceNames`
-   *  order (/api/turns?forces=1, rung AD.7; decode.ts Frame's own field). */
+   *  order (/api/turns?forces=1, 1.20.0; decode.ts Frame's own field). */
   forces?: { force: ArrayLike<number>; length: ArrayLike<number> };
   /** Its bodies' joint reactions, force (N) and moment (N m), world
    *  vectors in the store's `reactionNames` order (/api/turns?reactions=1,
-   *  rung AA.6; decode.ts Frame's own field, rung AA.7). */
+   *  1.17.0; decode.ts Frame's own field). */
   reactions?: FrameReactions;
   /** Its bodies of more than one coordinate's q and v (SI), in the store's
-   *  `coordsBodies` order (/api/turns?coords=1, rung AC.8; decode.ts
-   *  Frame's own field, rung AC.9: coords.ts FrameCoords). */
+   *  `coordsBodies` order (/api/turns?coords=1, 1.19.0; decode.ts
+   *  Frame's own field, 1.19.0: coords.ts FrameCoords). */
   coords?: FrameCoords;
 }
 
@@ -525,7 +525,7 @@ export function valueAt(
         return bodyCoordinate(bodies, q.body, g);
       };
       // a speed at the run's ends is the solver's rate where the run gave
-      // it (readout.ts, speedAt; rung M.6), as the read-out's is
+      // it (readout.ts, speedAt; 1.2.0), as the read-out's is
       const v = q.kind === "coordinate" ? at(i) : speedAt(i, n, at, time, (k) => solverRate(b.name, meta, frame(k)?.joints));
       return v === null ? null : shownCoordinate(b.kind, v);
     }
@@ -533,7 +533,7 @@ export function valueAt(
       const v = f?.joints?.drive[q.dof];
       return typeof v === "number" && Number.isFinite(v) ? v : null;
     }
-    // rung AC.9: a coordinate in its unit shown (a turn's degrees, a
+    // 1.19.0: a coordinate in its unit shown (a turn's degrees, a
     // travel's length), its rate the same over seconds
     case "coord":
     case "coord_rate": {
@@ -588,7 +588,7 @@ export function valueAt(
       const v = f?.couplings?.d[q.coupling];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
-    // rung X.7: a screw's turn in turns (a twist's unit), its torque as it is
+    // 1.14.0: a screw's turn in turns (a twist's unit), its torque as it is
     case "screw_turn": {
       const v = f?.screws?.turn[q.screw];
       return typeof v === "number" && Number.isFinite(v) ? v / RAD_PER_TURN : null;
@@ -605,7 +605,7 @@ export function valueAt(
       const v = f?.jointSprings?.q[q.spring];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
-    // rung Y.8: a contact's normal force and friction's size as they are,
+    // 1.15.0: a contact's normal force and friction's size as they are,
     // its gap a length in the settings' unit (a spring's length's rule)
     case "contact_normal": {
       const v = f?.contacts?.normal[q.contact];
@@ -620,7 +620,7 @@ export function valueAt(
       const v = f?.contacts?.gap[q.contact];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
     }
-    // rung Z.7: a law's force and friction as they are, its gap in
+    // 1.16.0: a law's force and friction as they are, its gap in
     // body_b's unit (a joint spring's q's rule)
     case "law_force": {
       const v = f?.laws?.force[q.law];
@@ -634,7 +634,7 @@ export function valueAt(
       const v = f?.laws?.gap[q.law];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate(q.linear ? "slide" : "hinge", v) : null;
     }
-    // rung AD.7: a force law's force as it is, its length in the settings'
+    // 1.20.0: a force law's force as it is, its length in the settings'
     // unit (a spring's rule)
     case "force_law_force": {
       const v = f?.forces?.force[q.force];
@@ -644,7 +644,7 @@ export function valueAt(
       const v = f?.forces?.length[q.force];
       return typeof v === "number" && Number.isFinite(v) ? shownCoordinate("slide", v) : null;
     }
-    // rung AA.7: a joint reaction's force and moment at their size (the
+    // 1.17.0: a joint reaction's force and moment at their size (the
     // world vector's length, N and N m), as a contact's friction is
     case "reaction_force":
     case "reaction_moment": {
@@ -712,8 +712,8 @@ export function xOfFrame(i: number, n: number, w: number): number {
 }
 
 /** Within this many pixels of either end of the track (or the plot's
- *  strip), a press is at that end's frame (the closing walk-through,
- *  round 5: a click at the very right of the counterweight's track gave
+ *  strip), a press is at that end's frame (found walking through
+ *  the app: a click at the very right of the counterweight's track gave
  *  frame 539 of 540).  Frames 2.5 px apart leave the last one a target
  *  1.25 px wide at the edge, which a click "at the end" misses; a frame
  *  wider than this has its own half-width there already, so nothing
@@ -816,7 +816,7 @@ export function fmtValue(q: Quantity, v: number | null, bodies: JointBody[]): st
   }
 }
 
-// ---- the sizes of things in the run (the closing walk-through) ---------------
+// ---- the sizes of things in the run ------------------------------------------
 
 /** The run's own sizes, for `quantityScale`: the model's largest side (m,
  *  the framing box's), the run's span (s) and its largest force (N:
@@ -951,10 +951,10 @@ export interface PlotLimit {
 
 /** The ratings drawn across `q`'s strip.  A cord's tension: its overload
  *  limit (`overloadLimit`, what `cable_overload` judges).  A spring's
- *  length (the owner's ruling on F.6's attempt 1, as the cord's limit):
+ *  length (decided in 1.7.0, as the cord's limit is):
  *  its travel, `min_length` and `max_length` where the scene gives them,
  *  what `spring_travel` judges, in the settings' length as the strip's
- *  values are.  A twisted segment's helix length (rung J.7, 1.9.0): its
+ *  values are.  A twisted segment's helix length (1.9.0): its
  *  rest length, under which the fabric is slack (what `twist_slack`
  *  judges), and its stretch bound `max_stretch` times that where the
  *  scene declares one (what the design check judges).  A spring's force
@@ -971,7 +971,7 @@ export function plotLimits(
   twists: readonly { rest_length: number | null; max_stretch: number | null }[] = [],
   couplings: readonly { backlash: number }[] = [],
 ): PlotLimit[] {
-  // rung U.7: a coupling's d between its backlash's edges, dashed across
+  // 1.12.0: a coupling's d between its backlash's edges, dashed across
   // its strip as a spring's travel is (in the couplings' series order)
   if (q.kind === "coupling_d") {
     const b = couplings[q.coupling]?.backlash ?? 0;
@@ -1012,7 +1012,7 @@ export function plotLimits(
   return out;
 }
 
-// ---- the limit's label (rung M.3, item 4) ------------------------------------
+// ---- the limit's label (1.2.0) ---------------------------------------------
 
 /** Where the limit's label sits on its line: at the strip's right or left
  *  end, above the line or below it. */
@@ -1024,9 +1024,9 @@ export interface LabelPlace {
   crossings: number;
 }
 
-/** Where the limit's label reads clear of the trace (walk 6: on the faults
- *  run the tension spiked through "limit 11.1 N" at the strip's right,
- *  where the label always sat).  `shown` the values drawn, `range` the
+/** Where the limit's label reads clear of the trace (found walking through
+ *  the app: on the faults run the tension spiked through "limit 11.1 N"
+ *  at the strip's right, where the label always sat).  `shown` the values drawn, `range` the
  *  strip's, `limit` the line's value; `w` and `h` the label's width and
  *  height as fractions of the strip's drawing (0 to 1).  The places are
  *  tried in order - right above, right below, left above, left below (below
@@ -1039,7 +1039,7 @@ export interface LabelPlace {
 export function limitLabelPlace(shown: ArrayLike<number>, range: [number, number], limit: number, w: number, h: number, lower = false): LabelPlace {
   const n = shown.length;
   const ly = yOfValue(limit, range, 1);
-  // a lower bound's label tries below its line first (F.6: a spring's
+  // a lower bound's label tries below its line first (1.7.0: a spring's
   // min_length, whose label would otherwise face max_length's)
   const order: { side: "right" | "left"; above: boolean }[] = [
     { side: "right", above: !lower },

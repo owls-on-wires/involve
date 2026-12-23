@@ -1,10 +1,10 @@
-// What the pointer is on when both a cord and a body are under it (the
-// closing walk-through, round 4, item 1).  Pure: viewer.ts measures the
+// What the pointer is on when both a cord and a body are under it (found in
+// 1.1.0's walk-through of the app).  Pure: viewer.ts measures the
 // two depths, main.ts asks this which one the hover and the click take.
 //
 // Why.  A cord is picked within a few pixels of its drawn centre line
 // (HOVER_PIXELS: cords are thin, and a pointer that had to land on one
-// exactly would never find it), and until this round a cord within reach
+// exactly would never find it), and until 1.1.0 a cord within reach
 // always won over the body under the pointer.  A cord's end is fixed at
 // its body's anchor, and on a body drawn as a marker (a body with no mesh)
 // the anchor is the marker's centre: the cord's last few millimetres run
@@ -13,34 +13,34 @@
 // click there (a click on a cord does nothing) chose nothing, while the
 // README's first run says "click M1 to read it".
 //
-// Round 4's rule (1.1.0 to 1.7.1), in its smallest form: the body won
+// 1.1.0's rule (kept to 1.7.1), in its smallest form: the body won
 // over a cord only where the cord ended on that body (the span the
 // pointer is near had an "end" node fixed to it) and the cord there lay
 // behind the body's surface under the pointer by more than the cord's
 // drawn radius: the cord's end buried in its own body.  Everywhere else
 // the cord won, however far behind a drawn surface it lay.
 //
-// Why the drawn radius and not the pick's reach.  Round 4's first form
+// Why the drawn radius and not the pick's reach.  1.1.0's first form
 // let the body win only past the cord's radius plus HOVER_PIXELS at that
 // depth, and so only where the marker was drawn more than about 8 px in
 // radius: the capstan alone at 1400 x 860 (13 px) worked, while on a
 // phone at 360 x 740 (8 px) and in a folder at 1000 x 700 (9 px) a tap on
-// M1's middle still named the rope and read nothing (the verifier's
-// measurements, 1.1.0's record, N.7).  The HOVER_PIXELS term is a tolerance
+// M1's middle still named the rope and read nothing (as measured in
+// 1.1.0).  The HOVER_PIXELS term is a tolerance
 // across the screen, for finding a thin cord; it has no meaning in depth.
 // Where the ray meets a body in front of the cord by more than the cord's
 // own thickness, the cord is hidden there and the pointer is on the body.
 // This holds at any size of marker, zoomed in or out.
 //
-// Rung L.1 (1.8.0): what is seen is what is picked, cords included.  The
-// owner's words: "When I select a body, it should only be a body that is
+// 1.8.0: what is seen is what is picked, cords included.  The
+// rule as asked for: "When I select a body, it should only be a body that is
 // on top of the stack; if I want to select items underneath it, I need to
 // hide it."  1.7.1 kept "the pointer takes what it sees" out (it was tried
-// in round 4 and dropped because it gave the tackle's falls behind their
+// in 1.1.0 and dropped because it gave the tackle's falls behind their
 // sheaves' flanges to the sheaves, and r4's cords seen through its parts
-// at 35 % opacity to the parts); the owner's rulings on L.1 take exactly
-// those answers (1: a cord seen through a translucent body is the body's,
-// hide the body to reach the cord; 2: a wrap or a via hidden behind a
+// at 35 % opacity to the parts); 1.8.0 decided exactly
+// those cases: a cord seen through a translucent body is the body's
+// (hide the body to reach the cord), and a wrap or a via hidden behind a
 // flange or a plate by more than its drawn radius is the part's, one in
 // front of or on the surface is the cord's).  So the body wins wherever
 // the cord's nearest point lies behind the body's surface under the
@@ -48,13 +48,13 @@
 // wherever the cord ends: the buried end is now one case of that rule.
 // The cord keeps its reach across the screen (HOVER_PIXELS, viewer.ts)
 // where it is drawn in front of or on a surface.  `CordDepth.ends` is no
-// longer read here (L.1); viewer.ts still reports it.
+// longer read here (1.8.0); viewer.ts still reports it.
 
 import type { Selection } from "./selection";
 
 //
-// A drum with cord on it (rung M.2; rounds 1 and 3: "a drum with cord on
-// it cannot be clicked, the cord takes the pick").  The turns wound on a
+// A drum with cord on it (1.2.0; found walking through the app: "a drum
+// with cord on it cannot be clicked, the cord takes the pick").  The turns wound on a
 // drum lie on its surface, and with the pick's reach (HOVER_PIXELS) round
 // each turn the whole drum and a band beside it were the cord's: no point
 // of the drum chose it.  Two rules, each the drum's own:
@@ -65,12 +65,12 @@ import type { Selection } from "./selection";
 // - a click on a turn wound on a drum chooses the drum: the turns stored
 //   on a drum carry no tension in the model, they are the drum's load, and
 //   the hover still names the turn ("wound on Drum, turn 3 of 4"), with
-//   what a click does.  Until rung F.8 a click on any other cord chose
-//   nothing (there was no read-out of a cord); since F.8 it chooses the
+//   what a click does.  Until 1.7.0 a click on any other cord chose
+//   nothing (there was no read-out of a cord); since 1.7.0 it chooses the
 //   cord, and a click on a spring the spring (selection.ts).
-// Until rung L.1 wraps and vias kept round 4's rule: a cord there was the
+// Until 1.8.0 wraps and vias kept 1.1.0's rule: a cord there was the
 // pointer's however deep (the tackle's falls in their sheaves' grooves,
-// behind the flanges).  Since L.1 they meet the body in front of them as
+// behind the flanges).  Since 1.8.0 they meet the body in front of them as
 // any cord does (above): in front of or on the surface the cord's, hidden
 // behind it the part's.  The drum's two rules stand: the first is asked
 // before the depth, and the second is clickChooses'.
@@ -94,9 +94,9 @@ export interface CordDepth {
 export function pickWinner(cord: CordDepth | null, body: { body: number; depth: number } | null): "cord" | "body" | null {
   if (!cord) return body ? "body" : null;
   if (!body) return "cord";
-  // the drum's own surface, off the turn as drawn (rung M.2, kept)
+  // the drum's own surface, off the turn as drawn (1.2.0, kept)
   if (cord.drum !== undefined && cord.drum !== null && body.body === cord.drum && (cord.offPx ?? 0) > (cord.radiusPx ?? Infinity)) return "body";
-  // rung L.1: a cord behind the drawn surface under the pointer by more
+  // 1.8.0: a cord behind the drawn surface under the pointer by more
   // than its drawn radius is hidden there, and the body is what is seen.
   // 1.7.1 asked this only of the body the cord's segment ended on (the
   // buried end), and on a drum asked only how far off the turn the
@@ -105,25 +105,25 @@ export function pickWinner(cord: CordDepth | null, body: { body: number; depth: 
   return cord.depth - cord.radius > body.depth ? "body" : "cord";
 }
 
-/** The line under the pointer a click can choose (rung F.8): a cord by
+/** The line under the pointer a click can choose (1.7.0): a cord by
  *  its index in the run's cables, a spring by its index in the scene's
- *  springs, a coupling (rung U.7, 1.12.0: its pitch circles and lines,
+ *  springs, a coupling (1.12.0: its pitch circles and lines,
  *  picked as a spring's coil is) by its index in the scene's couplings, a
- *  pin or slot (rung W.7, 1.13.0: its drawn pin and a slot's line) by its
- *  index in pin.ts pinsOf's list, a joint spring (rung X.7, 1.14.0: its
+ *  pin or slot (1.13.0: its drawn pin and a slot's line) by its
+ *  index in pin.ts pinsOf's list, a joint spring (1.14.0: its
  *  coil) by its index in jointspring.ts jointSpringsOf's list, a contact
- *  (rung Y.8, 1.15.0: its mark) by its index in contact.ts contactsOf's,
- *  a law (rung Z.7, 1.16.0: its profile and its follower's point) by its
- *  index in law.ts lawsOf's, a force law (rung AD.7, 1.20.0: its glyph)
- *  by its index in forcelaw.ts forcesOf's, a stop (rung AH.1, 1.23.0: its
- *  faces' blocks) by its index in stop.ts stopsOf's, a load (rung AN.11,
- *  2.0.0: its arrow) by its index in loads.ts loadsOf's. */
+ *  (1.15.0: its mark) by its index in contact.ts contactsOf's,
+ *  a law (1.16.0: its profile and its follower's point) by its
+ *  index in law.ts lawsOf's, a force law (1.20.0: its glyph)
+ *  by its index in forcelaw.ts forcesOf's, a stop (1.23.0: its
+ *  faces' blocks) by its index in stop.ts stopsOf's, a load (2.0.0:
+ *  its arrow) by its index in loads.ts loadsOf's. */
 export interface LineChoice {
   kind: "cable" | "spring" | "coupling" | "pin" | "joint_spring" | "contact" | "law" | "force_law" | "stop" | "load";
   index: number;
 }
 
-/** What a click chooses (rung F.8: a kind and an index, selection.ts): the
+/** What a click chooses (1.7.0: a kind and an index, selection.ts): the
  *  body the pointer is on; for a turn wound on a drum, still the drum; for
  *  any other cord or a spring the pointer is on, that line (`line`, as the
  *  view found it); null for nothing.  Called without `line` it gives the
@@ -140,10 +140,10 @@ export function clickChooses(winner: "cord" | "body" | null, cord: CordDepth | n
   return chosen;
 }
 
-// ---- overlapping turns (rung M.3) ---------------------------------------------
+// ---- overlapping turns (1.2.0) ---------------------------------------------
 //
-// The shipped capstan's 1.5-turn wraps (rounds 1 and 6 of the closing
-// walk-through, item 3 of the work list): a wrap's coils lie side by side
+// The shipped capstan's 1.5-turn wraps (found walking through the
+// app): a wrap's coils lie side by side
 // on the post, a cord's width apart, and seen from most angles they cover
 // each other on screen.  The pick took the segment whose centre line was
 // nearest the pointer on screen, so moving the pointer a pixel across the
@@ -187,7 +187,7 @@ export function chooseSegment(c: readonly SegmentReach[]): { index: number; unde
   return { index: front >= 0 ? front : near, under };
 }
 
-// ---- a cord or a spring (rung E.3, 1.6.0) ------------------------------------
+// ---- a cord or a spring (1.6.0) ------------------------------------
 //
 // A spring (spring.ts) is drawn as a coil about the line between its two
 // ends, and picked on that line: the pointer is on it within the coil's
@@ -222,14 +222,14 @@ export function cordOrSpring(cord: LineReach | null, spring: LineReach | null): 
 }
 
 /** Which of a cord and a load's arrow within the pick's reach the pointer
- *  is on, or null for neither (rung AN.11, attempt 2).  A cord drawn under
+ *  is on, or null for neither (2.0.0).  A cord drawn under
  *  the pointer (on its tube, within its drawn radius and the half pixel
  *  ON_TUBE_SLACK_PX) is the pointer's whatever arrow lies in front of it:
  *  a load is drawn with its head on its point, and a cord's end is often
  *  that point (the faults run's weight hangs by its cord from where its
  *  load acts), so the arrow lies along the cord's last span; the coil's
  *  rule (`cordOrSpring`) gave the nearer in depth, the arrow, and a click
- *  there chose nothing (a load has no series to read out) where L.1 has
+ *  there chose nothing (a load has no series to read out) where 1.8.0 has
  *  it choose the cord (walk4.spec's test 1).  Off the cord's tube the
  *  coil's rule stands, so the arrow is hovered where it is drawn apart
  *  from the cord. */
@@ -239,17 +239,17 @@ export function cordOrLoad(cord: LineReach | null, load: LineReach | null): "cor
   return w === "spring" ? "load" : w;
 }
 
-// ---- a part drawn as lines over a body (rung AH.6, 1.23.0) ----------------------
+// ---- a part drawn as lines over a body (1.23.0) ----------------------
 //
-// The owner's ruling 3 on AH.1 (2026-12-10): a part is picked where it is
+// Decided in 1.23.0: a part is picked where it is
 // drawn.  A part drawn as lines (a stop's block edges) is picked by its
 // lines within the pick's reach and never by the area inside them; a part
-// drawn filled (a body's mesh or marker) by its area.  Until AH.6 a stop's
+// drawn filled (a body's mesh or marker) by its area.  Until 1.23.0 a stop's
 // edges were picked from HOVER_PIXELS + COUPLING_PX / 2 either side, and a
 // block a few tens of pixels across has no point that far from all its
 // edges: at 360 px the counterweight's three stops outline its car, 24 x 23
 // px, and every one of the car's 496 pixels lay within 5 px of one of
-// their edges (AH.6's carpick.mjs), so a tap on the car chose a stop (292,
+// their edges (as measured in 1.23.0), so a tap on the car chose a stop (292,
 // 103 and 75 pixels), the cable (15) or the car on 11 alone.
 //
 // The rule.  A block's area on screen is the convex hull of its edges'
@@ -261,11 +261,11 @@ export function cordOrLoad(cord: LineReach | null, load: LineReach | null): "cor
 // and the half pixel a pointer on its edge pixel is on it
 // (ON_TUBE_SLACK_PX, the cords' rule); elsewhere (over the background,
 // outside every block) the pointer finds an edge from beside it, within
-// the reach, as before.  The body is the drum's precedent (rung M.2, above:
+// the reach, as before.  The body is the drum's precedent (1.2.0, above:
 // on its own surface off the turn as drawn, the pointer is on the drum):
 // the counterweight's car lies between its stops' blocks, outside each
 // one's hull, and with the hull alone a tap there still chose a stop (289,
-// 106 and 75 of its 496 pixels, AH.6's carpick.mjs).  So a block's edges
+// 106 and 75 of its 496 pixels, as measured in 1.23.0).  So a block's edges
 // are found from beside them over empty space, and the body seen through
 // or between the blocks keeps the area between their edges.
 

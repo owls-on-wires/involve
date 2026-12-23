@@ -1,4 +1,4 @@
-// The section plane (rung N.1): which plane cuts the bodies, worked out
+// The section plane (1.1.0): which plane cuts the bodies, worked out
 // from what the user chose - a reference axis, a mode, a turn, an offset,
 // which half is kept, and whether the plane is carried by its body.
 //
@@ -65,15 +65,15 @@ export interface SectionBody {
   position: V3;
   quaternion: Q4;
   /** A point of its axis line at the scene's pose (world, m) where it is
-   *  not `position` (rung AC.9: a universal's `axis_a` runs through its
+   *  not `position` (1.19.0: a universal's `axis_a` runs through its
    *  `point`); absent or null: `position`. */
   point?: V3 | null;
 }
 
-/** A body of the run's summary as the section tool takes it (rung AC.9,
+/** A body of the run's summary as the section tool takes it (1.19.0,
  *  1.19.0: the hinge's peer surfaces): a cylindrical joint's `axis` (the
  *  body's own, through its position) and a universal's `axis_a` through
- *  its `point` (the summary's `joint`, rung AC.8); a ball and a free body
+ *  its `point` (the summary's `joint`, 1.19.0); a ball and a free body
  *  have no axis. */
 export function sectionBodyOf(b: { name: string; kind: string; axis: V3 | null; position: V3; quaternion: Q4; joint?: unknown }): SectionBody {
   const j = b.joint as { axis_a?: unknown; point?: unknown } | null | undefined;
@@ -171,15 +171,15 @@ export function turnAbout(v: V3, a: V3, angle: number): V3 {
 
 // ---- references ---------------------------------------------------------------
 
-/** A body the tool can take its axis from: one with a joint axis (rung
- *  X.7, 1.14.0: a screw's too, the axis it travels along and turns
- *  about; rung AC.9, 1.19.0: a cylindrical joint's, and a universal's
+/** A body the tool can take its axis from: one with a joint axis
+ *  (1.14.0: a screw's too, the axis it travels along and turns
+ *  about; 1.19.0: a cylindrical joint's, and a universal's
  *  `axis_a`, sectionBodyOf). */
 export function hasAxis(b: SectionBody): boolean {
   return (b.kind === "slide" || b.kind === "hinge" || b.kind === "driven" || b.kind === "screw" || b.kind === "cylindrical" || b.kind === "universal") && b.axis !== null && unit(b.axis) !== null;
 }
 
-/** A body that travels along its axis: a slide, and a screw (rung X.7: a
+/** A body that travels along its axis: a slide, and a screw (1.14.0: a
  *  linear joint with a turn), whose shared axis is the default
  *  reference's. */
 export function travelsAlong(b: SectionBody): boolean {
@@ -240,8 +240,8 @@ export function defaultReference(bodies: SectionBody[], up: V3): { reference: Re
   }
   const n = slides.length;
   if (!oneLine) {
-    // parallel, side by side (rung M.3; walk 6: the mast's stages slide
-    // in parallel and the note said they "do not share one axis"): the
+    // parallel, side by side (1.2.0; found walking through the
+    // app: the mast's stages slide in parallel and the note said they "do not share one axis"): the
     // direction they share, as the world axis it lies along when it lies
     // along one (the plane through the visible bodies' centre, cutting
     // every stage lengthwise), else the first slide's own axis
@@ -303,7 +303,7 @@ export function axisLine(s: SectionSettings, bodies: SectionBody[], poses: PoseS
     // the turn's zero: the body's own x, or its y when x is along the axis
     let zero = rotate(q, [1, 0, 0]);
     if (norm(cross(axis, zero)) < PARALLEL) zero = rotate(q, [0, 1, 0]);
-    // rung AC.9: a line through a point of its own (a universal's), put
+    // 1.19.0: a line through a point of its own (a universal's), put
     // in the body's frame and laid by the same pose
     const off = b.point ? unrotate(q0, sub(b.point, b.position)) : null;
     return { axis, point: off ? add(pose.origin, rotate(q, off)) : pose.origin, zero };
@@ -409,8 +409,8 @@ export function sectionRange(s: SectionSettings, bodies: SectionBody[], samples:
   return [lo + inset, hi - inset];
 }
 
-/** An offset typed into the mm box, bounded (rung N.6a, the audit's B-6:
- *  1e9 mm was taken as typed, "moved +1000000000.0 mm", everything cut
+/** An offset typed into the mm box, bounded (1.1.0, from an audit of
+ *  the app: 1e9 mm was taken as typed, "moved +1000000000.0 mm", everything cut
  *  away): to the visible bodies' whole extent along the normal - the
  *  slider's range with its RANGE_INSET given back at each end - so a typed
  *  offset may still reach just past the last point (nothing left on one
@@ -461,8 +461,8 @@ function fmtNumber(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
 
-/** The "move" slider's value in words, for its `aria-valuetext` (rung M.6,
- *  the stranger's walk 4, finding 5: the slider said "2e-15").  The slider
+/** The "move" slider's value in words, for its `aria-valuetext` (1.2.0,
+ *  found by a first-time user: the slider said "2e-15").  The slider
  *  moves in steps of its range over OFFSET_STEPS, from the range's low end,
  *  so an offset of 0 is a step's rounding off zero when the range is not
  *  even about it, and the browser spoke that raw value.  Written as the

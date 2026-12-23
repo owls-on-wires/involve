@@ -1,4 +1,4 @@
-// The tube's cases for a cord the scene gives no `width` (rung AH.6), whose
+// The tube's cases for a cord the scene gives no `width` (1.23.0), whose
 // vertices fixtures/tube_defaults.json holds as 34c172d1's tube.ts made
 // them, before the band (tube.test.ts compares them value for value): a
 // straight cord, a bent one (a mitre), a closed loop round three pulleys

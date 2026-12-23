@@ -1,5 +1,5 @@
-// What a reload keeps of the view (rung M.2, 1.2.0; U-7's deferral: a
-// reload kept the run and the frame, while the bodies hidden and the
+// What a reload keeps of the view (1.2.0, a usability finding
+// deferred from 1.1.0: a reload kept the run and the frame, while the bodies hidden and the
 // camera were lost).  Pure: main.ts writes the memory as the view changes
 // and reads it back when the page is reloaded on the same run.
 //
@@ -27,60 +27,60 @@ export interface ViewMemory {
   /** The bodies and cords hidden, by name. */
   hiddenBodies: string[];
   hiddenCables: string[];
-  /** The springs hidden, by name (rung F.5, 1.7.0: the peer rule, a
+  /** The springs hidden, by name (1.7.0: the peer rule, a
    *  spring kept hidden as a cable is).  Optional: a memory written
    *  before 1.7.0 has none, and is read with none hidden, the rest of it
    *  kept (a reload just after an upgrade still restores the bodies and
    *  cables). */
   hiddenSprings?: string[];
-  /** The couplings hidden, by name (rung U.7, 1.12.0: the spring's peer,
+  /** The couplings hidden, by name (1.12.0: the spring's peer,
    *  kept hidden as a spring is).  Optional, and written only where one is
    *  hidden: a memory with none, or one an older app wrote, is read and
    *  written as it was. */
   hiddenCouplings?: string[];
-  /** The pins and slots hidden, by name (rung W.7, 1.13.0: the spring's
+  /** The pins and slots hidden, by name (1.13.0: the spring's
    *  peer, kept hidden as a spring is; a pin's and a slot's names are one
    *  list's, the scene's reader refusing a name used twice across them).
    *  Optional, written only where one is hidden, as the couplings'. */
   hiddenPins?: string[];
-  /** The joint springs hidden, by name (rung X.7, 1.14.0: the spring's
+  /** The joint springs hidden, by name (1.14.0: the spring's
    *  peer, kept hidden as a spring is).  Optional, written only where one
    *  is hidden, as the pins'. */
   hiddenJointSprings?: string[];
-  /** The contacts hidden, by name (rung Y.8, 1.15.0: the spring's peer,
+  /** The contacts hidden, by name (1.15.0: the spring's peer,
    *  kept hidden as a spring is).  Optional, written only where one is
    *  hidden, as the pins'. */
   hiddenContacts?: string[];
-  /** The laws hidden, by name (rung Z.7, 1.16.0: the contact's peer, kept
+  /** The laws hidden, by name (1.16.0: the contact's peer, kept
    *  hidden as a contact is).  Optional, written only where one is
    *  hidden. */
   hiddenLaws?: string[];
-  /** The force laws hidden, by name (rung AD.7, 1.20.0: the spring's peer,
+  /** The force laws hidden, by name (1.20.0: the spring's peer,
    *  kept hidden as a spring is).  Optional, written only where one is
    *  hidden, as the laws'. */
   hiddenForces?: string[];
-  /** The stops hidden, by name (rung AH.1, 1.23.0: the contact's peer,
+  /** The stops hidden, by name (1.23.0: the contact's peer,
    *  kept hidden as a contact is).  Optional, written only where one is
    *  hidden, as the force laws'. */
   hiddenStops?: string[];
-  /** The loads hidden, by name (rung AN.11, 2.0.0: the stop's peer, kept
+  /** The loads hidden, by name (2.0.0: the stop's peer, kept
    *  hidden as a stop is).  Optional, written only where one is hidden. */
   hiddenLoads?: string[];
   /** The camera, world metres: where it is and what it looks at; null
    *  while the camera is as the run's framing left it (a reload frames it
    *  afresh). */
   camera: { position: V3; target: V3 } | null;
-  /** The projection (rung M.2's orthographic toggle). */
+  /** The projection (1.2.0's orthographic toggle). */
   orthographic: boolean;
-  /** The bodies faded, by name: each one's opacity, below 1 (rung L.3,
-   *  1.8.0, the owner's ruling 5 (a): the popup's slider, and the row's,
+  /** The bodies faded, by name: each one's opacity, below 1 (decided
+   *  in 1.8.0: the popup's slider, and the row's,
    *  kept across a reload as the hidden boxes are).  Optional, and written
    *  only where a body is below 1 (no entry, and no field when none is):
    *  a body absent reads as 1, and a memory written before 1.8.0, or one
    *  with nothing faded, is read and written as it was. */
   opacity?: Record<string, number>;
   /** The colours chosen for the session in Components, by section and
-   *  name (rung AH.7, 1.23.0, the owner's ruling Q3 (a): a row's colour for
+   *  name (1.23.0: a row's colour for
    *  the session only, so kept in the tab's storage with the hidden boxes,
    *  never in the settings, the scene or a request; partchoices.ts).
    *  Optional, written only where one is chosen: a memory with none, or one
@@ -119,7 +119,7 @@ function opacities(x: unknown): Record<string, number> | null {
   return out;
 }
 
-/** What `opacity` holds for the bodies named (rung L.3): each one below 1
+/** What `opacity` holds for the bodies named (1.8.0): each one below 1
  *  by name, or undefined when none is (the field left out). */
 export function fadedOf(bodies: readonly { name: string; opacity: number }[]): Record<string, number> | undefined {
   const out: Record<string, number> = {};
@@ -132,7 +132,7 @@ export function fadedOf(bodies: readonly { name: string; opacity: number }[]): R
   return any ? out : undefined;
 }
 
-/** A body's opacity as the memory keeps it: its entry, or 1 (rung L.3). */
+/** A body's opacity as the memory keeps it: its entry, or 1 (1.8.0). */
 export function opacityOf(m: ViewMemory, name: string): number {
   const o = m.opacity && Object.prototype.hasOwnProperty.call(m.opacity, name) ? m.opacity[name] : undefined;
   return o ?? 1;
@@ -164,10 +164,10 @@ export function readMemory(raw: string | null, run: string): ViewMemory | null {
   const hf = m.hiddenForces === undefined ? undefined : names(m.hiddenForces);
   const hst = m.hiddenStops === undefined ? undefined : names(m.hiddenStops);
   const hld = m.hiddenLoads === undefined ? undefined : names(m.hiddenLoads);
-  // rung L.3: absent, every body at 1; present and not opacities by name,
+  // 1.8.0: absent, every body at 1; present and not opacities by name,
   // no memory at all
   const op = m.opacity === undefined ? undefined : opacities(m.opacity);
-  // rung AH.7: absent, none chosen; present and not colours by section and
+  // 1.23.0: absent, none chosen; present and not colours by section and
   // name (partchoices.ts readColourChoices), no memory at all
   const cc = m.colours === undefined ? undefined : readColourChoices(m.colours);
   if (cc === null) return null;

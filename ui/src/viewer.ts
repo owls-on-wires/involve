@@ -88,7 +88,7 @@ import {
 
 // Serenity's choices (see the header).  The colours - its black
 // background, grid and edges, and the cords' - are the dark theme's
-// (theme.ts, PALETTES); the light theme has its own (rung N.7).
+// (theme.ts, PALETTES); the light theme has its own (1.1.0).
 const FIT_UNITS = 100;
 const CAMERA_FOV = 75;
 // Serenity's home view direction; the distance is fitted (home()) so the
@@ -99,24 +99,24 @@ const CAMERA_HOME = new THREE.Vector3(100, 100, 200);
 // The fraction of the view's height the model's bounding sphere fills at home.
 const HOME_FILL = 0.8;
 const EDGE_ANGLE_DEG = 30;
-// The grid (rung M.2, grid.ts): squares of a round length in the
+// The grid (1.2.0, grid.ts): squares of a round length in the
 // settings' unit, about a tenth of the model, spanning about twice it.
-// Until M.2 it was 200 display units in 20, a tenth of the model.
+// Until 1.2.0 it was 200 display units in 20, a tenth of the model.
 
 // A cord is ~0.3 mm across in a scene ~0.3-1 m long.  It is drawn as a tube
-// at its TRUE diameter (times the width control, 1x by default), so close up
-// it looks like the cord it is beside the parts (the owner, 2026-11-08: the
-// old floor of 0.3 % of the scene drew a 0.36 mm string ~2 mm thick, which
-// read as unphysical).  Zoomed out the tube goes sub-pixel, so where a
-// segment's tube is under HAIRLINE_BELOW_PX on screen, at its own depth, a
+// at its TRUE diameter (times the width control, 1x by default), so close
+// up it looks like the cord it is beside the parts (the old floor of 0.3 %
+// of the scene drew a 0.36 mm string ~2 mm thick, which read as
+// unphysical).  Zoomed out the tube goes sub-pixel, so where a segment's
+// tube is under HAIRLINE_BELOW_PX on screen, at its own depth, a
 // screen-space hairline HAIRLINE_PX wide in the same colour runs along it
-// instead (rung F.7, camera.ts hairlineShown, updateHairlines below): the
-// cord never disappears, and the hairline, a width in pixels, claims no
-// size.  Above the threshold the tube alone is drawn.
+// instead (1.7.0, camera.ts hairlineShown, updateHairlines below): the cord
+// never disappears, and the hairline, a width in pixels, claims no size.
+// Above the threshold the tube alone is drawn.
 // A cable is drawn at one colour and one diameter along its whole length
-// (rung B.2 of 1.5.0; tension.ts, `cableLook`): until then a slack
-// segment was drawn at 0.6 of the radius and each segment in its own
-// tension's colour, so a cord over several wraps read as several cords.
+// (1.5.0; tension.ts, `cableLook`): until then a slack segment was drawn at
+// 0.6 of the radius and each segment in its own tension's colour, so a cord
+// over several wraps read as several cords.
 // A body with no mesh: a marker sphere this fraction of the scene's size,
 // when no glyph plan (glyphs.ts) sized it to its mechanism.
 const MARKER_RADIUS_FRACTION = 0.01;
@@ -128,7 +128,7 @@ const GLYPH_FILL_OPACITY = 0.28;
 const GLYPH_LINE_LIGHTEN = 0.45;
 const GLYPH_SEGMENTS = 48;
 // The outline's generators: glyphs.ts `generators` (a toothed wrap's
-// solid, rung AB.7).
+// solid, 1.18.0).
 // Dashes: this many a circumference.
 const GLYPH_DASHES = 36;
 // The camera's near plane and its least far plane (display units: the
@@ -142,24 +142,23 @@ const FAR = 10000;
 // thin (MARK_SLEEVE_PX at the orbit target); the cords and the sleeve are
 // laid again when a pixel's size there has changed by more than this
 // fraction since they were last laid (a zoom), not on every small move.
-// Since rung F.7 a cord's tube no longer depends on it (camera.ts,
+// Since 1.7.0 a cord's tube no longer depends on it (camera.ts,
 // cordRadius: the true radius at any distance).
 const PIXEL_RELAY = 0.15;
 /** Hovering a cable: the nearest segment within this many pixels (exported
- *  since rung AH.6 for pick.test's wireframe cases). */
+ *  since 1.23.0 for pick.test's wireframe cases). */
 export const HOVER_PIXELS = 8;
-// A body marked (rung N.6, F-3): its material's emissive colour while the
+// A body marked (1.1.0, F-3): its material's emissive colour while the
 // pointer is on it or on its row in the list, and while it is the body
 // chosen for the read-out (theme.ts, MARK_EMISSIVE).  Emissive is a
-// uniform, read at each draw: no shader is rebuilt to mark or unmark
-// (P-3's lesson).  The colour of a body stays its kind's (the ruling on
-// U-9); the mark only lightens it, a selected body toward blue so the two
-// are told apart, and its edges take the theme's marked colour so the
-// lighter surface does not swallow them (round 5 of the closing
-// walk-through: the relay's frame, hovered on black, lost its sheaves).
+// uniform, read at each draw: no shader is rebuilt to mark or unmark (P-3's
+// lesson).  The body's own colour is kept; the mark only lightens it, a
+// selected body toward blue so the two are told apart, and its edges take
+// the theme's marked colour so the lighter surface does not swallow them
+// (the relay's frame, hovered on black, once lost its sheaves).
 const HOVER_EMISSIVE = new THREE.Color(MARK_EMISSIVE.hovered).getHex();
 const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
-// Rung M.2's marks, drawn over everything (no depth test, after the
+// 1.2.0's marks, drawn over everything (no depth test, after the
 // scene), so a mark inside or behind a part is still seen: the box round
 // the body chosen and the event's body (a twentieth of the box's size out
 // from it, so its lines do not lie on the part's edges), a sleeve over an
@@ -167,13 +166,13 @@ const SELECTED_EMISSIVE = new THREE.Color(MARK_EMISSIVE.selected).getHex();
 // least MARK_SLEEVE_PX pixels across), a dot at an event's point and at
 // each of the ruler's points (MARK_DOT_PX pixels in radius at any zoom).
 // A sleeve is drawn at theme.ts's MARK_SLEEVE_OPACITY, where its colour is
-// measured on its blend (rung F.9), and opaque where it fell back to the
+// measured on its blend (1.7.0), and opaque where it fell back to the
 // first fallback candidate that shows (cordMarks says which).
 const MARK_BOX_MARGIN = 0.05;
 const MARK_SLEEVE_RADII = 2.5;
 const MARK_SLEEVE_PX = 8;
 const MARK_DOT_PX = 5;
-/** A coupling's pitch circles and lines on screen (rung U.7, 1.12.0): a
+/** A coupling's pitch circles and lines on screen (1.12.0): a
  *  screen-space line this many pixels wide at any zoom, the hairline's
  *  material (camera.ts HAIRLINE_PX) a little heavier, so a gear's circle
  *  reads over a cord's hairline beside it. */
@@ -186,7 +185,7 @@ export const COUPLING_PICK_DEPTH = -Infinity;
  *  colour this many times as wide, over everything, the line still read
  *  through it (the cords' see-through sleeve, MARK_SLEEVE_OPACITY). */
 export const COUPLING_MARK_WIDTHS = 3;
-/** A pin's drawn pin (rung W.7, 1.13.0; pin.ts) is never less than this
+/** A pin's drawn pin (1.13.0; pin.ts) is never less than this
  *  many pixels in radius on screen (the markers' rule, camera.ts
  *  markerScale: it grows, never shrinks, as the view zooms out), so a pin
  *  of a large scene's mechanism still reads as one. */
@@ -198,46 +197,46 @@ export const PIN_MIN_PX = 4;
 export const PIN_MARK_RADII = 1.8;
 /** The selected contact's mark: a see-through disc this many times its
  *  mark's radius about it, over everything, in the selection's colour
- *  measured on its mark's (rung Y.8, the pin's PIN_MARK_RADII rule). */
+ *  measured on its mark's (1.15.0, the pin's PIN_MARK_RADII rule). */
 export const CONTACT_MARK_RADII = 1.8;
 /** A patch's outline (contact.ts guideOutline) draws an extent the server
- *  gives unbounded this share of the scene's size long (rung Y.8): long
+ *  gives unbounded this share of the scene's size long (1.15.0): long
  *  enough to read as a surface, short enough not to frame the view. */
 export const CONTACT_REACH_SCENE_FRACTION = 0.05;
 const RULER_DOT_PX = 4;
 const MARK_ORDER = 10;
-/** The twisted tubes' wall and fibres (rung J.7): drawn after the cords
+/** The twisted tubes' wall and fibres (1.9.0): drawn after the cords
  *  (0) and before the marks, whatever order they were laid in.  Without
  *  it three.js breaks the tie by the objects' ids, so a cord hidden and
  *  shown again (its hairline laid after the tube) drew 63 pixels of the
- *  hairline and the fibres the other way round (rung J.7's no-shift test,
+ *  hairline and the fibres the other way round (1.9.0's no-shift test,
  *  1400 x 860). */
 const TWIST_ORDER = 1;
-/** The pinned frame's ghost (rung M.3): this see-through, drawn after the
+/** The pinned frame's ghost (1.2.0): this see-through, drawn after the
  *  bodies and before the marks, so the frame shown reads through it. */
 const GHOST_OPACITY = 0.3;
 const GHOST_ORDER = 5;
-/** A stop's blocks' edges (rung AH.6): drawn after the ghost and before
+/** A stop's blocks' edges (1.23.0): drawn after the ghost and before
  *  every other part's lines (the couplings', the joint springs', the force
  *  laws', MARK_ORDER - 1), whatever order they were laid in.  The stops
  *  are laid again every frame and a row's box lays them again, so with the
  *  others' order three.js broke the tie by the materials' ids: on the
- *  showing fixture's latch (AH.6's no-shift item 23, 1400 x 860) its stop
+ *  showing fixture's latch (the no-shift test's item 23, 1400 x 860) its stop
  *  hidden and shown again drew its block over the hook's joint spring's
  *  coil, 38 pixels, where it was drawn under it before (TWIST_ORDER's
- *  fault, J.7). */
+ *  fault, 1.9.0). */
 const STOP_ORDER = MARK_ORDER - 2;
-/** A load's arrow (rung AN.11): after the stops' blocks and before every
+/** A load's arrow (2.0.0): after the stops' blocks and before every
  *  other part's lines, an order of its own.  With the stops' order the tie
  *  went by the objects' ids, so a stop hidden and shown again by its row
  *  (its lines laid after the arrow) drew its block over the magnet latch's
  *  load arrow where the arrow was drawn over it before (item 20 of the
  *  no-shift test, 1400 x 860, "let go": the picture changed, the arrows and
- *  blocks the same; STOP_ORDER's fault, J.7's). */
+ *  blocks the same; STOP_ORDER's fault, as TWIST_ORDER's was in 1.9.0). */
 const LOAD_ORDER = STOP_ORDER + 0.5;
-/** The points along a load's shaft its popup is anchored to (attempt 4 of
- *  AN.11): as many as a stop's blocks give in their tens, so the anchor's
- *  box of the part in sight is as fine. */
+/** The points along a load's shaft its popup is anchored to (2.0.0): as
+ *  many as a stop's blocks give in their tens, so the anchor's box of the
+ *  part in sight is as fine. */
 const LOAD_ANCHOR_POINTS = 16;
 // The section's range and centre (section.ts) are measured over the points
 // of what is drawn for each body; a mesh of more vertices than this is
@@ -273,14 +272,14 @@ export interface DrawnGlyph {
   span: [number, number] | null;
   visible: boolean;
   /** Its generators drawn solid (a drum's anchor; a toothed wrap's
-   *  teeth, rung AB.7). */
+   *  teeth, 1.18.0). */
   solid: number;
-  /** A sheave's or drum's fill colour as drawn (rung AH.5: the scene's
+  /** A sheave's or drum's fill colour as drawn (1.23.0: the scene's
    *  `color`, else its body's), "#rrggbb"; null for any other glyph. */
   colour: string | null;
 }
 
-/** A spring under the pointer (rung E.3, pickSpring): its index in the
+/** A spring under the pointer (1.6.0, pickSpring): its index in the
  *  springs' list, its length as drawn (m), its depth and coil radius
  *  (display units) and the pointer's distance and that radius on screen
  *  (px), and the bodies its ends are fixed to (pick.ts). */
@@ -294,7 +293,7 @@ export interface SpringHit {
   ends: number[];
 }
 
-/** A twisted segment's tube under the pointer (rung J.6, pickTwist): its
+/** A twisted segment's tube under the pointer (1.9.0, pickTwist): its
  *  index in the twists' list, its depth and drawn radius (display units)
  *  and the pointer's distance and that radius on screen (px), and its two
  *  nodes' bodies (pick.ts), as a spring's (SpringHit). */
@@ -322,36 +321,36 @@ export interface HoverHit {
   stored: boolean;
   /** The nearest point's depth along the camera's view direction, and
    *  the cord's drawn radius there, in display units (pick.ts
-   *  pickWinner: since rung L.1, any body whose surface under the pointer
+   *  pickWinner: since 1.8.0, any body whose surface under the pointer
    *  is in front of it by more than that takes the pointer instead; until
-   *  then only the body the cord ends on did, round 4's item 1). */
+   *  then only the body the cord ends on did). */
   depth: number;
   radius: number;
   /** The bodies (summary indices) the cord's ends on this segment are
    *  fixed to: a span's "end" nodes; none for a wrap, via or drum, or a
    *  cord drawn through its points.  Reported, no longer read by the pick
-   *  (rung L.1: the buried end is one case of pickWinner's depth rule). */
+   *  (1.8.0: the buried end is one case of pickWinner's depth rule). */
   ends: number[];
-  /** A turn wound on a drum: the drum's body (pick.ts, rung M.2), else
+  /** A turn wound on a drum: the drum's body (pick.ts, 1.2.0), else
    *  null; the pointer's distance from the segment's centre line and the
    *  cord's drawn radius there, in screen pixels. */
   drum: number | null;
   offPx: number;
   radiusPx: number;
-  /** How many drawn segments the pointer is on as drawn (rung M.3): more
+  /** How many drawn segments the pointer is on as drawn (1.2.0): more
    *  than one where tubes overlap on screen, and then this is the one in
    *  front (pick.ts, chooseSegment). */
   under: number;
 }
 
-// Rung B.3: how long the pivot's ring stays after the last turn (or after
+// 1.5.0: how long the pivot's ring stays after the last turn (or after
 // it is fixed), and the least turn (rad) a frame that shows it.
 const PIVOT_LINGER_MS = 700;
 const PIVOT_SHOW_RAD = 1e-5;
 
 
 /** A sleeve's or dot's material in a measured mark's colour and opacity
- *  (rung F.9: a fallback candidate is opaque). */
+ *  (1.7.0: a fallback candidate is opaque). */
 function paintMark(m: THREE.MeshBasicMaterial, mark: LineMark): void {
   m.color.set(mark.colour);
   m.opacity = mark.opacity;
@@ -373,12 +372,12 @@ export class Viewer {
   bodies: BodyView[] = [];
   private cableInfo: CableInfo[] = [];
   cableVisible: boolean[] = [];
-  // every cord's tube, one mesh (tube.ts), at its true size (rung F.7)
+  // every cord's tube, one mesh (tube.ts), at its true size (1.7.0)
   private cables: THREE.Mesh | null = null;
   // each drawn segment's colour, two vertices a segment (the 1-pixel line's
-  // until rung F.7; kept for the hairline and the tests' digests)
+  // until 1.7.0; kept for the hairline and the tests' digests)
   private segColour = new Float32Array(0);
-  // rung F.7: the hairline (camera.ts, HAIRLINE_PX, a screen-space line in
+  // 1.7.0: the hairline (camera.ts, HAIRLINE_PX, a screen-space line in
   // the cord's or the spring's colour) along every segment whose tube is
   // under HAIRLINE_BELOW_PX on screen at the segment's own depth; one mesh
   // for the cords and the springs, laid again when either is or the view
@@ -415,38 +414,38 @@ export class Viewer {
   private cordR0: number[] = [];
   /** Each cable's colour as drawn at the frame shown ("#rrggbb"; one a
    *  cable a frame, tension.ts cableLook), the colour its marks are
-   *  measured on (rung F.9, theme.ts cordMarks). */
+   *  measured on (1.7.0, theme.ts cordMarks). */
   private cordDrawnColour: (string | undefined)[] = [];
-  /** Each cable's look as last laid (tension.ts, `cableLook`; rung B.2). */
+  /** Each cable's look as last laid (tension.ts, `cableLook`; 1.5.0). */
   private cordLook: (CableLook | null)[] = [];
   /** Each cable's vertices in the tube's arrays as last laid, or null
    *  when it drew no tube (tube.ts, `spans`). */
   private cordSpan: ([number, number] | null)[] = [];
-  /** Each cord's band as last laid (rung AH.6; null: round). */
+  /** Each cord's band as last laid (1.23.0; null: round). */
   private cordBand: ({ half: number; across: V3 | null } | null)[] = [];
   // each cord's nodes (/api/nodes with bends), in the summary's cord
   // order, to lay it as the model has it; null: drawn through its points
   private ropeNodes: (NodeInfo[] | null)[] = [];
   private scale = new TensionScale(0);
-  // rung E.3 (1.6.0): the scene's springs (/api/nodes?springs=1), each
-  // one's coil as drawn (rung F.7: the scene's sizes, or the viewer's
+  // 1.6.0: the scene's springs (/api/nodes?springs=1), each
+  // one's coil as drawn (1.7.0: the scene's sizes, or the viewer's
   // rule, spring.ts coilSize), its ends in the world as last laid (null:
   // not drawn), and every coil's tube in one mesh, laid with the cords
   private springInfo: SpringInfo[] = [];
   private springCoil: CoilSize[] = [];
-  // each spring's drawn form and its sizes (rung AN.9, spring.ts formSize),
+  // each spring's drawn form and its sizes (2.0.0, spring.ts formSize),
   // fixed with its coil's
   private springForm: FormSize[] = [];
   private springAt: ([V3, V3] | null)[] = [];
   private springVerts: number[] = [];
   private springMesh: THREE.Mesh | null = null;
-  // rung F.5 (1.7.0): each spring shown or hidden from its row in the
+  // 1.7.0: each spring shown or hidden from its row in the
   // column (false: hidden), and the one marked as hovered (its row or its
   // coil under the pointer; null: none)
   springVisible: boolean[] = [];
   private springMarked: number | null = null;
   private readonly springTubes = new TubeBuffer();
-  // rung J.6 (1.9.0): the scene's twisted segments (/api/nodes?twists=1,
+  // 1.9.0: the scene's twisted segments (/api/nodes?twists=1,
   // twist.ts), each drawn as its fabric's tube at the frame: where it lies
   // (null: not drawn), its folds, its colour; the tubes one mesh, their
   // fibres one set of lines
@@ -460,12 +459,12 @@ export class Viewer {
   // the fibres drawn (for the tests: twist.spec.ts draws the tube with and
   // without them and measures the pixels they change against the wall)
   private twistFibresOn = true;
-  // rung K.8 (1.10.0): the scene's runners (runner.ts, in `/api/nodes`'
+  // 1.10.0: the scene's runners (runner.ts, in `/api/nodes`'
   // order, which is the run's series': the server refuses a file whose
   // `meta.runners` is not the scene's), each laid at its place along its
   // guide at the frame (null: not drawn) with the tube's axis and radius
   // there, and drawn as a collar round its sleeve; the collars one mesh
-  // rung U.7 (1.12.0): the scene's couplings (/api/nodes?couplings=1,
+  // 1.12.0: the scene's couplings (/api/nodes?couplings=1,
   // coupling.ts), each one's drawn radii and its sides in their bodies'
   // frames laid once (setCouplings; again when the scene's size is known,
   // fit), its world polylines at the frame shown (null: hidden or not
@@ -475,14 +474,14 @@ export class Viewer {
   private couplingRadii: { a: PitchRadius | null; b: PitchRadius | null }[] = [];
   private couplingSides: CouplingSide[][] = [];
   /** What the scene's `draw` and the View's symbols switches leave drawn
-   *  of each kind (rung AN.8, symbols.ts), beside each row's own box:
+   *  of each kind (2.0.0, symbols.ts), beside each row's own box:
    *  nothing narrowed until main.ts says (setSymbols). */
   private sym: SymbolMask = noMask();
   /** Each coupling's hinges' axes crossing at the lay (coupling.ts
-   *  crossedAxes: its teeth not drawn, rung AH.5). */
+   *  crossedAxes: its teeth not drawn, 1.23.0). */
   private couplingCrossed: boolean[] = [];
-  /** Each coupling's drawn kind and whose (coupling.ts drawnKind, rung
-   *  AN.10), and the coupling with its pitch points where the scene places
+  /** Each coupling's drawn kind and whose (coupling.ts drawnKind,
+   *  2.0.0), and the coupling with its pitch points where the scene places
    *  its gears (coupling.ts placed): what its sides, its belt's spans and
    *  its mesh point are laid from. */
   private couplingKinds: KindDrawn[] = [];
@@ -493,7 +492,7 @@ export class Viewer {
   private couplingChosen: number | null = null;
   private couplingLines: LineSegments2 | null = null;
   private couplingMarkLines: LineSegments2 | null = null;
-  // rung W.7 (1.13.0): the scene's pins and slots (/api/nodes?pins=1,
+  // 1.13.0: the scene's pins and slots (/api/nodes?pins=1,
   // pin.ts pinsOf: the pins then the slots), each drawn as a pin (a
   // cylinder mesh of its own, laid from its body_a's pose each frame) and
   // a slot's line besides (its body_b's frame, laid once; all the slots'
@@ -503,7 +502,7 @@ export class Viewer {
   private pinInfo: PinInfo[] = [];
   private pinSlot: ([V3, V3] | null)[] = [];
   /** Each slot's two walls in body_b's frame where the scene gives its
-   *  diameter (rung AH.5, pin.ts slotLines), else null: its line drawn. */
+   *  diameter (1.23.0, pin.ts slotLines), else null: its line drawn. */
   private pinWalls: ([V3, V3][] | null)[] = [];
   private pinNow: ({ centre: V3; axis: V3; line: [V3, V3] | null; walls: [V3, V3][] | null } | null)[] = [];
   pinVisible: boolean[] = [];
@@ -513,14 +512,14 @@ export class Viewer {
   private pinMarkMesh: THREE.Mesh | null = null;
   private pinLines: LineSegments2 | null = null;
   private pinMarkLines: LineSegments2 | null = null;
-  // rung X.7 (1.14.0): the scene's screws (/api/nodes?screws=1, screw.ts),
+  // 1.14.0: the scene's screws (/api/nodes?screws=1, screw.ts),
   // each its pitch line and spoke in its body's frame (laid once), at the
   // frame shown in the world (null: its body hidden or not drawn), all of
   // them one screen-space line (the couplings' material) and the selected
   // body's screw drawn again wider; and the joint springs
   // (/api/nodes?joint_springs=1, jointspring.ts), each a coil about its
   // joint's axis in its body's frame, coloured by its moment
-  // rung AC.9 (1.19.0): each body of more than one coordinate's joint
+  // 1.19.0: each body of more than one coordinate's joint
   // (the summary's `joint`, coords.ts jointOf), drawn at its point as
   // screen-space lines (the couplings' material, as a screw's): its two
   // halves in its parent's frame and its own (laid once at the scene's
@@ -536,7 +535,7 @@ export class Viewer {
   private screwNow: ({ helix: V3[]; spoke: [V3, V3] } | null)[] = [];
   private screwLines: LineSegments2 | null = null;
   private screwMarkLines: LineSegments2 | null = null;
-  // rung Y.8 (1.15.0): the scene's contacts (/api/nodes?contacts=1,
+  // 1.15.0: the scene's contacts (/api/nodes?contacts=1,
   // contact.ts), each a mark at its contact point (the run's, a world
   // point) while it is closed, its size and colour its normal force (a
   // unit sphere in a group scaled to its radius, the sphere held to its
@@ -555,7 +554,7 @@ export class Viewer {
   private ctLines: LineSegments2 | null = null;
   private ctPeaks: (() => readonly number[]) | null = null;
   private ctSeriesNames: readonly string[] | null = null;
-  // rung Z.7 (1.16.0): the scene's laws (/api/nodes?laws=1, law.ts), each
+  // 1.16.0: the scene's laws (/api/nodes?laws=1, law.ts), each
   // its profile, a line fixed to body_a (the server's polyline and its
   // periodic copies in body_a's frame, laid once), placed by body_a's pose
   // each frame, coloured on the ramp by its force; and the follower's
@@ -566,7 +565,7 @@ export class Viewer {
   private lwInfo: LawInfo[] = [];
   private lwSlideA: boolean[] = [];
   private lwShape: V3[][][] = [];
-  // rung AN.8: `pointShown`, the follower's point's symbol (its ball, and its pick)
+  // 2.0.0: `pointShown`, the follower's point's symbol (its ball, and its pick)
   private lwNow: ({ lines: V3[][]; point: V3; pointShown: boolean; colour: string; open: boolean; force: number | null; gap: number | null } | null)[] = [];
   private lwVisible: boolean[] = [];
   private lwMarked: number | null = null;
@@ -576,7 +575,7 @@ export class Viewer {
   private lwBalls: { group: THREE.Group; mesh: THREE.Mesh }[] = [];
   private lwPeaks: (() => readonly number[]) | null = null;
   private lwSeriesNames: readonly string[] | null = null;
-  // rung AD.7 (1.20.0): the scene's force laws (/api/nodes?forces=1,
+  // 1.20.0: the scene's force laws (/api/nodes?forces=1,
   // forcelaw.ts), each its glyph between its two points placed by their
   // bodies' poses each frame (a magnet's faces, a damper's dashpot, a
   // bumper's pad), in its kind's colour; each one's length at the scene's
@@ -592,7 +591,7 @@ export class Viewer {
   private fLines: LineSegments2 | null = null;
   private fMarkLines: LineSegments2 | null = null;
   private fSeriesNames: readonly string[] | null = null;
-  // rung AH.1 (1.23.0): the scene's stops (/api/nodes?stops=1, stop.ts),
+  // 1.23.0: the scene's stops (/api/nodes?stops=1, stop.ts),
   // each face's block behind it placed by its body's pose each frame,
   // coloured by its force (the joints series' `stop_force`, by name); at
   // the frame shown, each one's blocks in the world, their faces' centres,
@@ -606,7 +605,7 @@ export class Viewer {
   private stMarkLines: LineSegments2 | null = null;
   private stPeaks: (() => readonly number[]) | null = null;
   private stSeriesNames: readonly string[] | null = null;
-  // rung AN.11 (2.0.0's item 4): the scene's loads (/api/nodes?loads=1, loads.ts), each an
+  // 2.0.0: the scene's loads (/api/nodes?loads=1, loads.ts), each an
   // arrow at its point along its force at the frame shown, scaled against the run's largest
   // load; at the frame shown, each one's arrow in the world (null: hidden or no force)
   private ldInfo: LoadInfo[] = [];
@@ -615,12 +614,12 @@ export class Viewer {
   private ldMarked: number | null = null;
   private ldLines: LineSegments2 | null = null;
   // the largest load over the run's span (loads.ts peakLoad, main.ts') and the one chosen,
-  // its arrow drawn again wider in the selection's colour as a stop's blocks are (attempt 4)
+  // its arrow drawn again wider in the selection's colour as a stop's blocks are
   private ldPeak = 0;
   private ldChosen: number | null = null;
   private ldMarkLines: LineSegments2 | null = null;
   private jsInfo: JointSpringInfo[] = [];
-  // rung AN.9: each joint spring's drawing as line segments in its body's frame (two points
+  // 2.0.0: each joint spring's drawing as line segments in its body's frame (two points
   // each, jointspring.ts jointSpringSegments), its form's sizes beside it; `coil` placed at the
   // frame shown, its points two a segment
   private jsShape: Float32Array[] = [];
@@ -635,7 +634,7 @@ export class Viewer {
   private runnerInfo: RunnerInfo[] = [];
   private runnerAt: ({ place: V3; centre: V3; u: V3; e1: V3; e2: V3; radius: number; colour: string } | null)[] = [];
   private runnerMesh: THREE.Mesh | null = null;
-  // rung N.7: the theme's colours (theme.ts), whether the grid is drawn,
+  // 1.1.0: the theme's colours (theme.ts), whether the grid is drawn,
   // the world's direction drawn up the screen (null: against gravity),
   // whether motion is reduced, and the camera's ease to a view under way
   private palette: Palette = PALETTES.dark;
@@ -673,21 +672,21 @@ export class Viewer {
   showEdges = true;
   current: Frame | null = null;
   private routeOnly = false;
-  /** How the cables are coloured (rung F.9, the View's "colour cables
+  /** How the cables are coloured (1.7.0, the View's "colour cables
    *  by"): their tension, or the scene's colours; a scene alone draws the
    *  scene's whatever this says (theme.ts cableColour). */
   private cableBy: CableColouring = "tension";
-  /** The colours chosen for the session in Components (rung AH.7,
+  /** The colours chosen for the session in Components (1.23.0,
    *  partchoices.ts), each row's by index, over every other rule of its
    *  kind; null (the default, and after `clear`) where none is chosen, and
-   *  then every colour is drawn as before the rung. */
+   *  then every colour is drawn as before 1.23.0. */
   private colourOv: ViewerColours | null = null;
   private needsRender = true;
   // U-2: the part of the window no panel covers (main.ts measures it), and
   // whether the camera's picture is centred there (home() and the views
   // the app frames) or on the whole canvas (focus, lookFrom: the tests'
-  // close-ups, aimed at the canvas's centre).  Rung M.1 (item 1: nothing
-  // but the user's view controls moves the view): `free` is the latest
+  // close-ups, aimed at the canvas's centre).  Since 1.2.0 nothing
+  // but the user's view controls moves the view: `free` is the latest
   // measure, `fitFree` the one the camera was last framed into - taken
   // only when a fit is asked for (Reset view, a standard view, a run's
   // first framing), and kept while the panels open and close.
@@ -715,42 +714,42 @@ export class Viewer {
   private hovered: number | null = null;
   private selected: number | null = null;
   private readonly ray = new THREE.Raycaster();
-  // rung M.2: the orthographic camera, laid over the perspective one at
+  // 1.2.0: the orthographic camera, laid over the perspective one at
   // each draw (camera.ts, orthoHalfHeight) while `orthographic` is on
   private readonly ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR);
   private orthographic = false;
   // drawn at a size on screen (camera.ts, markerScale): the markers, never
   // under MIN_MARKER_PX in radius; the marks' dots, always their size
   private readonly sized = new Set<THREE.Mesh>();
-  // the marks (rung M.2): the box round the body chosen, the event's (its
+  // the marks (1.2.0): the box round the body chosen, the event's (its
   // body's box, its sleeve and its dot), the ruler's dots and lines and
   // the point a click would pick
   private selectBox: THREE.LineSegments | null = null;
   private eventMark: EventMark | null = null;
   private eventBox: THREE.LineSegments | null = null;
-  // rung B.3: the point the view turns about.  "centre": the model's
-  // centre (the display origin, where Reset view looks), wherever the
-  // target has gone, and where a loaded run starts (the ruling on attempt
-  // 2: a loaded run's pivot is the state Reset view gives, so a pan then
-  // an orbit turns about the centre, not the panned target); else a point
-  // of the world (scene metres, so a new Up or a refit keeps it on the
-  // same place of the model).  Shown by a ring over the view while the
-  // view turns (`pivotUntil`, performance.now()).
+  // 1.5.0: the point the view turns about.  "centre": the model's centre
+  // (the display origin, where Reset view looks), wherever the target has
+  // gone, and where a loaded run starts (a loaded run's pivot is the state
+  // Reset view gives, so a pan then an orbit turns about the centre, not
+  // the panned target); else a point of the world (scene metres, so a new
+  // Up or a refit keeps it on the same place of the model).  Shown by a
+  // ring over the view while the view turns (`pivotUntil`,
+  // performance.now()).
   private pivot: "centre" | [number, number, number] = "centre";
   private readonly pivotMark: HTMLElement;
   private pivotUntil = 0;
   private scheme: MouseScheme = "involve";
   private eventDrawn: THREE.Object3D[] = [];
-  // rung F.8: the cable or spring selected (selection.ts) and its sleeve
+  // 1.7.0: the cable or spring selected (selection.ts) and its sleeve
   private chosenLine: { kind: "cable" | "spring"; index: number } | null = null;
   private chosenDrawn: THREE.Mesh | null = null;
-  // rung J.7: the twisted tubes' marks, the event's and the selection's,
+  // 1.9.0: the twisted tubes' marks, the event's and the selection's,
   // a sleeve over each marked tube's wall (layTwistMarks)
   private twistMarkDrawn: THREE.LineSegments[] = [];
   private rulerPoints: { world: [number, number, number]; body: number | null; local: [number, number, number] | null }[] = [];
   private rulerDrawn: THREE.Object3D[] = [];
   private rulerHoverAt: [number, number, number] | null = null;
-  /** The pinned frame whose bodies are drawn as a ghost (rung M.3), its
+  /** The pinned frame whose bodies are drawn as a ghost (1.2.0), its
    *  drawing, and whether that drawing is owed a rebuild (a mesh, a
    *  glyph or a body's visibility changed since). */
   private ghostFrame: Frame | null = null;
@@ -772,7 +771,7 @@ export class Viewer {
     this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
 
-    // the lights theme.ts reads too (rung F.9: a lit surface's range,
+    // the lights theme.ts reads too (1.7.0: a lit surface's range,
     // litFactors, is derived from them for the marks over a scene's colour)
     this.scene.add(new THREE.AmbientLight(0xffffff, LIGHTING.ambient));
     for (const { dir: p, intensity: i } of LIGHTING.directional) {
@@ -787,21 +786,20 @@ export class Viewer {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     // The wheel and a pinch zoom toward the place under the pointer, not
-    // the orbit's centre (the closing walk-through, item 4: pointed at a
-    // drum and scrolled, the view closed in on the model's middle and the
-    // drum left the screen).  OrbitControls moves the camera down the
-    // pointer's ray, so what is under the pointer stays there, and puts the
-    // orbit's centre ahead of the camera at its distance times the zoom
-    // (camera.ts, zoomStep: rung F.2 made the vendored file take its step
-    // from there, so at the inner bound the centre is carried ahead and
-    // the camera keeps moving, and over a surface the camera closes on it
-    // by the zoom's factor, the grab below); the view
-    // offset (applyOffset) is in the projection the ray is made from, so
-    // the ray is the pointer's with a panel open too.  A middle-button
-    // drag also dollies, and three r160 reads its pointer as (x, x)
-    // (OrbitControls handleMouseDownDolly): it would close in on a place
-    // nobody pointed at, so for that drag the zoom goes to the centre, as
-    // it always did.
+    // the orbit's centre (pointed at a drum and scrolled, the view once
+    // closed in on the model's middle and the drum left the screen).
+    // OrbitControls moves the camera down the pointer's ray, so what is
+    // under the pointer stays there, and puts the orbit's centre ahead of
+    // the camera at its distance times the zoom (camera.ts, zoomStep: 1.7.0
+    // made the vendored file take its step from there, so at the inner
+    // bound the centre is carried ahead and the camera keeps moving, and
+    // over a surface the camera closes on it by the zoom's factor, the grab
+    // below); the view offset (applyOffset) is in the projection the ray is
+    // made from, so the ray is the pointer's with a panel open too.  A
+    // middle-button drag also dollies, and three r160 reads its pointer as
+    // (x, x) (OrbitControls handleMouseDownDolly): it would close in on a
+    // place nobody pointed at, so for that drag the zoom goes to the
+    // centre, as it always did.
     this.controls.zoomToCursor = true;
     container.addEventListener(
       "pointerdown",
@@ -817,10 +815,10 @@ export class Viewer {
       },
       { capture: true, passive: true },
     );
-    // rung B.3: each turn OrbitControls takes (a drag, a finger, its
+    // 1.5.0: each turn OrbitControls takes (a drag, a finger, its
     // damping) goes about the pivot the user fixed (camera.ts, orbitAbout)
     this.controls.onOrbit = (dTheta, dPhi) => this.turnAboutPivot(dTheta, dPhi);
-    // rung F.2: a pan or a zoom toward the pointer takes its depth from
+    // 1.7.0: a pan or a zoom toward the pointer takes its depth from
     // what is under the pointer (camera.ts, the grab), so the point grabbed
     // stays under it
     this.controls.onGrab = (x, y) => this.grabDepth(x, y);
@@ -855,15 +853,14 @@ export class Viewer {
   /** The part of the canvas no panel covers (CSS pixels, from the
    *  canvas's top left; null: all of it), measured by main.ts whenever
    *  the panels or the window change (U-2).  Only kept: the next fit the
-   *  user asks for frames the model into it.  Until M.1 the view was
-   *  framed again here, so a panel opened or closed moved the model (the
-   *  owner's item 1). */
+   *  user asks for frames the model into it.  Until 1.2.0 the view was
+   *  framed again here, so a panel opened or closed moved the model. */
   setFree(free: Rect | null): void {
     this.free = free;
   }
 
   /** The window changed size (a resize, not a panel: the canvas is the
-   *  grid's, item 1): the view framed again into the free part as it is
+   *  grid's): the view framed again into the free part as it is
    *  now if `frame` (framing.ts: the camera not moved by hand), else its
    *  picture's centre kept where the last fit put it, scaled with the
    *  canvas. */
@@ -896,7 +893,7 @@ export class Viewer {
     const H = this.container.clientHeight || window.innerHeight;
     const o = this.offsetOn && this.fitFree ? viewOffset(W, H, this.fitFree) : { x: 0, y: 0 };
     // both cameras: the orthographic one's picture is centred where the
-    // perspective one's is (rung M.2)
+    // perspective one's is (1.2.0)
     for (const c of [this.camera, this.ortho]) {
       if (o.x === 0 && o.y === 0) c.clearViewOffset();
       else c.setViewOffset(W, H, o.x, o.y, W, H);
@@ -904,7 +901,7 @@ export class Viewer {
     }
   }
 
-  /** The orthographic view on or off (rung M.2; the View's Camera
+  /** The orthographic view on or off (1.2.0; the View's Camera
    *  section).  The camera's pose, target and distance stay as they are:
    *  the picture at the target is the same size in either (camera.ts,
    *  orthoHalfHeight), so the toggle changes only the perspective. */
@@ -1021,7 +1018,7 @@ export class Viewer {
     const P: [number, number, number] = [p.x, p.y, p.z];
     const T: [number, number, number] = [t.x, t.y, t.z];
     if (m.kind === "orbit") {
-      // about the pivot (rung B.3; at the centre with the target there,
+      // about the pivot (1.5.0; at the centre with the target there,
       // the keys' orbit as it was), the angles as camera.ts's orbit takes them
       const r = orbitAbout(P, T, this.pivotDisplay(), -m.across, -m.up);
       p.fromArray(r.pos);
@@ -1044,7 +1041,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  // ---- the pivot and the mouse's scheme (rung B.3) -----------------------------
+  // ---- the pivot and the mouse's scheme (1.5.0) -----------------------------
 
   /** The point the view turns about, in display units: the pivot fixed,
    *  or the model's centre. */
@@ -1114,14 +1111,14 @@ export class Viewer {
    *  pickWinner): on a body its surface point (pickBodyHit, what the
    *  ruler's surface snap takes: what is drawn, on the kept side of a
    *  section), on a cord the pointer's ray at the depth the cord's pick
-   *  reads (camera.ts, alongRayToDepth); on empty space the model's
-   *  centre.  Attempt 2's defect 1: bodies alone were asked, so a cord
-   *  drawn over a body put the pivot on the body behind it while the
-   *  tooltip at the same pixel named the cord.  Rung L.1: pickWinner gives
-   *  a cord hidden behind a drawn surface to that surface, at any opacity,
-   *  so the pivot goes on the surface seen; 1.7.1 put it on such a cord
-   *  (a wrap behind a flange, a cord seen through a part at 0.35) at the
-   *  cord's depth.  The camera does not move.  Returns where it went. */
+   *  reads (camera.ts, alongRayToDepth); on empty space the model's centre.
+   *  When bodies alone were asked, a cord drawn over a body put the pivot
+   *  on the body behind it while the tooltip at the same pixel named the
+   *  cord.  1.8.0: pickWinner gives a cord hidden behind a drawn surface to
+   *  that surface, at any opacity, so the pivot goes on the surface seen;
+   *  1.7.1 put it on such a cord (a wrap behind a flange, a cord seen
+   *  through a part at 0.35) at the cord's depth.  The camera does not
+   *  move.  Returns where it went. */
   fixPivotAt(clientX: number, clientY: number): "body" | "cord" | "centre" {
     const cord = this.pick(clientX, clientY);
     const body = this.pickBodyHit(clientX, clientY);
@@ -1135,10 +1132,10 @@ export class Viewer {
 
   /** The depth along the view (display units) of what is drawn under the
    *  pointer, as the hover and a double-click read it (pick.ts,
-   *  pickWinner: a body's surface, a cord's centre line; since rung L.1
+   *  pickWinner: a body's surface, a cord's centre line; since 1.8.0
    *  a cord hidden behind a drawn surface gives the surface's depth, where
    *  1.7.1 gave the hidden cord's), for the grab
-   *  (rung F.2: a pan or a zoom started there keeps that point under the
+   *  (1.7.0: a pan or a zoom started there keeps that point under the
    *  pointer); null over empty space, and in the orthographic view, where
    *  every depth moves alike on the screen and the picture's scale is the
    *  target's distance, so the vendored controls' own arithmetic is
@@ -1171,10 +1168,10 @@ export class Viewer {
     return [w.x, w.y, w.z];
   }
 
-  /** Reset view's: the pivot back at the model's centre, as a
-   *  double-click on empty space puts it (the ruling on attempt 1: not let
-   *  go, so after a pan the view still turns about the model's centre).
-   *  The camera is Reset view's to move, not this. */
+  /** Reset view's: the pivot back at the model's centre, as a double-click
+   *  on empty space puts it (not let go, so after a pan the view still
+   *  turns about the model's centre).  The camera is Reset view's to move,
+   *  not this. */
   resetPivot(): void {
     this.pivot = "centre";
   }
@@ -1372,7 +1369,7 @@ export class Viewer {
     this.ropes = [];
     this.ropeNodes = [];
     this.bodies = [];
-    // rung AH.7: a run's colours are its own
+    // 1.23.0: a run's colours are its own
     this.colourOv = null;
     this.current = null;
     this.hovered = null;
@@ -1380,7 +1377,7 @@ export class Viewer {
     // the marks were children of what was cleared, or of the world
     this.dropEventDrawn();
     this.dropRulerDrawn();
-    // freed, not only let go (rung M.5, the audit's A-3: a box drawn when
+    // freed, not only let go (1.2.0, audit.spec.ts A-3: a box drawn when
     // a run was cleared kept its geometry, one a run opened)
     this.dropBox("select");
     this.dropBox("event");
@@ -1394,7 +1391,7 @@ export class Viewer {
     this.sized.clear();
     this.dropGrid();
     // a new run's model: the pivot at its centre, as at load and as Reset
-    // view leaves it (B.3, the ruling on attempt 2)
+    // view leaves it (1.5.0)
     this.pivot = "centre";
     this.pivotUntil = 0;
     this.needsRender = true;
@@ -1434,16 +1431,16 @@ export class Viewer {
     this.up = this.upAxis ? new THREE.Vector3(...this.upAxis) : this.gravityUp.clone();
 
     for (const b of run.bodies) {
-      // the scene's colour when it gives one, the kind's otherwise (rung F.9)
+      // the scene's colour when it gives one, the kind's otherwise (1.7.0)
       const material = new THREE.MeshPhongMaterial({ color: bodyColour(b).colour!, side: THREE.DoubleSide });
       const object = new THREE.Group();
       object.name = b.name;
       this.world.add(object);
       this.bodies.push({ info: b, object, mesh: null, edges: null, material, visible: true, opacity: 1, faces: 0, glyphs: [], glyphMaterials: [] });
     }
-    // rung AC.9: a cylindrical's axis and a universal's axis_a too
+    // 1.19.0: a cylindrical's axis and a universal's axis_a too
     this.sectionBodies = run.bodies.map((b) => sectionBodyOf(b));
-    // rung AC.9: each body of more than one coordinate's joint, shaped at
+    // 1.19.0: each body of more than one coordinate's joint, shaped at
     // the scene's size when the view is fitted (fit, shapeJoints)
     this.jointInfo = [];
     run.bodies.forEach((b, i) => {
@@ -1481,34 +1478,34 @@ export class Viewer {
     const size = box.getSize(new THREE.Vector3());
     this.size = Math.max(size.x, size.y, size.z, 1e-6);
     // a spring the scene gives no size is drawn at a share of the scene's
-    // size (rung F.7, spring.ts coilSize): the size the view is framed by
+    // size (1.7.0, spring.ts coilSize): the size the view is framed by
     // now, so a refit over the run's stroke sizes it as the home view does
     if (this.springInfo.length) {
       this.springCoil = this.springInfo.map((sp) => coilSize(springLooks(sp), this.size));
       this.shapeSprings();
       this.laySprings(this.current);
     }
-    // a joint's mark likewise (rung AC.9: coords.ts jointMarkRadius)
+    // a joint's mark likewise (1.19.0: coords.ts jointMarkRadius)
     if (this.jointInfo.length) this.shapeJoints();
     // a coupling's radius the scene and its ratio cannot give is the
-    // viewer's share of this size too (rung U.7, coupling.ts pitchRadii)
+    // viewer's share of this size too (1.12.0, coupling.ts pitchRadii)
     if (this.couplingInfo.length) {
       this.shapeCouplings();
       this.layCouplings(this.current);
     }
     // a pin's size and a slot's length are the viewer's share of it too
-    // (rung W.7, pin.ts pinSize, slotLine)
+    // (1.13.0, pin.ts pinSize, slotLine)
     if (this.pinInfo.length) this.shapePins();
-    // and a contact's mark and its patches' reach (rung Y.8)
+    // and a contact's mark and its patches' reach (1.15.0)
     if (this.ctInfo.length) this.shapeContacts();
-    // and a law's follower's ball (rung Z.7)
+    // and a law's follower's ball (1.16.0)
     if (this.lwInfo.length) this.shapeLaws();
-    // and a force law's glyph, sized by the scene (rung AD.7)
+    // and a force law's glyph, sized by the scene (1.20.0)
     if (this.fInfo.length) this.layForces(this.current);
-    // and a stop's blocks, an unbounded face's by the scene (rung AH.1)
+    // and a stop's blocks, an unbounded face's by the scene (1.23.0)
     if (this.stInfo.length) this.layStops(this.current);
     if (this.ldInfo.length) this.layLoads(this.current);
-    // and a screw's helix length and a joint spring's coil (rung X.7)
+    // and a screw's helix length and a joint spring's coil (1.14.0)
     if (this.screwInfo.length) this.shapeScrews();
     if (this.jsInfo.length) this.shapeJointSprings();
     box.getCenter(this.centre);
@@ -1589,13 +1586,13 @@ export class Viewer {
     this.measureLoad(frames, true);
   }
 
-  /** A load's measures without its framing (framing.ts, `measure`): a
-   *  drum drawn from the scene widened to the run's take-offs, the
-   *  section's stroke (its range and centre) over the given frames.
-   *  Nothing the camera sees moves but what is drawn: the model's scale,
-   *  centre and grid stay (M.1's first verification's suggestion: under a
-   *  camera the user had moved, refit's measures waited with its
-   *  re-scale).  `stroke` false: the drums alone (refit's first step). */
+  /** A load's measures without its framing (framing.ts, `measure`): a drum
+   *  drawn from the scene widened to the run's take-offs, the section's
+   *  stroke (its range and centre) over the given frames.  Nothing the
+   *  camera sees moves but what is drawn: the model's scale, centre and
+   *  grid stay (1.2.0: under a camera the user had moved, refit's measures
+   *  once waited with its re-scale).  `stroke` false: the drums alone
+   *  (refit's first step). */
   measureLoad(frames: Frame[], stroke = true): void {
     this.widenDrums(frames);
     if (!stroke) return;
@@ -1720,7 +1717,7 @@ export class Viewer {
     this.frameView(CAMERA_HOME, animate);
   }
 
-  /** A standard view (F-4, rung N.6): the camera looking along -X, -Y or
+  /** A standard view (F-4, 1.1.0): the camera looking along -X, -Y or
    *  -Z of the world (`axis` 0, 1, 2) at the home distance, the model
    *  fitted into the part of the window no panel covers, as home() fits
    *  it; perspective, as every view is.  camera.ts's standardOffset says
@@ -1754,7 +1751,7 @@ export class Viewer {
    *  distance that fits the model's sphere into the free part of the
    *  window; the zoom bounded from there (U-8). */
   private frameView(dir: THREE.Vector3, animate = false): void {
-    // rung N.7: a view chosen by the user (Reset view, a standard view) is
+    // 1.1.0: a view chosen by the user (Reset view, a standard view) is
     // eased to (motion.ts) unless motion is reduced; the framing the app
     // does on its own (a run opened, the meshes in, a panel opened) is not:
     // the view is already where the eye is
@@ -1764,7 +1761,7 @@ export class Viewer {
     const r = this.radius || FIT_UNITS / 2;
     const H = this.container.clientHeight || window.innerHeight;
     this.offsetOn = true;
-    // the panels' places as they are now, kept for this framing (item 1)
+    // the panels' places as they are now, kept for this framing
     this.fitFree = this.free;
     this.applyOffset();
     const d = homeDistance(r, this.camera.fov, H, this.freeRect(), HOME_FILL);
@@ -1801,7 +1798,7 @@ export class Viewer {
     return this.ease ? this.ease.to : { position: this.camera.position.toArray(), target: this.controls.target.toArray() };
   }
 
-  /** The theme's colours (theme.ts, rung N.7): the background, the grid,
+  /** The theme's colours (theme.ts, 1.1.0): the background, the grid,
    *  every edge and glyph outline, and the cords laid again in the theme's
    *  ramp, slack, stored and route colours.  Nothing else is rebuilt: a
    *  colour is a uniform or a vertex attribute (P-3's lesson). */
@@ -1822,20 +1819,20 @@ export class Viewer {
     }
     this.scale = new TensionScale(this.peak, p.ramp, p.slack);
     this.layCables(this.current);
-    // the pins in the theme's colour, their mark measured on it (rung W.7)
+    // the pins in the theme's colour, their mark measured on it (1.13.0)
     if (this.pinInfo.length) this.shapePins();
-    // the contacts on the theme's ramp (rung Y.8)
+    // the contacts on the theme's ramp (1.15.0)
     if (this.ctInfo.length) this.shapeContacts();
-    // the laws on the theme's ramp (rung Z.7)
+    // the laws on the theme's ramp (1.16.0)
     if (this.lwInfo.length) this.shapeLaws();
-    // the force laws' hovered and chosen colours on the theme (rung AD.7)
+    // the force laws' hovered and chosen colours on the theme (1.20.0)
     if (this.fInfo.length) this.layForces(this.current);
-    // the stops on the theme's ramp and grey (rung AH.1)
+    // the stops on the theme's ramp and grey (1.23.0)
     if (this.stInfo.length) this.layStops(this.current);
     if (this.ldInfo.length) this.layLoads(this.current);
-    // the screws and joint springs in the theme's marks and ramp (rung X.7)
+    // the screws and joint springs in the theme's marks and ramp (1.14.0)
     if (this.screwInfo.length) this.layScrews(this.current);
-    // the joints' marks in the bodies' colours (rung AC.9)
+    // the joints' marks in the bodies' colours (1.19.0)
     if (this.jointInfo.length) this.layJoints(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
     // the marks in the theme's colours
@@ -1844,7 +1841,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** The colours chosen for the session in Components (rung AH.7,
+  /** The colours chosen for the session in Components (1.23.0,
    *  partchoices.ts viewerColours: each row's by index, null where none is
    *  chosen), drawn over every other rule of their kinds; null drops them
    *  all.  Every part is coloured again where it is (nothing is framed or
@@ -1866,7 +1863,7 @@ export class Viewer {
       this.paintMark(b, i);
     }
     this.layCables(this.current);
-    // a twisted segment and its runners in their cord's (rung AH.7, attempt 2)
+    // a twisted segment and its runners in their cord's (1.23.0)
     if (this.twistInfo.length) this.layTwists(this.current);
     if (this.springInfo.length) this.laySprings(this.current);
     if (this.couplingInfo.length) this.layCouplings(this.current);
@@ -1890,20 +1887,20 @@ export class Viewer {
     return c ? { colour: c, source: "session" } : null;
   }
 
-  /** Body `i`'s colour as drawn: a session's (rung AH.7), else the scene's
+  /** Body `i`'s colour as drawn: a session's (1.23.0), else the scene's
    *  or its kind's (theme.ts bodyColour). */
   private bodyUse(i: number): ColourUse {
     const b = this.bodies[i];
     return this.ov("bodies", i) ?? (b ? bodyColour(b.info) : { colour: this.palette.spring, source: "viewer" });
   }
 
-  /** Spring `k`'s colour as drawn: a session's (rung AH.7), else the
+  /** Spring `k`'s colour as drawn: a session's (1.23.0), else the
    *  scene's or the viewer's (theme.ts springColour). */
   private springUse(k: number): ColourUse {
     return this.ov("springs", k) ?? springColour(this.springInfo[k]?.color, this.palette);
   }
 
-  /** Pin or slot `k`'s colour: a session's (rung AH.7), else the
+  /** Pin or slot `k`'s colour: a session's (1.23.0), else the
    *  palette's (the scene gives a pin none). */
   private pinBase(k: number): string {
     return this.ov("pins", k)?.colour ?? this.palette.pin;
@@ -2063,7 +2060,7 @@ export class Viewer {
       const m = new THREE.Mesh(new THREE.SphereGeometry(g.radius, 16, 12), b.material);
       m.position.copy(centre);
       m.name = `${b.info.name}:${g.role}`;
-      // a body's marker never under MIN_MARKER_PX in radius (rung M.2;
+      // a body's marker never under MIN_MARKER_PX in radius (1.2.0;
       // round 4: about 2 px in the reference faults run, under the cords
       // through it); a cord's knot stays its cord's size
       if (g.role === "marker") this.sizeOnScreen(m, g.radius, MIN_MARKER_PX, false);
@@ -2078,9 +2075,9 @@ export class Viewer {
       return m;
     }
     // a wrap or a drum: a see-through cylinder and its dashed outline, in
-    // the scene's colour for it where it gives one (rung AH.5), its body's
+    // the scene's colour for it where it gives one (1.23.0), its body's
     // otherwise
-    // rung AH.7: the body's colour as its row draws it (a session colour
+    // 1.23.0: the body's colour as its row draws it (a session colour
     // chosen for it, partchoices.ts)
     const bodyColoured = g.colour === null || g.colour === undefined;
     const base = g.colour ?? this.bodyUse(this.bodies.indexOf(b)).colour!;
@@ -2203,26 +2200,26 @@ export class Viewer {
     this.centreCache = null;
     this.rangeCache = null;
     this.updateClip();
-    // a spring on it hidden or shown with it (rung E.3)
+    // a spring on it hidden or shown with it (1.6.0)
     if (this.springInfo.length) this.laySprings(this.current);
-    // a twisted tube on it too (rung J.6)
+    // a twisted tube on it too (1.9.0)
     if (this.twistInfo.length) this.layTwists(this.current);
-    // a coupling's side on it (rung U.7)
+    // a coupling's side on it (1.12.0)
     if (this.couplingInfo.length) this.layCouplings(this.current);
-    // a pin or slot on it (rung W.7)
+    // a pin or slot on it (1.13.0)
     if (this.pinInfo.length) this.layPins(this.current);
-    // a contact on it (rung Y.8)
+    // a contact on it (1.15.0)
     if (this.ctInfo.length) this.layContacts(this.current);
-    // a law on it (rung Z.7)
+    // a law on it (1.16.0)
     if (this.lwInfo.length) this.layLaws(this.current);
-    // a force law on it (rung AD.7)
+    // a force law on it (1.20.0)
     if (this.fInfo.length) this.layForces(this.current);
-    // a stop's face on it (rung AH.1)
+    // a stop's face on it (1.23.0)
     if (this.stInfo.length) this.layStops(this.current);
     if (this.ldInfo.length) this.layLoads(this.current);
-    // its screw's pitch line, its joint spring's coil (rung X.7)
+    // its screw's pitch line, its joint spring's coil (1.14.0)
     if (this.screwInfo.length) this.layScrews(this.current);
-    // its joint's mark (rung AC.9)
+    // its joint's mark (1.19.0)
     if (this.jointInfo.length) this.layJoints(this.current);
     if (this.jsInfo.length) this.layJointSprings(this.current);
   }
@@ -2253,13 +2250,13 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** Cord `j` drawn: its row's box and its symbol (rung AN.8, the scene's
+  /** Cord `j` drawn: its row's box and its symbol (2.0.0, the scene's
    *  `draw` and the cords' switch) both leave it on. */
   private cableShown(j: number): boolean {
     return this.cableVisible[j] !== false && shown(this.sym.cords, j);
   }
 
-  /** The symbols' mask (rung AN.8, symbols.ts): every kind laid again at
+  /** The symbols' mask (2.0.0, symbols.ts): every kind laid again at
    *  the frame shown, nothing framed again (the camera is not touched). */
   setSymbols(mask: SymbolMask): void {
     this.sym = mask;
@@ -2383,7 +2380,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** The cords' summaries again, the same cords (rung AH.7: "Parts drawn"
+  /** The cords' summaries again, the same cords (1.23.0: "Parts drawn"
    *  as the rule sizes them, partchoices.ts ruleSized, a belt's `width`
    *  set aside), the frame shown laid again; nothing is framed. */
   setCableInfo(cables: CableInfo[]): void {
@@ -2441,7 +2438,7 @@ export class Viewer {
         j,
         inp: {
           nodes, diameter: d, points, tension, turns,
-          // a belt laid closed (rung AB.7)
+          // a belt laid closed (1.18.0)
           closed: info.closed === true,
           pose: (i) => this.poseAt(f, i),
           chord: d > 0 ? CHORD_FRACTION * (d / 2) : this.size * 1e-5,
@@ -2474,7 +2471,7 @@ export class Viewer {
     const stored: RGB = [0, 0, 0];
     new THREE.Color(this.palette.stored).toArray(stored);
     const routeOnly = f === null;
-    // rung F.7: every tube at its true size (times the width control); the
+    // 1.7.0: every tube at its true size (times the width control); the
     // hairline carries the colour where it is under a couple of pixels
     // (updateHairlines).  The pixel at the target sizes the event's sleeve.
     this.pixelM = this.pixelMetres();
@@ -2487,22 +2484,22 @@ export class Viewer {
       if (!r) return;
       const info = this.cableInfo[j];
       // a cord with no diameter in its scene gets the line only (r0 = 0);
-      // rung AH.6: one the scene gives a `width` a band that wide, its
+      // 1.23.0: one the scene gives a `width` a band that wide, its
       // diameter (or a share of its width) thick, its width along its
       // path's plane's normal (rope.ts cordSection, bandAcross)
       const sec = cordSection(info?.diameter, info ? decodeDisplay("cable", info).width : null);
       const r0 = cordRadius(sec.radius, this.thickness);
       const band = sec.half === null ? null : { half: cordRadius(sec.half, this.thickness), across: bandAcross(r.points) };
       this.cordR0[j] = r0;
-      // one look a cable a frame (rung B.2): its colour from its peak
+      // one look a cable a frame (1.5.0): its colour from its peak
       // segment tension, slack only when all of it is, the stored
       // colour only for a cable wholly wound; the radius r0 throughout
       const look = cableLook(this.scale, r.tA, r.tB, r.kind, routeOnly);
       this.cordLook[j] = look;
-      // by the scene's colour (rung F.9) when the View says so or there is
+      // by the scene's colour (1.7.0) when the View says so or there is
       // no frame, the route's grey where the scene gives none; by its
       // tension's look otherwise, as before
-      // rung AH.7: a colour chosen for its row first
+      // 1.23.0: a colour chosen for its row first
       const use = this.ov("cables", j) ?? cableColour(info?.color, this.cableBy, routeOnly, this.palette);
       const own: RGB | null = use.colour === null ? null : new THREE.Color(use.colour).toArray([0, 0, 0]) as RGB;
       const c = own ?? (look.kind === "route" ? route : look.kind === "stored" ? stored : look.colour);
@@ -2531,33 +2528,33 @@ export class Viewer {
     this.applyCordClip();
     // the springs with the cords: the same frame, the same pixel size
     this.laySprings(f);
-    // the couplings with them (rung U.7)
+    // the couplings with them (1.12.0)
     this.layCouplings(f);
-    // and the pins and slots (rung W.7)
+    // and the pins and slots (1.13.0)
     this.layPins(f);
-    // and the contacts (rung Y.8)
+    // and the contacts (1.15.0)
     this.layContacts(f);
-    // and the laws (rung Z.7)
+    // and the laws (1.16.0)
     this.layLaws(f);
-    // and the force laws (rung AD.7)
+    // and the force laws (1.20.0)
     this.layForces(f);
-    // and the stops (rung AH.1)
+    // and the stops (1.23.0)
     this.layStops(f);
-    // and the loads' arrows (rung AN.11)
+    // and the loads' arrows (2.0.0)
     if (this.ldInfo.length) this.layLoads(f);
-    // and the screws and joint springs (rung X.7)
+    // and the screws and joint springs (1.14.0)
     this.layScrews(f);
-    // and the joints of more than one coordinate (rung AC.9)
+    // and the joints of more than one coordinate (1.19.0)
     this.layJoints(f);
     this.layJointSprings(f);
-    // the twisted tubes with them (rung J.6), before the event's mark: a
-    // sleeve's runners are where its event marks (rung K.8)
+    // the twisted tubes with them (1.9.0), before the event's mark: a
+    // sleeve's runners are where its event marks (1.10.0)
     this.layTwists(f);
-    // the event's place on its cord, laid with it (rung M.2)
+    // the event's place on its cord, laid with it (1.2.0)
     if (this.eventMark?.cable !== null && this.eventMark?.cable !== undefined) this.layEventMark();
   }
 
-  /** How the cables are coloured (rung F.9): by their tension (a run's
+  /** How the cables are coloured (1.7.0): by their tension (a run's
    *  main reading, the default) or by the scene's colours. */
   setCableColouring(by: CableColouring): void {
     if (by === this.cableBy) return;
@@ -2570,7 +2567,7 @@ export class Viewer {
     return this.cableBy;
   }
 
-  /** For the tests (rung F.9): each body's, cable's and spring's colour as
+  /** For the tests (1.7.0): each body's, cable's and spring's colour as
    *  drawn now ("#rrggbb"; a cable's its first segment's, null where it is
    *  not laid), and each body's marks. */
   get drawnColours(): { bodies: string[]; cables: (string | null)[]; springs: (string | null)[]; marks: { edges: string; selection: string; event: string }[] } {
@@ -2588,13 +2585,13 @@ export class Viewer {
     };
   }
 
-  /** For the tests (rung F.9): the selection box's colour as drawn, or null. */
+  /** For the tests (1.7.0): the selection box's colour as drawn, or null. */
   get selectBoxColour(): string | null {
     return this.selectBox ? "#" + (this.selectBox.material as THREE.LineBasicMaterial).color.getHexString() : null;
   }
 
-  /** The scene's springs to draw (rung E.3, 1.6.0; spring.ts), laid at
-   *  the frame shown.  Each coil's size is fixed here (rung F.7, issue
+  /** The scene's springs to draw (1.6.0; spring.ts), laid at
+   *  the frame shown.  Each coil's size is fixed here (1.7.0, issue
    *  0002): the scene's diameter, wire and turns where `/api/nodes?springs=1
    *  &looks=1` gives them, the viewer's rule for the others (coilSize: a
    *  share of the scene's size, never of the spring's length at the lay).
@@ -2609,7 +2606,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** Each spring's drawn form and sizes (rung AN.9, spring.ts formSize):
+  /** Each spring's drawn form and sizes (2.0.0, spring.ts formSize):
    *  its form, or a coil; a strut's barrel by the rule from its rest
    *  length at the lay, or its ends' distance at the scene's poses where
    *  none is known, so the barrel keeps its length as the ends move. */
@@ -2635,13 +2632,13 @@ export class Viewer {
   /** Every spring's coil at a frame (null: the scene's poses), each end
    *  placed by its body's pose as a node is, into one tube mesh in the
    *  theme's spring colour; the wire at its true diameter times the width
-   *  control (rung F.7, camera.ts cordRadius), the hairline along the
+   *  control (1.7.0, camera.ts cordRadius), the hairline along the
    *  coil's centre line where the wire is under a couple of pixels. */
   private laySprings(f: Frame | null): void {
     const t = this.springTubes;
     t.clear();
     // a spring on a body hidden is hidden with it, as the body's glyphs
-    // are, and one hidden from its row (rung F.5) is not drawn or picked
+    // are, and one hidden from its row (1.7.0) is not drawn or picked
     this.springAt = this.springInfo.map((s, k) => (this.springVisible[k] === false || !shown(this.sym.springs, k) ? null : springEnds(s, (i) => (this.bodies[i]?.visible === false ? null : this.poseAt(f, i)))));
     this.springVerts = this.springInfo.map(() => 0);
     if (!this.springInfo.length && !this.springMesh) {
@@ -2649,7 +2646,7 @@ export class Viewer {
       return;
     }
     // each in the scene's colour where it gives one, the theme's magenta
-    // otherwise (rung F.9); the hovered spring (rung F.5: its row or its
+    // otherwise; the hovered spring (both 1.7.0; its row or its
     // coil under the pointer) moved away from the background until it is
     // told from its own colour (components.ts, springMarkColour), and the
     // other way where that runs out (a white spring on black)
@@ -2663,7 +2660,7 @@ export class Viewer {
       const c = sh.points;
       const own = this.springUse(k).colour!;
       const col = rgb(k === this.springMarked ? springMarkColour(this.palette, own) : own);
-      // each segment at its own radius (rung AN.9: a strut's barrel and rod), the width control's
+      // each segment at its own radius (2.0.0: a strut's barrel and rod), the width control's
       // factor on each; a leaf a band its width across
       const radii = sh.radii.map((r) => cordRadius(r, this.thickness));
       const cs = radii.map(() => col);
@@ -2724,11 +2721,11 @@ export class Viewer {
     }
     this.springMesh.geometry.setDrawRange(0, t.indices);
     this.applyCordClip();
-    // the cord or the coil selected (rung F.8), laid with them
+    // the cord or the coil selected (1.7.0), laid with them
     this.layChosen();
   }
 
-  // ---- the couplings (rung U.7, 1.12.0; coupling.ts) ---------------------------
+  // ---- the couplings (1.12.0; coupling.ts) ---------------------------
 
   /** The scene's couplings to draw (`/api/nodes?couplings=1`), in its
    *  order, which is the run's series' (the server refuses a file whose
@@ -2748,7 +2745,7 @@ export class Viewer {
    *  and the scene's size (coupling.ts pitchRadii, couplingShape). */
   private shapeCouplings(): void {
     const lay = (i: number): ReturnType<Viewer["poseAt"]> => this.poseAt(null, i);
-    // rung AN.10: each drawn as its kind, where the scene places it
+    // 2.0.0: each drawn as its kind, where the scene places it
     this.couplingKinds = this.couplingInfo.map((c) => drawnKind(c, lay));
     this.couplingPlaced = this.couplingInfo.map((c, k) => placed(c, lay, this.couplingKinds[k]!.kind));
     this.couplingRadii = this.couplingPlaced.map((c, k) => pitchRadii(c, lay, this.size, this.couplingKinds[k]!.kind));
@@ -2757,12 +2754,12 @@ export class Viewer {
   }
 
   /** Whether coupling `k`'s axes cross at the lay (its teeth not drawn;
-   *  the tooltip says so, rung AH.5). */
+   *  the tooltip says so, 1.23.0). */
   couplingCrossedOf(k: number): boolean {
     return this.couplingCrossed[k] ?? false;
   }
 
-  /** Coupling `k`'s colour: the scene's where it gives one (rung AH.5),
+  /** Coupling `k`'s colour: the scene's where it gives one (1.23.0),
    *  the palette's brass otherwise (theme.ts couplingColour). */
   private couplingBase(k: number): string {
     return (this.ov("couplings", k) ?? couplingColour(this.palette, this.couplingInfo[k]?.display?.color)).colour!;
@@ -2813,7 +2810,7 @@ export class Viewer {
     this.couplingAt = this.couplingInfo.map((_, k) => {
       if (this.couplingVisible[k] === false) return null;
       const lines: V3[][] = [];
-      // rung AN.8: each side's symbol (the scene's draw, the default on its body, the switch)
+      // 2.0.0: each side's symbol (the scene's draw, the default on its body, the switch)
       const [onA, onB] = this.sym.couplings[k] ?? [true, true];
       const info = this.couplingInfo[k];
       for (const side of this.couplingSides[k] ?? []) {
@@ -2822,7 +2819,7 @@ export class Viewer {
         const pose = this.poseAt(f, side.body);
         if (pose) lines.push(...sideAt(side, pose));
       }
-      // rung AN.10: a belt's two spans, tangent to both pulleys where they are at the frame,
+      // 2.0.0: a belt's two spans, tangent to both pulleys where they are at the frame,
       // drawn while both pulleys are
       const pc = this.couplingPlaced[k];
       if (this.couplingKinds[k]?.kind === "belt" && pc && onA && onB && this.bodies[pc.body_a_index ?? -1]?.visible !== false && this.bodies[pc.body_b_index ?? -1]?.visible !== false) {
@@ -2870,19 +2867,19 @@ export class Viewer {
   }
 
   /** The scene's size (its largest extent, m) the rule's sizes are shares
-   *  of (rung AN.10: the read-out's sizes, readout.ts sizeWords). */
+   *  of (2.0.0: the read-out's sizes, readout.ts sizeWords). */
   sceneSize(): number {
     return this.size;
   }
 
   /** Force law `k`'s length at the scene's lay (m; 0 not known): a
-   *  damper's rule barrel is a share of it (rung AN.10, forcelaw.ts
+   *  damper's rule barrel is a share of it (2.0.0, forcelaw.ts
    *  forceSizeWords). */
   forceLayOf(k: number): number {
     return this.fLay[k] ?? 0;
   }
 
-  /** Coupling `k` as drawn (rung AN.10): its kind and whose, and the
+  /** Coupling `k` as drawn (2.0.0): its kind and whose, and the
    *  coupling with its pitch points where the scene places its gears (the
    *  read-out's sizes, coupling.ts couplingSizesLine); null where there is
    *  none. */
@@ -2974,7 +2971,7 @@ export class Viewer {
     return { coupling: chosen.k, depth: chosen.depth, front: COUPLING_PICK_DEPTH, radius: radiusPx * this.pixelAtDepth(Math.max(chosen.depth, 0)), offPx: chosen.offPx, radiusPx, ends };
   }
 
-  /** For the tests (rung U.7): each coupling as drawn at the frame shown:
+  /** For the tests (1.12.0): each coupling as drawn at the frame shown:
    *  its name, its radii and where they came from, its polylines (the
    *  world, m; null: not drawn), where its teeth mesh, its colour, and
    *  the selected one's mark (its colour, opacity and width). */
@@ -2989,7 +2986,7 @@ export class Viewer {
         const lines = this.couplingAt[k] ?? null;
         return {
           name: c.name,
-          // rung AN.10: what it is drawn as, and whose
+          // 2.0.0: what it is drawn as, and whose
           kind: this.couplingKinds[k] ?? null,
           radii: this.couplingRadii[k] ?? { a: null, b: null },
           lines,
@@ -3005,7 +3002,7 @@ export class Viewer {
     };
   }
 
-  /** Coupling `k`'s drawn points on screen (the popup's anchor, rung L.4's
+  /** Coupling `k`'s drawn points on screen (the popup's anchor, 1.8.0's
    *  form for a line): every point of its lines, null where behind the
    *  camera. */
   couplingAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
@@ -3023,7 +3020,7 @@ export class Viewer {
     return out;
   }
 
-  // ---- the screws and the joint springs (rung X.7, 1.14.0; screw.ts, jointspring.ts)
+  // ---- the screws and the joint springs (1.14.0; screw.ts, jointspring.ts)
 
   /** The scene's screws to draw (`/api/nodes?screws=1`, screw.ts screwsOf),
    *  each its pitch line in its body's frame, laid at the frame shown from
@@ -3085,7 +3082,7 @@ export class Viewer {
     this.screwNow.forEach((at, k) => {
       if (!at) return;
       const s = this.screwInfo[k]!;
-      // rung AE.5: chosen against its own body, as a joint's mark is
+      // 1.21.0: chosen against its own body, as a joint's mark is
       const m = this.ownLineMarks(s.index);
       const c = rgbOf(s.index === this.hovered ? m.hovered : m.line);
       const n0 = pos.length;
@@ -3107,7 +3104,7 @@ export class Viewer {
 
   /** A screw's pitch line's colour: chosen against its body's as drawn
    *  (its kind's or its scene's: theme.ts bodyColour), as a joint's mark
-   *  is since rung AE.5 (`ownLineMarks`); before it, the body's colour. */
+   *  is since 1.21.0 (`ownLineMarks`); before it, the body's colour. */
   private screwColour(k: number): string {
     return this.ownLineMarks(this.screwInfo[k]?.index ?? -1).line;
   }
@@ -3165,7 +3162,7 @@ export class Viewer {
    *  wireHit's rule a block at a time (the reach HOVER_PIXELS + COUPLING_PX
    *  / 2 from outside a block's area over the background, COUPLING_PX / 2
    *  inside it or over a body), the one
-   *  in front of those (pick.ts chooseSegment), as pickLines (rung AH.6). */
+   *  in front of those (pick.ts chooseSegment), as pickLines (1.23.0). */
   private pickWires(wires: ([V3, V3][][] | null)[], clientX: number, clientY: number): { k: number; offPx: number; radiusPx: number; depth: number } | null {
     if (!wires.some((w) => w !== null)) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -3183,7 +3180,7 @@ export class Viewer {
     const P: [number, number] = [clientX - rect.left, clientY - rect.top];
     // a body drawn filled under the pointer keeps the area between the
     // edges (pick.ts, the drum's precedent).  Asked only of a wire with an
-    // edge within the pick's reach (rung AN.11): the body's ray costs a
+    // edge within the pick's reach (2.0.0): the body's ray costs a
     // pointer move most of its time on a large run (r4's load arrow made it
     // 18 ms a move, features.spec F-3's bound 16), and a wire farther than
     // the reach is no hit whether a body is under the pointer or not (the
@@ -3229,7 +3226,7 @@ export class Viewer {
     return cands[chooseSegment(cands).index]!;
   }
 
-  /** For the tests (rung X.7): each screw as drawn at the frame shown: its
+  /** For the tests (1.14.0): each screw as drawn at the frame shown: its
    *  name and body, its helix's first and last points, its spoke (the
    *  world, m; null: not drawn), its point count, radius and turns, its
    *  colour, and whether it is drawn marked as chosen. */
@@ -3249,7 +3246,7 @@ export class Viewer {
     });
   }
 
-  // ---- the joints of more than one coordinate (rung AC.9) ----
+  // ---- the joints of more than one coordinate (1.19.0) ----
 
   /** Each joint's mark at the scene's size (coords.ts jointMark,
    *  jointMarkRadius) in its two bodies' frames, then laid at the frame. */
@@ -3299,7 +3296,7 @@ export class Viewer {
     this.jointNow.forEach((segs, k) => {
       if (!segs) return;
       const j = this.jointInfo[k]!;
-      // rung AE.5: chosen against its own body (theme.ts jointMarkColours)
+      // 1.21.0: chosen against its own body (theme.ts jointMarkColours)
       const c = rgbOf(j.body === this.hovered ? this.jointHoverColour(k) : this.jointColour(k));
       for (const [a, b] of segs) {
         pos.push(...a, ...b);
@@ -3319,11 +3316,11 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** A joint's mark's colours (rung AE.5): chosen against its body's
-   *  colour as drawn (theme.ts bodyColour, jointMarkColours), so the mark
-   *  shows on its own body in either theme, whatever its kind; before
-   *  AE.5 it was the body's colour itself (AC.9's note 3: the gimbal's
-   *  cross lost on the olive Platform in the dark theme). */
+  /** A joint's mark's colours (1.21.0): chosen against its body's colour as
+   *  drawn (theme.ts bodyColour, jointMarkColours), so the mark shows on
+   *  its own body in either theme, whatever its kind; before 1.21.0 it was
+   *  the body's colour itself, and the gimbal's cross was lost on the olive
+   *  Platform in the dark theme. */
   private jointMarks(k: number): { line: string; hovered: string } {
     return this.ownLineMarks(this.jointInfo[k]?.body ?? -1);
   }
@@ -3339,7 +3336,7 @@ export class Viewer {
   }
 
   /** The colours of a line drawn over its own body `i` (a joint's mark, a
-   *  screw's pitch line; rung AE.5): theme.ts jointMarkColours on the
+   *  screw's pitch line; 1.21.0): theme.ts jointMarkColours on the
    *  body's colour as drawn; the palette's spring colour for a body that
    *  is not there. */
   private ownLineMarks(i: number): { line: string; hovered: string } {
@@ -3359,7 +3356,7 @@ export class Viewer {
     return { joint: hit.k, body, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: [body] };
   }
 
-  /** For the tests (rung AC.9): each joint as drawn at the frame shown: its
+  /** For the tests (1.19.0): each joint as drawn at the frame shown: its
    *  body, kind, parent (-1: the world), its segments in the world (the
    *  parent's half then its own; null: not drawn), how many are its
    *  parent's, its colour, the mark's radius, and whether it is drawn
@@ -3391,7 +3388,7 @@ export class Viewer {
   }
 
   private shapeJointSprings(): void {
-    // rung AN.9: each by its form (jointspring.ts jointSpringSegments), segments in its body's frame
+    // 2.0.0: each by its form (jointspring.ts jointSpringSegments), segments in its body's frame
     this.jsForm = this.jsInfo.map((js) => jointFormSize(js, this.size));
     this.jsShape = this.jsInfo.map((js, k) => jointSpringSegments(js, this.jsForm[k]!));
     this.layJointSprings(this.current);
@@ -3414,7 +3411,7 @@ export class Viewer {
    *  moment is not read. */
   private jointSpringColour(k: number, f: Frame | null): string {
     const js = this.jsInfo[k]!;
-    // rung AH.7: a colour chosen for its row first, over its moment's
+    // 1.23.0: a colour chosen for its row first, over its moment's
     const own = this.ov("jointSprings", k);
     if (own) return own.colour!;
     const m = f?.jointSprings?.moment[this.jsSeries(k)];
@@ -3525,10 +3522,10 @@ export class Viewer {
     return { jointSpring: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: b === null ? [] : [b] };
   }
 
-  /** For the tests (rung X.7): each joint spring as drawn at the frame
+  /** For the tests (1.14.0): each joint spring as drawn at the frame
    *  shown: its centre (its joint's point placed by its body's pose), its
    *  coil's first point and point count (null: not drawn), its colour, its
-   *  coil's size, and (rung AN.9) its drawn form and its segments' points
+   *  coil's size, and (2.0.0) its drawn form and its segments' points
    *  (two a segment, in the world); and the selected one's mark. */
   jointSpringsDrawn(): {
     springs: { name: string; centre: V3 | null; first: V3 | null; points: number; colour: string | null; diameter: number; wire: number; turns: number; form: string | null; segments: V3[] }[];
@@ -3562,7 +3559,7 @@ export class Viewer {
       });
   }
 
-  // ---- the force laws (rung AD.7, 1.20.0; forcelaw.ts) ---------------------------------
+  // ---- the force laws (1.20.0; forcelaw.ts) ---------------------------------
 
   /** The scene's force laws to draw (`/api/nodes?forces=1&looks=1`,
    *  forcelaw.ts forcesOf) and each one's colour (theme.ts forceLawColour:
@@ -3630,7 +3627,7 @@ export class Viewer {
         lines: g.lines,
         ends,
         dot: g.dot,
-        // rung AH.7: a colour chosen for its row first
+        // 1.23.0: a colour chosen for its row first
         colour: this.ov("forces", k)?.colour ?? this.fColours[k] ?? this.palette.spring,
         force: typeof force === "number" && Number.isFinite(force) ? force : null,
         length: typeof length === "number" && Number.isFinite(length) ? length : null,
@@ -3714,7 +3711,7 @@ export class Viewer {
     return { force: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
   }
 
-  /** For the tests (rung AD.7): each force law as drawn at the frame shown:
+  /** For the tests (1.20.0): each force law as drawn at the frame shown:
    *  its glyph's polylines and its two points (the world, m; null: not
    *  drawn), its dot, its colour, the force and length it was drawn for;
    *  and the selected one's mark. */
@@ -3771,7 +3768,7 @@ export class Viewer {
     return ends ? forceGlyph(info, ends[0], ends[1], this.size, this.fLay[k] ?? 0).dot : null;
   }
 
-  // ---- the stops (rung AH.1, 1.23.0; stop.ts) --------------------------------------------
+  // ---- the stops (1.23.0; stop.ts) --------------------------------------------
 
   /** The scene's stops to draw (`/api/nodes?stops=1`, stop.ts stopsOf), and
    *  each one's largest |force| over the frames loaded (the store's
@@ -3822,8 +3819,8 @@ export class Viewer {
     const i = this.stSeries(k);
     const raw = i >= 0 ? f?.joints?.force[i] : undefined;
     const force = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
-    // rung AH.6: the scene's colour where it gives one (theme.ts stopColour)
-    // rung AH.7: a colour chosen for its row before the scene's
+    // 1.23.0: the scene's colour where it gives one (theme.ts stopColour)
+    // 1.23.0: a colour chosen for its row before the scene's
     const own = (this.ov("stops", k) ?? stopColourOf(true, this.palette, this.stInfo[k]?.display?.color)).colour;
     if (own !== null) return { colour: own, force };
     const share = stopShare(force, i >= 0 ? this.stPeaks?.()[i] : undefined);
@@ -3844,13 +3841,13 @@ export class Viewer {
     this.stNow = this.stInfo.map((info, k) => {
       if (this.stVisible[k] === false) return null;
       const drawn = stopDrawn(info, this.size, pose);
-      // rung AN.8: each face's block as its symbol says (the scene's draw, the default on its
+      // 2.0.0: each face's block as its symbol says (the scene's draw, the default on its
       // body, the switch)
       const [onA, onB] = this.sym.stops[k] ?? [true, true];
       const d = { a: onA ? drawn.a : null, b: onB ? drawn.b : null };
       if (!d.a && !d.b) return null;
       const lines = [...(d.a?.lines ?? []), ...(d.b?.lines ?? [])];
-      // each face's block apart (rung AH.6): the pick's area is a block's
+      // each face's block apart (1.23.0): the pick's area is a block's
       const blocks = [d.a?.lines, d.b?.lines].filter((l): l is V3[][] => l !== undefined);
       const centres = [d.a?.centre, d.b?.centre].filter((c): c is V3 => c !== undefined);
       return { lines, blocks, centres, ...this.stopColour(k, f) };
@@ -3883,7 +3880,7 @@ export class Viewer {
       }
     }
     this.applyCordClip();
-    // its event's dot with it (rung AH.1), as the force law's
+    // its event's dot with it (1.23.0), as the force law's
     if (this.eventMark?.stop !== undefined) this.layEventMark();
     this.needsRender = true;
   }
@@ -3921,12 +3918,12 @@ export class Viewer {
   }
 
   /** The stop whose blocks' edges are nearest the pointer, picked in front
-   *  of everything as drawn; its two bodies its ends.  Since rung AH.6 (the
-   *  owner's ruling 3 on AH.1, a part is picked where it is drawn) a block
-   *  is a wireframe: its edges are found within the pick's reach from
-   *  outside its area over the background and only where drawn inside it
-   *  or over a body (pick.ts wireHit), so the body seen through or between
-   *  the blocks keeps the area between their edges. */
+   *  of everything as drawn; its two bodies its ends.  Since 1.23.0 (a part
+   *  is picked where it is drawn) a block is a wireframe: its edges are
+   *  found within the pick's reach from outside its area over the
+   *  background and only where drawn inside it or over a body (pick.ts
+   *  wireHit), so the body seen through or between the blocks keeps the
+   *  area between their edges. */
   pickStop(clientX: number, clientY: number): { stop: number; depth: number; front: number; radius: number; offPx: number; radiusPx: number; ends: number[] } | null {
     const blocks = this.stNow.map((at) => {
       if (!at) return null;
@@ -3943,7 +3940,7 @@ export class Viewer {
     return { stop: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
   }
 
-  /** For the tests (rung AH.1): each stop as drawn at the frame shown: its
+  /** For the tests (1.23.0): each stop as drawn at the frame shown: its
    *  blocks' polylines and their faces' centres (the world, m; null: not
    *  drawn), its colour and the force it was drawn for; and the selected
    *  one's mark. */
@@ -3987,7 +3984,7 @@ export class Viewer {
       });
   }
 
-  // ---- the loads (rung AN.11, 2.0.0's item 4; loads.ts) -----------------------------------
+  // ---- the loads (2.0.0; loads.ts) ------------------------------------------
 
   /** The scene's loads to draw (`/api/nodes?loads=1`, loads.ts loadsOf)
    *  and the run's largest load they are drawn against (loads.ts peakLoad
@@ -4015,7 +4012,7 @@ export class Viewer {
   }
 
   /** A load's colour: the one chosen for the session in Components (its
-   *  row's picker, attempt 4: the loads a section of the colour choices),
+   *  row's picker: the loads a section of the colour choices),
    *  else the scene's `color`, else the loads' colour, the corner's gravity
    *  arrow's (the scene's other load). */
   loadColour(k: number): string {
@@ -4141,7 +4138,7 @@ export class Viewer {
     return { load: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends: bi === null || bi === undefined ? [] : [bi] };
   }
 
-  /** For the tests (rung AN.11): each load as drawn at the frame shown: its
+  /** For the tests (2.0.0): each load as drawn at the frame shown: its
    *  arrow's tip, tail, length and lines (the world, m; null: not drawn),
    *  its colour as drawn, and the scale and peak it was drawn against. */
   loadsDrawn(): {
@@ -4169,7 +4166,7 @@ export class Viewer {
     };
   }
 
-  // ---- the laws (rung Z.7, 1.16.0; law.ts) ----------------------------------------------
+  // ---- the laws (1.16.0; law.ts) ----------------------------------------------
 
   /** The scene's laws to draw (`/api/nodes?laws=1`, law.ts lawsOf), whether
    *  each one's `body_a` is a slide (its copies move along its axis, not
@@ -4262,7 +4259,7 @@ export class Viewer {
    *  the palette's coupling colour in a scene alone or where its force is
    *  not read (theme.ts lawColour). */
   private lawColour(k: number, f: Frame | null): string {
-    // rung AH.7: a colour chosen for its row first, over its force's
+    // 1.23.0: a colour chosen for its row first, over its force's
     const own = this.ov("laws", k);
     if (own) return own.colour!;
     const i = this.lwSeries(k);
@@ -4289,7 +4286,7 @@ export class Viewer {
       const sh = this.lwShape[k];
       const at = sh ? lawAt(sh, l, this.poseAt(f, l.body_a_index!), this.poseAt(f, l.body_b_index!)) : null;
       if (!at) return null;
-      // rung AN.8: the profile and the follower's point as their symbols say
+      // 2.0.0: the profile and the follower's point as their symbols say
       const [profile, point] = this.sym.laws[k] ?? [true, true];
       if (!profile && !point) return null;
       const i = this.lwSeries(k);
@@ -4335,7 +4332,7 @@ export class Viewer {
         m.group.visible = false;
         return;
       }
-      // rung AN.10: the scene's `size` across where it gives one, else the rule's
+      // 2.0.0: the scene's `size` across where it gives one, else the rule's
       // (LAW_POINT_SCENE_FRACTION of the scene in radius: law.ts lawMarkSize)
       const r = lawMarkSize(this.lwInfo[k] ?? {}, this.size).value / 2;
       const base = at.open ? this.palette.slack : at.colour;
@@ -4401,9 +4398,9 @@ export class Viewer {
     return { law: hit.k, depth: hit.depth, front: COUPLING_PICK_DEPTH, radius: hit.radiusPx * this.pixelAtDepth(Math.max(hit.depth, 0)), offPx: hit.offPx, radiusPx: hit.radiusPx, ends };
   }
 
-  /** For the tests (rung Z.7): each law as drawn at the frame shown: its
+  /** For the tests (1.16.0): each law as drawn at the frame shown: its
    *  profile's polylines (the world, m; null: not drawn), its follower's
-   *  point, its colour and its ball's and (rung AN.10) its ball's radius
+   *  point, its colour and its ball's and (2.0.0) its ball's radius
    *  in the world before the screen's least, whether it is open, the force
    *  and gap it was drawn for; and the selected one's mark. */
   lawsDrawn(): {
@@ -4450,7 +4447,7 @@ export class Viewer {
       });
   }
 
-  // ---- the contacts (rung Y.8, 1.15.0; contact.ts) --------------------------------
+  // ---- the contacts (1.15.0; contact.ts) --------------------------------
 
   /** The scene's contacts to draw (`/api/nodes?contacts=1`, contact.ts
    *  contactsOf), and each one's largest normal force over the frames
@@ -4561,17 +4558,17 @@ export class Viewer {
       const normal = fc.normal[i];
       const point = fc.point[i];
       const peak = this.ctPeaks?.()[i];
-      // rung AN.10: the scene's `size` across at its largest force, where it gives one
+      // 2.0.0: the scene's `size` across at its largest force, where it gives one
       const r = markRadius(this.size, normal, peak, c.sizes?.size ?? null);
       if (r === null || !point || !point.every(Number.isFinite)) return null;
       const share = forceShare(normal, peak) ?? 1;
-      // rung AH.6: the scene's colour where it gives one (contact.ts
+      // 1.23.0: the scene's colour where it gives one (contact.ts
       // markColour), the ramp at its share otherwise; its size its force's
       const ramp = (x: number): string => {
         const rgb = new TensionScale(1, this.palette.ramp, this.palette.slack).colour(x);
         return "#" + new THREE.Color(rgb[0], rgb[1], rgb[2]).getHexString();
       };
-      // rung AH.7: a colour chosen for its row first
+      // 1.23.0: a colour chosen for its row first
       return { point, radius: r, colour: this.ov("contacts", k)?.colour ?? markColour(c, share, ramp), normal: normal! };
     });
     this.ctMarks.forEach((m, k) => {
@@ -4701,7 +4698,7 @@ export class Viewer {
     return { contact: chosen.k, depth: chosen.depth, front: COUPLING_PICK_DEPTH, radius: chosen.radiusPx * this.pixelAtDepth(Math.max(chosen.depth, 0)), offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
   }
 
-  /** For the tests (rung Y.8): each contact as drawn at the frame shown:
+  /** For the tests (1.15.0): each contact as drawn at the frame shown:
    *  its name, its mark's centre (the world, m; null: not drawn), its
    *  radius at the frame (m, before the least size on screen) and as
    *  drawn, its colour, the normal force it was drawn for; the outlines'
@@ -4737,7 +4734,7 @@ export class Viewer {
   }
 
   /** Contact `k`'s mark's centre and its edge on screen (the popup's
-   *  anchor, rung L.4's form): its centre and four points round it, null
+   *  anchor, 1.8.0's form): its centre and four points round it, null
    *  where behind the camera; none where it is not drawn. */
   contactAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
     const at = this.ctNow[k];
@@ -4753,7 +4750,7 @@ export class Viewer {
     });
   }
 
-  // ---- the pins and slots (rung W.7, 1.13.0; pin.ts) ------------------------------
+  // ---- the pins and slots (1.13.0; pin.ts) ------------------------------
 
   /** The scene's pins and slots to draw (`/api/nodes?pins=1`, pin.ts
    *  pinsOf: the pins then the slots), in the order of the run's series
@@ -4768,7 +4765,7 @@ export class Viewer {
     this.shapePins();
   }
 
-  /** Each pin's mesh at its size (the scene's `diameter`, rung AH.5, or
+  /** Each pin's mesh at its size (the scene's `diameter`, 1.23.0, or
    *  the viewer's share of the scene) and each slot's line, or its walls,
    *  in its body_b's frame (pin.ts pinSizeOf, slotLine, slotLines), then
    *  laid at the frame. */
@@ -4784,7 +4781,7 @@ export class Viewer {
       const { diameter, length } = pinSizeOf(p, this.size);
       return this.pinMesh(diameter / 2, length, this.palette.pin, 1, MARK_ORDER - 1, PIN_MIN_PX);
     });
-    // rung AH.7: each pin's own colour (a session's, else the palette's),
+    // 1.23.0: each pin's own colour (a session's, else the palette's),
     // set as it is laid
     this.layPins(this.current);
   }
@@ -4793,7 +4790,7 @@ export class Viewer {
    *  the pin's axis each frame; drawn over the bodies (no depth test): a
    *  pin lies inside the two links' meshes at the joint, where a
    *  depth-tested pin is never seen, as a coupling's pitch circle lies
-   *  inside its gear (rung U.7). */
+   *  inside its gear (1.12.0). */
   private pinMesh(r: number, len: number, colour: string, opacity: number, order: number, px: number): THREE.Mesh {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 24, 1), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true, opacity }));
     m.renderOrder = order;
@@ -4806,7 +4803,7 @@ export class Viewer {
   }
 
   /** The selection's mark made for pin `k`'s size (each pin its own since
-   *  rung AH.5, a scene's `diameter`): PIN_MARK_RADII times the pin, and
+   *  1.23.0, a scene's `diameter`): PIN_MARK_RADII times the pin, and
    *  its least size on screen the pin's times PIN_MARK_RADII, so a pin held
    *  at its least size zoomed out is still marked round it.  Made again
    *  only when the size changes. */
@@ -4887,7 +4884,7 @@ export class Viewer {
         m.visible = false;
         return;
       }
-      // rung AH.7: a colour chosen for its row before the palette's
+      // 1.23.0: a colour chosen for its row before the palette's
       const base = this.pinBase(k);
       (m.material as THREE.MeshBasicMaterial).color.set(k === this.pinMarked ? springMarkColour(this.palette, base) : base);
       this.placePin(m, at);
@@ -4900,7 +4897,7 @@ export class Viewer {
     const pos: number[] = [];
     const col: number[] = [];
     const rgbOf = (c: string): RGB => new THREE.Color(c).toArray([0, 0, 0]) as RGB;
-    // a slot's walls where the scene gives its diameter (rung AH.5), its
+    // a slot's walls where the scene gives its diameter (1.23.0), its
     // line otherwise
     const drawnLines = (at: { line: [V3, V3] | null; walls: [V3, V3][] | null }): [V3, V3][] => at.walls ?? (at.line ? [at.line] : []);
     this.pinNow.forEach((at, k) => {
@@ -5001,7 +4998,7 @@ export class Viewer {
         if (d <= rpx + HOVER_PIXELS) cands.push({ k, offPx: d, radiusPx: rpx, depth });
       }
       // picked where it is drawn: its walls where the scene gives its
-      // diameter (rung AH.5), its line otherwise
+      // diameter (1.23.0), its line otherwise
       for (const l of at.walls ?? (at.line ? [at.line] : [])) {
         const L0 = screen(l[0]);
         const L1 = screen(l[1]);
@@ -5018,7 +5015,7 @@ export class Viewer {
     return { pin: chosen.k, depth: chosen.depth, front: COUPLING_PICK_DEPTH, radius: chosen.radiusPx * this.pixelAtDepth(Math.max(chosen.depth, 0)), offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
   }
 
-  /** For the tests (rung W.7): each pin and slot as drawn at the frame
+  /** For the tests (1.13.0): each pin and slot as drawn at the frame
    *  shown: its name and kind, its pin's centre and axis (the world, m;
    *  null: not drawn), its drawn radius and length (m), a slot's line, its
    *  `point_b` placed by body_b's pose (a pin's), its colour; and the
@@ -5054,7 +5051,7 @@ export class Viewer {
     };
   }
 
-  /** Pin `k`'s drawn points on screen (the popup's anchor, rung L.4's form
+  /** Pin `k`'s drawn points on screen (the popup's anchor, 1.8.0's form
    *  for a line): its pin's ends and centre and a slot's line's ends, null
    *  where behind the camera. */
   pinAnchorPoints(k: number): ({ x: number; y: number } | null)[] {
@@ -5071,10 +5068,10 @@ export class Viewer {
     });
   }
 
-  /** The scene's twisted segments to draw (rung J.6, 1.9.0; twist.ts), in
+  /** The scene's twisted segments to draw (1.9.0; twist.ts), in
    *  `/api/nodes?twists=1`'s order, which is the run's series' (the server
    *  refuses a file whose `meta.twists` is not the scene's), and its
-   *  runners (rung K.8, runner.ts `runnersOf`, the runners' series'
+   *  runners (1.10.0, runner.ts `runnersOf`, the runners' series'
    *  order likewise).  Nothing is framed again: the tubes join the view as
    *  drawn, as the springs do. */
   setTwists(list: TwistInfo[], runners: RunnerInfo[] = []): void {
@@ -5088,7 +5085,7 @@ export class Viewer {
    *  the lay), cord by cord (runner.ts `sleeveFrames`): placed by its
    *  nodes' bodies' poses, a runner at its place along its guide from the
    *  frame's series and its angle chained from the segment before it
-   *  (rung K.8), its twist and length the frame's series (a frame without
+   *  (1.10.0), its twist and length the frame's series (a frame without
    *  them draws none of its cord's tubes: no silent lay in their place),
    *  its slack's folds over its own span (`foldPlan`), its colour by its
    *  stretch or its cord's or its cord's row's for the session
@@ -5206,7 +5203,7 @@ export class Viewer {
     this.runnerMesh = null;
   }
 
-  /** Each runner at the frame (rung K.8): its place (`places`, by its
+  /** Each runner at the frame (1.10.0): its place (`places`, by its
    *  cord's index and its node's, from `sleeveFrames`), the tube's axis
    *  and basis there (the segment ending at it), and a collar round the
    *  tube at it (runner.ts `collarMesh`, COLLAR_RADII of the tube's
@@ -5216,8 +5213,8 @@ export class Viewer {
   private layRunners(places: Map<string, V3>): void {
     this.dropRunnerMesh();
     this.runnerAt = this.runnerInfo.map((r) => {
-      // its cord drawn: the row's box and the cords' symbol (AN.8's verifier's note 8: the
-      // rule here, not only through layTwists' places)
+      // its cord drawn: the row's box and the cords' symbol (the rule here,
+      // not only through layTwists' places)
       if (!runnerShown(r, this.cableVisible) || !this.cableShown(r.cable_index)) return null;
       const place = places.get(`${r.cable_index}:${r.node}`);
       const k = this.twistInfo.findIndex((t) => t.cable_index === r.cable_index && t.segment + 1 === r.node);
@@ -5255,7 +5252,7 @@ export class Viewer {
     this.world.add(this.runnerMesh);
   }
 
-  /** The runner nearest the pointer on screen (rung K.8; picked as a
+  /** The runner nearest the pointer on screen (1.10.0; picked as a
    *  twisted tube is, `pickTwist`): within its collar's radius on screen
    *  of its place on the axis, plus the pick's reach; of those the one in
    *  front.  The collar is drawn over the tube, so a runner under the
@@ -5294,7 +5291,7 @@ export class Viewer {
     return a && info ? { info, place: a.place } : null;
   }
 
-  /** For the tests (rung K.8): each runner as drawn at the frame shown:
+  /** For the tests (1.10.0): each runner as drawn at the frame shown:
    *  its name, cord and node, its place in the world (null: not drawn),
    *  its place along the axis from the tube's centre, the collar's centre,
    *  radius and colour, and the collars' vertices uploaded. */
@@ -5308,7 +5305,7 @@ export class Viewer {
     };
   }
 
-  /** The twisted tubes marked (rung J.7, 1.9.0): the one the event chosen
+  /** The twisted tubes marked (1.9.0): the one the event chosen
    *  is on (eventmark.ts `twist`) in the event's colour, and each one the
    *  selected cable carries (a twisted segment is selected as its cord) in
    *  the selection's, each a cage of lines round the wall as drawn at the
@@ -5351,7 +5348,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** For the tests (rung J.7): the twisted tubes' marks as drawn, each its
+  /** For the tests (1.9.0): the twisted tubes' marks as drawn, each its
    *  tube, whether the event's or the selection's, its radius (the world,
    *  m), its colour and opacity as drawn and the tube's colour it was
    *  measured on. */
@@ -5363,7 +5360,7 @@ export class Viewer {
     });
   }
 
-  /** The twisted tube nearest the pointer on screen (rung J.6; pick.ts,
+  /** The twisted tube nearest the pointer on screen (1.9.0; pick.ts,
    *  cordOrSpring), as a spring's coil is picked (pickSpring): on its axis
    *  between its two tie points' places, within its drawn radius (its
    *  folds' crests included) on screen plus the pick's reach; of those the
@@ -5420,7 +5417,7 @@ export class Viewer {
     return at && colour && info ? { info, at, colour } : null;
   }
 
-  /** For the tests (rung J.6): each twisted segment as drawn at the frame
+  /** For the tests (1.9.0): each twisted segment as drawn at the frame
    *  shown: its cord, its axis's ends (null: not drawn), its frame's twist,
    *  turn, reach, lengths, stretch, slack and the fibres' pitch, its folds,
    *  its colour and where it came from, fibre 0's points (the e2e suite
@@ -5454,7 +5451,7 @@ export class Viewer {
     });
   }
 
-  /** Spring `k` shown or hidden (rung F.5: its row's box in the column). */
+  /** Spring `k` shown or hidden (1.7.0: its row's box in the column). */
   setSpringVisible(k: number, on: boolean): void {
     if (k < 0 || k >= this.springInfo.length) return;
     this.springVisible[k] = on;
@@ -5462,7 +5459,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** Spring `k` marked as hovered (rung F.5: its row pointed at, or its
+  /** Spring `k` marked as hovered (1.7.0: its row pointed at, or its
    *  coil under the pointer; null: none), drawn in the mark's colour. */
   setSpringMark(k: number | null): void {
     if (k === this.springMarked) return;
@@ -5476,7 +5473,7 @@ export class Viewer {
     return this.springMarked;
   }
 
-  /** The spring nearest the pointer on screen (rung E.3; pick.ts,
+  /** The spring nearest the pointer on screen (1.6.0; pick.ts,
    *  cordOrSpring): picked on the line between its ends, within its coil's
    *  radius on screen plus the pick's reach (HOVER_PIXELS), as a cord is;
    *  of those the pointer is on as drawn, the one in front.  Its depth and
@@ -5521,11 +5518,11 @@ export class Viewer {
     return { spring: chosen.k, length, depth: chosen.depth, radius: chosen.radius, offPx: chosen.offPx, radiusPx: chosen.radiusPx, ends };
   }
 
-  /** For the tests: each spring as drawn (rung E.3): its name, its ends in
+  /** For the tests: each spring as drawn (1.6.0): its name, its ends in
    *  the world (null: not drawn), its coil's outer radius (m: the helix's
-   *  plus half the drawn wire, rung F.7), the coil's middle point (the
+   *  plus half the drawn wire, 1.7.0), the coil's middle point (the
    *  world, m), which the tests look for on screen; the coil as drawn
-   *  (rung F.7: its sizes and where they came from, the wire's drawn
+   *  (1.7.0: its sizes and where they came from, the wire's drawn
    *  radius, its centre line's points) and its hairline's segments. */
   springsDrawn(): { name: string; ends: [V3, V3] | null; radius: number; meshRadius: number; middle: V3 | null; vertices: number; size: CoilSize | null; wireRadius: number; line: number[]; hairline: number; form: string | null; radii: number[]; band: number | null }[] {
     const hairBy = this.hairBySpring();
@@ -5535,7 +5532,7 @@ export class Viewer {
       const wireRadius = z ? cordRadius(z.wire / 2, this.thickness) : 0;
       let middle: V3 | null = null;
       let line: number[] = [];
-      // rung AN.9: its tube by its form, each segment's radius as drawn, a leaf's band half width
+      // 2.0.0: its tube by its form, each segment's radius as drawn, a leaf's band half width
       let radii: number[] = [];
       let band: number | null = null;
       const sh = e ? this.springShape(k, e) : null;
@@ -5567,19 +5564,19 @@ export class Viewer {
     });
   }
 
-  /** Spring `k`'s drawn form and its sizes (rung AN.9, spring.ts
+  /** Spring `k`'s drawn form and its sizes (2.0.0, spring.ts
    *  formSize), for the tooltip; null for none. */
   springFormSize(k: number): FormSize | null {
     return this.springForm[k] ?? null;
   }
 
-  /** Joint spring `k`'s drawn form and its sizes (rung AN.9), for the
+  /** Joint spring `k`'s drawn form and its sizes (2.0.0), for the
    *  tooltip; null for none. */
   jointSpringFormSize(k: number): FormSize | null {
     return this.jsForm[k] ?? null;
   }
 
-  /** Spring `k`'s coil as drawn (rung F.7: its sizes and where they came
+  /** Spring `k`'s coil as drawn (1.7.0: its sizes and where they came
    *  from), for the tooltip; null for none. */
   springSize(k: number): CoilSize | null {
     return this.springCoil[k] ?? null;
@@ -5596,7 +5593,7 @@ export class Viewer {
     });
   }
 
-  /** The hairline laid again (rung F.7): every cord's and spring's segment
+  /** The hairline laid again (1.7.0): every cord's and spring's segment
    *  whose tube is under HAIRLINE_BELOW_PX on screen at the segment's own
    *  depth (camera.ts, hairlineShown), in its colour.  Called before each
    *  render; does the work only when the cords or springs were laid again
@@ -5617,7 +5614,7 @@ export class Viewer {
       view[i] = now[i]!;
     }
     if (this.hair) this.hair.material.resolution.set(W, H);
-    // the couplings' lines are screen-space too (rung U.7)
+    // the couplings' lines are screen-space too (1.12.0)
     for (const l of [this.couplingLines, this.couplingMarkLines, this.pinLines, this.pinMarkLines]) l?.material.resolution.set(W, H);
     if (same) return;
     this.hairDirty = false;
@@ -5691,7 +5688,7 @@ export class Viewer {
     this.hair.visible = j > 0;
   }
 
-  /** For the tests (rung F.7): the hairline's segments drawn, all and of
+  /** For the tests (1.7.0): the hairline's segments drawn, all and of
    *  the cords; each cable's (by the summary's order) and each spring's. */
   hairlines(): { segments: number; cords: number; springs: number; byCable: number[]; bySpring: number[]; width: number } {
     this.updateHairlines();
@@ -5766,7 +5763,7 @@ export class Viewer {
     const A = [0, 0];
     const B = [0, 0];
     const reach = HOVER_PIXELS * HOVER_PIXELS;
-    // every drawn segment within the pick's reach (rung M.3: of those the
+    // every drawn segment within the pick's reach (1.2.0: of those the
     // pointer is on as drawn, the one in front; pick.ts, chooseSegment)
     const near: { k: number; t: number; d2: number }[] = [];
     for (let k = 0; k < this.segCount; k++) {
@@ -5829,7 +5826,7 @@ export class Viewer {
     return { cable, segment, place, where: describePlace(place, nodes), tension: T, stored, depth, radius, ends, drum, offPx: Math.sqrt(best), radiusPx, under: chosen.under };
   }
 
-  /** The body under the pointer (rung N.6, F-3): the nearest visible
+  /** The body under the pointer (1.1.0, F-3): the nearest visible
    *  mesh or glyph a ray through the pixel meets, on the kept side of a
    *  section (a part cut away is not there to point at).  Lines (edges,
    *  outlines) are not hit: they are drawn on the surfaces that are. */
@@ -5856,7 +5853,7 @@ export class Viewer {
     const targets: THREE.Object3D[] = [];
     this.bodies.forEach((b, i) => {
       // what is not drawn is not picked: a body hidden by its box, or at
-      // opacity 0 (rung M.5, the audit's A-2: the relay's Frame plate at 0
+      // opacity 0 (1.2.0, view.spec.ts A-2: the relay's Frame plate at 0
       // took the pointer from the lift seen through it)
       if (!b.visible || !(b.opacity > 0)) return;
       b.object.traverse((o) => {
@@ -5886,12 +5883,12 @@ export class Viewer {
     this.hovered = hovered;
     this.selected = selected;
     this.bodies.forEach((b, i) => this.paintMark(b, i));
-    // a screw's pitch line marked with its body (rung X.7)
+    // a screw's pitch line marked with its body (1.14.0)
     if (this.screwInfo.length) this.layScrews(this.current);
-    // a joint's mark with its body (rung AC.9)
+    // a joint's mark with its body (1.19.0)
     if (this.jointInfo.length) this.layJoints(this.current);
-    // the body chosen boxed (rung M.2; rounds 1 and 3: only its row was
-    // marked, the lightened surface lost on a small or hidden part)
+    // the body chosen boxed (1.2.0: when only its row was marked, the
+    // lightened surface was lost on a small or hidden part)
     if (was !== selected) {
       this.dropBox("select");
       if (selected !== null) this.selectBox = this.markBox(selected, this.marksOf(selected).selection);
@@ -5899,7 +5896,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  // ---- the marks (rung M.2) ------------------------------------------------
+  // ---- the marks (1.2.0) ------------------------------------------------
 
   /** A box round body `i` as drawn (its mesh, glyphs and marker, in its own
    *  frame, a margin out), a child of its object so it follows its pose;
@@ -5954,7 +5951,7 @@ export class Viewer {
     if (this.selectBox && this.selected !== null) (this.selectBox.material as THREE.LineBasicMaterial).color.set(this.marksOf(this.selected).selection);
     const eb = this.eventMark?.body;
     if (this.eventBox && eb !== null && eb !== undefined) (this.eventBox.material as THREE.LineBasicMaterial).color.set(this.marksOf(eb).event);
-    // the selected cable's or spring's sleeve too (rung F.9: it kept the
+    // the selected cable's or spring's sleeve too (1.7.0: it kept the
     // theme it was laid in until the frame moved)
     if (this.chosenDrawn) paintMark(this.chosenDrawn.material as THREE.MeshBasicMaterial, this.chosenSleeveMark());
     const ec = this.eventMark?.cable;
@@ -5979,13 +5976,13 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** The cable or spring selected (rung F.8, selection.ts; null: none, or
+  /** The cable or spring selected (1.7.0, selection.ts; null: none, or
    *  a body, which setMarks boxes): marked as a selected body is, in the
    *  theme's selection colour over everything - a see-through sleeve over
-   *  the cord's drawn line or the coil's (the event sleeve's form, M.2),
+   *  the cord's drawn line or the coil's (the event sleeve's form, 1.2.0),
    *  this many times the wire's drawn radius and never under
    *  MARK_SLEEVE_PX across at the orbit target, so it shows on the tube
-   *  close up and over the hairline at the home view (F.7), and the cord's
+   *  close up and over the hairline at the home view (1.7.0), and the cord's
    *  tension colour still reads through it.  It follows the frame shown
    *  (laid with the springs, after the cords: laySprings). */
   setChosenLine(sel: { kind: "cable" | "spring"; index: number } | null): void {
@@ -6016,7 +6013,7 @@ export class Viewer {
 
   /** A cable's or a spring's points as drawn now (the world, metres) and
    *  its wire's drawn radius, or null where it is not drawn: the selected
-   *  line's sleeve (chosenPoints) and the popup's anchor (rung L.4,
+   *  line's sleeve (chosenPoints) and the popup's anchor (1.8.0,
    *  lineAnchorPoints) from the one place. */
   private linePoints(c: { kind: "cable" | "spring"; index: number }): { points: ArrayLike<number>; r0: number } | null {
     if (c.kind === "cable") {
@@ -6026,7 +6023,7 @@ export class Viewer {
     const e = this.springAt[c.index];
     const sh = e ? this.springShape(c.index, e) : null;
     if (!e || !sh) return null;
-    // its widest segment (rung AN.9: a strut's barrel), so the sleeve covers the whole tube
+    // its widest segment (2.0.0: a strut's barrel), so the sleeve covers the whole tube
     return { points: sh.points, r0: cordRadius(Math.max(...sh.radii), this.thickness) };
   }
 
@@ -6035,7 +6032,7 @@ export class Viewer {
     const at = this.chosenPoints();
     if (!at) return;
     // the selection colour, moved the least step that shows over the
-    // line's colour as it is drawn now, a tube or the hairline (rung F.9,
+    // line's colour as it is drawn now, a tube or the hairline (1.7.0,
     // theme.ts cordMarks); a cord by its tension measured on the colour
     // its load gives it at this frame
     const sel = this.chosenSleeveMark();
@@ -6062,7 +6059,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** The selected cable's or spring's sleeve as drawn (rung F.9): its
+  /** The selected cable's or spring's sleeve as drawn (1.7.0): its
    *  colour, its opacity and which it is (theme.ts lineMarkOn). */
   private chosenSleeveMark(): LineMark {
     const c = this.chosenLine;
@@ -6084,7 +6081,7 @@ export class Viewer {
     return hairlineShown(r0, this.pixelM) ? "hairline" : "tube";
   }
 
-  /** Cable `j`'s marks (rung F.9, theme.ts cordMarks): the selection's
+  /** Cable `j`'s marks (1.7.0, theme.ts cordMarks): the selection's
    *  sleeve and the event's sleeve and dot, measured on the colour its cord
    *  is drawn in now (the scene's, the route's grey, or its tension's at
    *  the frame shown), as a tube or as the hairline. */
@@ -6100,7 +6097,7 @@ export class Viewer {
     const m = this.chosenDrawn;
     if (!m) return null;
     const u = m.userData.chosen as { kind: string; index: number; radius: number; segments: number };
-    // what the sleeve was measured on (rung F.9): a cable's colour as
+    // what the sleeve was measured on (1.7.0): a cable's colour as
     // drawn, a spring's own, as a tube or the hairline
     const z = u.kind === "spring" ? this.springCoil[u.index] : undefined;
     const under =
@@ -6148,25 +6145,25 @@ export class Viewer {
   private layEventMark(): void {
     this.dropEventDrawn();
     const m = this.eventMark;
-    // a coupling's event (coupling_band, rung U.7): the dot where its teeth
+    // a coupling's event (coupling_band, 1.12.0): the dot where its teeth
     // mesh at the frame shown, in the event's colour measured on the
     // coupling's (theme.ts cordMarks, as a cord's dot is)
-    // a loop's event (loop_singular, rung W.7): the dot at its first
+    // a loop's event (loop_singular, 1.13.0): the dot at its first
     // pin's joined point at the frame shown, measured on the pin's colour
-    // a joint spring's travel (spring_travel, rung X.7): the dot at its
+    // a joint spring's travel (spring_travel, 1.14.0): the dot at its
     // coil's centre at the frame shown, measured on its colour now
-    // a contact's event (contact_close, contact_open, contact_past, rung
-    // Y.8): the dot at its contact point at the frame shown (the run's, open
-    // or closed), measured on its mark's colour (the ramp's peak where it is
+    // a contact's event (contact_close, contact_open, contact_past,
+    // 1.15.0): the dot at its contact point at the frame shown (the run's,
+    // open or closed), measured on its mark's colour (the ramp's peak where it is
     // not drawn)
-    // a law's event (law_open, law_close, law_past, rung Z.7): the dot at
+    // a law's event (law_open, law_close, law_past, 1.16.0): the dot at
     // the follower's point at the frame shown (body_b's pose, drawn or
     // hidden), measured on its profile's colour (the ramp's peak where it
     // is not drawn)
-    // a force law's event (magnet_release, bumper_strike, rung AD.7): the
+    // a force law's event (magnet_release, bumper_strike, 1.20.0): the
     // dot at its glyph's own place at the frame shown (drawn or hidden),
     // measured on its kind's colour
-    // a stop's event (joint_past_stop, rung AH.1): the dot at face a's
+    // a stop's event (joint_past_stop, 1.23.0): the dot at face a's
     // centre placed by body_a's pose at the frame shown (stop.ts stopDot,
     // drawn or hidden), measured on its colour at that frame
     if (m?.stop !== undefined) {
@@ -6241,7 +6238,7 @@ export class Viewer {
     if (!rope) return;
     const nodes = this.ropeNodes[m.cable] ?? null;
     let segs = markedSegments(m, rope.place, rope.places, nodes);
-    // a sleeve's segment (rung K.8): its own chords, between the vertices
+    // a sleeve's segment (1.10.0): its own chords, between the vertices
     // of the runners the solve put at its ends (runner.ts segmentChords)
     const own = this.runnerInfo.map((r, k) => ({ r, at: this.runnerAt[k] })).filter((x) => x.r.cable_index === m.cable).sort((a, b) => a.r.node - b.r.node);
     if (m.twist !== undefined && m.segment !== null && own.length) {
@@ -6252,13 +6249,13 @@ export class Viewer {
         segs = segs.filter((s) => s >= from && s < to);
       }
     }
-    // the event's colour measured on the cord's (rung F.9, cordMarks): a
+    // the event's colour measured on the cord's (1.7.0, cordMarks): a
     // cable in the event's own colour gets a sleeve and dot that show on it
     const marks = this.cordMarksOf(m.cable);
     const ev = marks.event;
     const colour: RGB = [0, 0, 0];
     new THREE.Color(ev.colour).toArray(colour);
-    // a runner's event (runner_end, rung K.8): the dot at its place at the
+    // a runner's event (runner_end, 1.10.0): the dot at its place at the
     // frame shown, where the solve has moved it along its guide
     if (m.runner !== undefined) {
       const at = this.runnerAt[m.runner];
@@ -6294,11 +6291,11 @@ export class Viewer {
       sleeve.userData.segments = segs;
       sleeve.userData.chosenAs = ev.chosen;
       // the drawn points it covers (the world, metres), for a framing of
-      // the event (rung M.5, eventParts)
+      // the event (1.2.0, eventParts)
       sleeve.userData.points = segs.flatMap((j) => [0, 1].map((e) => [rope.points[3 * (j + e)]!, rope.points[3 * (j + e) + 1]!, rope.points[3 * (j + e) + 2]!]));
       this.world.add(sleeve);
       this.eventDrawn.push(sleeve);
-      // a belt's slip (rung AB.7, eventmark.ts `pulley`): its dot at the
+      // a belt's slip (1.18.0, eventmark.ts `pulley`): its dot at the
       // pulley as well, below
       if (!m.pulley) return;
     }
@@ -6351,7 +6348,7 @@ export class Viewer {
       eventBox: boxOf(this.eventBox, this.eventMark?.body ?? null),
       eventSegments: sleeve ? [...(sleeve.userData.segments as number[])] : null,
       eventDot: dotM ? dotM.position.toArray() : null,
-      // the sleeve's or the dot's colour as drawn (rung F.9)
+      // the sleeve's or the dot's colour as drawn (1.7.0)
       eventCordColour: on instanceof THREE.Mesh ? "#" + (on.material as THREE.MeshBasicMaterial).color.getHexString() : null,
       // its opacity and which it is (the palette's, a step, or ink or
       // paper; theme.ts lineMarkOn), so the tests measure it as seen
@@ -6365,7 +6362,7 @@ export class Viewer {
 
   /** The chosen event's mark as drawn now, as points of the world
    *  (metres), by part: its body box's corners, its sleeve's points, its
-   *  dot (rung M.5: what a framing of the event fits; eventframe.ts,
+   *  dot (1.2.0: what a framing of the event fits; eventframe.ts,
    *  eventFramePoints). */
   eventParts(): MarkParts {
     const d = this.marksDrawn();
@@ -6383,7 +6380,7 @@ export class Viewer {
     return this.size;
   }
 
-  /** The camera framed on a sphere of the world (metres; rung M.5, a
+  /** The camera framed on a sphere of the world (metres; 1.2.0, a
    *  chosen event framed by the user): looking from where it looks now,
    *  the sphere's centre at the centre of the part of the view no panel
    *  covers and the sphere filling it as the home view fills it with the
@@ -6415,7 +6412,7 @@ export class Viewer {
     }
   }
 
-  /** For the tests (rung AH.9): each body's surface drawn as a mesh (its
+  /** For the tests (1.23.0): each body's surface drawn as a mesh (its
    *  STL, or the shape the scene gives it, shape.ts), at the frame shown:
    *  its triangles, its material's colour ("#rrggbb"), whether it is shown
    *  and clipped by the section, and its vertices' least and greatest
@@ -6464,7 +6461,7 @@ export class Viewer {
     return out;
   }
 
-  // ---- the ruler (rung M.2, ruler.ts) ----------------------------------------
+  // ---- the ruler (1.2.0, ruler.ts) ----------------------------------------
 
   /** A world point (metres) in body `i`'s own frame at the frame shown,
    *  and back: a ruler's point on a body follows it. */
@@ -6553,20 +6550,20 @@ export class Viewer {
     this.posesOf(this.current).forEach((p, i) => {
       const b = this.bodies[i];
       // a body at opacity 0 is not drawn, so nothing of it snaps (the pick's
-      // rule, pickBodyHit; M.5's verifier, L-1: the surface stopped at C-1,
-      // the frame point did not)
+      // rule, pickBodyHit; in 1.2.0 the surface snap stopped there and the
+      // frame point did not)
       if (b?.visible && b.opacity > 0) out.push({ kind: "frame", world: p.origin, body: i, label: `the frame of ${b.info.name}` });
     });
     this.cableInfo.forEach((c, j) => {
       if (!this.cableShown(j)) return;
       const pts: ArrayLike<number> = this.current ? (this.current.cables[j]?.points ?? []) : (c.route ?? []).flat();
-      // a closed cord's repeated last point is not offered (rung AE.5)
+      // a closed cord's repeated last point is not offered (1.21.0)
       cordSnapPoints(pts, c.closed === true).forEach((world, k) => out.push({ kind: "cord", world, body: null, label: `point ${k} of ${c.name}` }));
     });
     return out;
   }
 
-  // ---- two times side by side (rung M.3, compare.ts) ----------------------------
+  // ---- two times side by side (1.2.0, compare.ts) ----------------------------
 
   /** The pinned frame's bodies drawn as a ghost with the frame shown (null:
    *  none).  Each visible body's mesh, marker and glyphs, at the pinned
@@ -6648,7 +6645,7 @@ export class Viewer {
     return this.ghost.children.map((o) => ({ body: o.name, position: [o.position.x, o.position.y, o.position.z] }));
   }
 
-  // ---- the picture (rung M.3, export.ts) -------------------------------------------
+  // ---- the picture (1.2.0, export.ts) -------------------------------------------
 
   /** The largest side a picture can have here: the GPU's largest render
    *  buffer and viewport, the smaller. */
@@ -6706,7 +6703,7 @@ export class Viewer {
     return ok ? out : null;
   }
 
-  // ---- the camera kept across a reload (rung M.2, viewmemory.ts) ---------------
+  // ---- the camera kept across a reload (1.2.0, viewmemory.ts) ---------------
 
   /** The camera in the world (metres): where it is and what it looks at. */
   cameraWorld(): { position: [number, number, number]; target: [number, number, number] } {
@@ -6745,7 +6742,7 @@ export class Viewer {
     if (b.edges) (b.edges.material as THREE.LineBasicMaterial).color.set(marked ? this.marksOf(i).edges : this.palette.edges);
   }
 
-  /** Body `i`'s marks in the theme (rung F.9, theme.ts bodyMarks),
+  /** Body `i`'s marks in the theme (1.7.0, theme.ts bodyMarks),
    *  measured to show on the colour it is drawn in, its kind's or its
    *  scene's. */
   private marksOf(i: number): { edges: string; selection: string; event: string } {
@@ -6758,8 +6755,8 @@ export class Viewer {
     return { hovered: this.hovered, selected: this.selected };
   }
 
-  /** The grid's cell (F-5): the side of one square, metres: since rung
-   *  M.2 a round length in the settings' unit about a tenth of the model
+  /** The grid's cell (F-5): the side of one square, metres: since
+   *  1.2.0 a round length in the settings' unit about a tenth of the model
    *  (grid.ts); it changes from run to run, and the legend says it. */
   get gridCell(): number {
     return this.gridCellM;
@@ -6791,7 +6788,7 @@ export class Viewer {
     this.needsRender = true;
   }
 
-  /** For the tests (rung J.6): the twisted tubes' fibres drawn or not, so
+  /** For the tests (1.9.0): the twisted tubes' fibres drawn or not, so
    *  that twist.spec.ts can read the pixels the fibres change and measure
    *  them against the wall drawn beneath. */
   showTwistFibres(on: boolean): void {
@@ -6816,7 +6813,7 @@ export class Viewer {
   }
 
   /** A point of the world (metres, as pickBodyHit gives it) in body `i`'s
-   *  own frame, so that it moves with the body (rung L.3: the popup's
+   *  own frame, so that it moves with the body (1.8.0: the popup's
    *  anchor where a click met the part); null for no such body. */
   bodyLocal(i: number, w: readonly [number, number, number]): [number, number, number] | null {
     const b = this.bodies[i];
@@ -6826,8 +6823,8 @@ export class Viewer {
     return [v.x, v.y, v.z];
   }
 
-  /** The popup's anchor on screen (rung L.3, popup.ts, ruling 6 (a): it
-   *  follows the part, projected each drawn frame): a point in body `i`'s
+  /** The popup's anchor on screen (1.8.0, popup.ts: it follows the
+   *  part, projected each drawn frame): a point in body `i`'s
    *  own frame (bodyLocal), or with `local` null the corners of its
    *  selection box as drawn (its local box where none is drawn), in client
    *  pixels.  Empty when a point lies behind the camera, or there is no
@@ -6859,7 +6856,7 @@ export class Viewer {
     return out;
   }
 
-  /** The popup's anchor for a cable or a spring (rung L.4, popup.ts
+  /** The popup's anchor for a cable or a spring (1.8.0, popup.ts
    *  nearestOnLine, alongLine, lineCorner): its points as drawn now (the
    *  selection's sleeve lies over them), in client pixels, each null where
    *  it lies behind the camera; empty where it is not drawn (hidden, its
@@ -6897,18 +6894,18 @@ export class Viewer {
       for (let i = 0; i < 3; i++) s[i]! += lc[6 * k + i]!;
       p += this.segEnds[6 * k]! + this.segEnds[6 * k + 1]! + this.segEnds[6 * k + 2]!;
     }
-    // the segments drawn for each cord (rung N.4: a scene alone draws every cord)
+    // the segments drawn for each cord (1.1.0: a scene alone draws every cord)
     const cableSegments = this.cableInfo.map(() => 0);
     for (let k = 0; k < this.segCount; k++) cableSegments[this.segCable[k]!]!++;
     return { X, colourSum: s, pointSum: p, segments: this.segCount, cableSegments, tubeVertices: this.tubes.vertices };
   }
 
-  /** For the tests (rung B.2): each cable's tube and line as uploaded,
+  /** For the tests (1.5.0): each cable's tube and line as uploaded,
    *  read back from the arrays the GPU was given (the cables mesh's and
    *  the 1-pixel line's attributes), a cable at a time: the least and the
    *  largest of each colour channel over its vertices, the least and the
    *  largest ring radius (tube.ts, `ringRadius`; the ends' caps are not
-   *  rings), its r0, and the look it was laid with; since rung AH.6 its
+   *  rings), its r0, and the look it was laid with; since 1.23.0 its
    *  band (null: round) and the least and largest of a ring's extent along
    *  the band's across direction (its drawn width; 0 for a round one). */
   cablesDrawn(): ({ kind: string; peak: number; r0: number; rings: number; colourMin: number[]; colourMax: number[]; lineMin: number[]; lineMax: number[]; radiusMin: number; radiusMax: number; band: { half: number; across: V3 | null } | null; acrossMin: number; acrossMax: number } | null)[] {
@@ -7008,7 +7005,7 @@ export class Viewer {
 }
 
 /** An object's place in its parent, its scale left out when the scale is
- *  the screen's (a marker drawn at its least size, rung M.2): what the
+ *  the screen's (a marker drawn at its least size, 1.2.0): what the
  *  model's extent and framing are measured with, whatever the zoom. */
 function ownMatrix(c: THREE.Object3D): THREE.Matrix4 {
   c.updateMatrix();

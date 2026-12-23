@@ -1,10 +1,9 @@
-// The Components panel's choices (rung AH.7, 1.23.0; the batch's item 4,
-// the owner's ruling Q3 (a)): for every kind the panel lists, shown or
-// hidden (each row's box, as since rung F.5), a colour for the session (a
-// row's own, over the scene's and the viewer's), and one Settings choice,
-// "Parts drawn: as the scene says / as the rule sizes", so a scene that
-// gives its parts display fields can still be read as one without them.
-// Labels: every row's controls are named by its element's name.
+// The Components panel's choices (1.23.0): for every kind the panel lists,
+// shown or hidden (each row's box, as since 1.7.0), a colour for the session
+// (a row's own, over the scene's and the viewer's), and one Settings choice,
+// "Parts drawn: as the scene says / as the rule sizes", so a scene that gives
+// its parts display fields can still be read as one without them.  Labels:
+// every row's controls are named by its element's name.
 //
 // Where the choices live.  The colours in the view's memory (viewmemory.ts:
 // the tab's session storage, per run, as the hidden boxes are), "Parts
@@ -26,20 +25,20 @@
 //
 // "As the rule sizes".  The scene's sizes reach the app as fields of the
 // server's answers (`looks=1`'s springs, `joint_springs`' coil, `display=1`'s
-// fields, rung AH.4); every drawing module draws the rule's size where a
-// field is null (rungs AH.5, AH.6: "a scene without them looks as it does
-// today").  So the rule's picture is the scene's answers with those
+// fields, 1.23.0); every drawing module draws the rule's size where a
+// field is null (1.23.0: a scene without them looks as it did before
+// them).  So the rule's picture is the scene's answers with those
 // fields null (`ruleSized`), decoded and drawn by the same code: nothing
 // of the rule is written twice, and a scene without the fields draws the
 // same either way.  The colours are not sizes and stay (the cables' are
 // "Cable colours"' to say, and a row's own colour is this panel's).
 //
-// Plain data, no DOM (ground rule 10): main.ts builds the controls.
+// Plain data, no DOM (the viewer's logic is pure): main.ts builds the controls.
 
 import { COLUMN_KINDS, type ColumnKind } from "./components";
 import type { ColourUse } from "./theme";
 
-/** "Parts drawn" (Settings, ruling Q3 (a)): each part at the sizes the
+/** "Parts drawn" (Settings, 1.23.0): each part at the sizes the
  *  scene gives it, or every one at the rule's. */
 export type PartsDrawn = "scene" | "rule";
 
@@ -56,8 +55,7 @@ export interface KindChoices {
    *  its own kinematics' or its force's (a body's mesh, a contact's mark,
    *  a law's profile).  A body's `shape` is not one: it is the body's
    *  geometry where it has no mesh, and the rule keeps it as it keeps a
-   *  mesh (goal-v1.23.1 item 11, rung AJ.12; partchoices.test.ts "keeps a
-   *  body's shape"). */
+   *  mesh (1.23.1; partchoices.test.ts "keeps a body's shape"). */
   sizes: readonly string[];
 }
 
@@ -67,13 +65,13 @@ export interface KindChoices {
  *  fields (PROTOCOL.md "The display fields") and the springs' looks. */
 export const KIND_CHOICES = {
   bodies: { section: "bodies", rows: "own", sizes: [] },
-  // display=1: a tendon cord's width (rung AH.4), a flat belt's band
+  // display=1: a tendon cord's width (1.23.0), a flat belt's band
   cables: { section: "cables", rows: "own", sizes: ["width"] },
-  // looks=1 (rung F.4): the coil's sizes
+  // looks=1 (1.7.0): the coil's sizes
   springs: { section: "springs", rows: "own", sizes: ["diameter", "wire_diameter", "turns"] },
-  // rung X.6: the coil's sizes, as the springs'
+  // 1.14.0: the coil's sizes, as the springs'
   joint_springs: { section: "springs", rows: "own", sizes: ["diameter", "wire_diameter", "turns"] },
-  // rung AH.4: the gears' face width, teeth and radii as the scene gives
+  // 1.23.0: the gears' face width, teeth and radii as the scene gives
   // them (its `pitch_radius_a`/`_b`, the ratio's source, are not display
   // fields and stay: the rule draws from them as it always has)
   couplings: { section: "couplings", rows: "own", sizes: ["face_width", "teeth_a", "teeth_b", "drawn_radius_a", "drawn_radius_b"] },
@@ -83,17 +81,17 @@ export const KIND_CHOICES = {
   laws: { section: "laws", rows: "own", sizes: [] },
   forces: { section: "forces", rows: "own", sizes: ["size"] },
   stops: { section: "stops", rows: "own", sizes: ["depth"] },
-  // rung AN.11 (attempt 4): a load's arrow is sized by its force against
+  // 2.0.0: a load's arrow is sized by its force against
   // the run's largest load, never by a field of the scene's
   loads: { section: "loads", rows: "own", sizes: [] },
   // carried (components.ts CARRIED): a twisted segment by its cord, a
-  // screw by its body (its thread's diameter, rung AH.4)
+  // screw by its body (its thread's diameter, 1.23.0)
   twists: { section: "cables", rows: "carrier", sizes: [] },
   screws: { section: "bodies", rows: "carrier", sizes: ["diameter"] },
 } as const satisfies Record<string, KindChoices>;
 export type ChoiceKind = keyof typeof KIND_CHOICES;
 
-/** The nodes of a cord's route that carry the scene's sizes (rung AH.4: a
+/** The nodes of a cord's route that carry the scene's sizes (1.23.0: a
  *  `wrap` node's sheave width, a `drum` node's barrel length): carried by
  *  their bodies' rows (the sheave is the body's glyph, glyphs.ts). */
 export const NODE_SIZES: Readonly<Record<string, readonly string[]>> = { wrap: ["width"], drum: ["length"] };
@@ -218,7 +216,7 @@ export function withSessionColours(uses: Record<ColumnKind, ColourUse[]>, rows: 
 
 /** The chosen colours as viewer.ts setColourOverrides takes them: the
  *  springs' rows split into the point springs' (the first `pointSprings`)
- *  and the joint springs' (rung X.7: listed after them). */
+ *  and the joint springs' (1.14.0: listed after them). */
 export interface ViewerColours {
   bodies: (string | null)[];
   cables: (string | null)[];
@@ -230,7 +228,7 @@ export interface ViewerColours {
   laws: (string | null)[];
   forces: (string | null)[];
   stops: (string | null)[];
-  /** The loads' (attempt 4 of AN.11: a section of the choices). */
+  /** The loads' (2.0.0: a section of the choices). */
   loads: (string | null)[];
 }
 

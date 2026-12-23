@@ -16,9 +16,9 @@ import { axisStep, grabPanDepth, zoomStep } from '../camera';
 // Involve's copy of three r160's OrbitControls (node_modules/three/examples/
 // jsm/controls/OrbitControls.js, MIT: THREE-LICENSE beside this file), with
 // three changes, each marked "Involve's patch" at its site: the wheel's zoom
-// step; (rung B.3) the turn handed to `onOrbit`, so the view can turn
-// about a pivot the user fixed rather than about the target; and (rung
-// F.2) every zoom's step taken from src/camera.ts's `zoomStep` (at the
+// step; (1.5.0) the turn handed to `onOrbit`, so the view can turn
+// about a pivot the user fixed rather than about the target; and
+// (1.7.0) every zoom's step taken from src/camera.ts's `zoomStep` (at the
 // inner bound the target is carried forward: the clamp moved the camera 0
 // there), and a pan's or a zoom's depth from the surface under the
 // pointer, asked of `onGrab` (the grab: the point grabbed stays under the
@@ -103,12 +103,12 @@ class OrbitControls extends EventDispatcher {
 		this.keyPanSpeed = 7.0;	// pixels moved per arrow key push
 		this.zoomToCursor = false;
 
-		// Involve's patch (rung B.3): called with the turn update() takes
+		// Involve's patch (1.5.0): called with the turn update() takes
 		// (radians, the azimuth and the polar angle, after their clamps);
 		// it returns true if it moved the camera and the target itself
 		this.onOrbit = null;
 
-		// Involve's patch (rung F.2): asked, at the start of a pan and at
+		// Involve's patch (1.7.0): asked, at the start of a pan and at
 		// each zoom toward the pointer (a wheel event, a pinch's move), the
 		// depth along the view (the camera's units) of the surface under
 		// the pointer (client pixels); null for nothing there, which leaves
@@ -223,7 +223,7 @@ class OrbitControls extends EventDispatcher {
 				// angle from z-axis around y-axis
 				spherical.setFromVector3( offset );
 
-				// Involve's patch (rung B.3): the angles before this frame's turn
+				// Involve's patch (1.5.0): the angles before this frame's turn
 				const theta0 = spherical.theta;
 				const phi0 = spherical.phi;
 
@@ -275,7 +275,7 @@ class OrbitControls extends EventDispatcher {
 
 				spherical.makeSafe();
 
-				// Involve's patch (rung B.3): the turn about a pivot the user
+				// Involve's patch (1.5.0): the turn about a pivot the user
 				// fixed.  The angles this frame turns by, clamped as above, go
 				// to onOrbit, which may turn the camera and the target together
 				// about the pivot (src/camera.ts, orbitAbout); if it did, the
@@ -315,7 +315,7 @@ class OrbitControls extends EventDispatcher {
 
 				// adjust the camera position based on zoom only if we're not zooming to the cursor or if it's an ortho camera
 				// we adjust zoom later in these cases
-				// Involve's patch (rung F.2): the dolly toward the target (a
+				// Involve's patch (1.7.0): the dolly toward the target (a
 				// middle-drag) takes its step from zoomStep, which at the inner
 				// bound carries the target ahead rather than stopping the camera;
 				// over a surface (dollyDepth, onGrab's at the drag's start) at
@@ -376,7 +376,7 @@ class OrbitControls extends EventDispatcher {
 						// move the camera down the pointer ray
 						// this method avoids floating point error
 						const prevRadius = offset.length();
-						// Involve's patch (rung F.2): the step is zoomStep's (the
+						// Involve's patch (1.7.0): the step is zoomStep's (the
 						// original's prevRadius - clampDistance(prevRadius * scale),
 						// 0 at the inner bound, where the camera stood still), and
 						// over a surface (zoomDepth, from onGrab) the travel closes
@@ -551,7 +551,7 @@ class OrbitControls extends EventDispatcher {
 		const mouse = new Vector2();
 		let performCursorZoom = false;
 
-		// Involve's patch (rung F.2): the grabbed depths (onGrab's), the
+		// Involve's patch (1.7.0): the grabbed depths (onGrab's), the
 		// zoom's for the next update, the pan's for the drag
 		let zoomDepth = null;
 		let panDepth = null;
@@ -656,7 +656,7 @@ class OrbitControls extends EventDispatcher {
 					// perspective
 					const position = scope.object.position;
 					offset.copy( position ).sub( scope.target );
-					// Involve's patch (rung F.2): measured at the grabbed point's
+					// Involve's patch (1.7.0): measured at the grabbed point's
 					// depth when the pan started over a surface, so it follows the
 					// pointer; the target's distance (the original) otherwise
 					let targetDistance = grabPanDepth( offset.length(), panDepth );
@@ -725,7 +725,7 @@ class OrbitControls extends EventDispatcher {
 			}
 
 			performCursorZoom = true;
-			// Involve's patch (rung F.2): what is under the pointer
+			// Involve's patch (1.7.0): what is under the pointer
 			zoomDepth = grabAt( x, y );
 
 			const rect = scope.domElement.getBoundingClientRect();
@@ -761,7 +761,7 @@ class OrbitControls extends EventDispatcher {
 
 			updateZoomParameters( event.clientX, event.clientX );
 			dollyStart.set( event.clientX, event.clientY );
-			// Involve's patch (rung F.2): the grab under the pointer (its
+			// Involve's patch (1.7.0): the grab under the pointer (its
 			// own coordinates, not the (x, x) above), for the whole drag
 			dollyDepth = grabAt( event.clientX, event.clientY );
 
@@ -770,7 +770,7 @@ class OrbitControls extends EventDispatcher {
 		function handleMouseDownPan( event ) {
 
 			panStart.set( event.clientX, event.clientY );
-			// Involve's patch (rung F.2): the grab, for the whole drag
+			// Involve's patch (1.7.0): the grab, for the whole drag
 			panDepth = grabAt( event.clientX, event.clientY );
 
 		}
@@ -963,7 +963,7 @@ class OrbitControls extends EventDispatcher {
 
 			}
 
-			// Involve's patch (rung F.2): the grab under the finger(s)
+			// Involve's patch (1.7.0): the grab under the finger(s)
 			panDepth = grabAt( panStart.x, panStart.y );
 
 		}
@@ -1043,7 +1043,7 @@ class OrbitControls extends EventDispatcher {
 
 			}
 
-			// Involve's patch (rung F.2): a pinch moves the camera as the
+			// Involve's patch (1.7.0): a pinch moves the camera as the
 			// fingers pan, so the depth is read again under them
 			if ( pointers.length > 1 ) panDepth = grabAt( panEnd.x, panEnd.y );
 
@@ -1147,7 +1147,7 @@ class OrbitControls extends EventDispatcher {
 		function onPointerUp( event ) {
 
 			removePointer( event );
-			// Involve's patch (rung F.2): the drag's grab ends with it
+			// Involve's patch (1.7.0): the drag's grab ends with it
 			if ( pointers.length === 0 ) panDepth = null;
 			if ( pointers.length === 0 ) dollyDepth = null;
 

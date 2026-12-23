@@ -1,7 +1,7 @@
-// When the view is framed: the one rule (rung M.1, 1.2.0; the owner's
-// item 1: "no UI element changes should shift the view, only user view
-// controls"), pure logic; main.ts asks it at every place a framing could
-// happen and does what it says, viewer.ts draws it.
+// When the view is framed: the one rule (1.2.0: no change in the interface
+// shifts the view, only the user's view controls do), pure logic; main.ts
+// asks it at every place a framing could happen and does what it says,
+// viewer.ts draws it.
 //
 // Two acts are kept apart.  A *refit* measures the model again - its box
 // over the meshes and the stroke (viewer.refit): the root's scale, the
@@ -25,7 +25,7 @@
 // The run's framing is owed as two debts, not one flag.  The opening's:
 // from the run opened until a load's meshes are all in (failed ones
 // counted).  The stroke's: from the run's last chunk until its meshes are
-// in.  M.1's verifications found three paths, each a fix of the last, by
+// in.  1.2.0's verifications found three paths, each a fix of the last, by
 // which a single `fitOwed` flag let a detail reload re-frame the view:
 // every reload refitted (c5001b5); the opening's framing lost when a
 // reload superseded its load (d3485f5); and the stroke's debt set under a
@@ -34,12 +34,12 @@
 // size).  Here whether the camera was touched is asked when a debt is
 // paid, not when it is made, since the user may orbit in between.
 //
-// Rung M.2 adds two things M.1's record left open.  A third debt, the
+// 1.2.0 also adds two things the first framing left open.  A third debt, the
 // late mesh's: a mesh of a load that failed and came on a retry after the
 // load's framing was made (B-12) was never measured, so Reset view framed
 // a box made without it.  It is owed until the user's next framing, never
-// paid by the app (a retry can come minutes later; item 1: nothing but the
-// user re-frames).  And a load's measures without its framing: a refit
+// paid by the app (a retry can come minutes later; the rule: nothing but
+// the user re-frames).  And a load's measures without its framing: a refit
 // both measures (a drum widened to the run's take-offs, the section's
 // stroke) and re-scales the model; under a camera the user has moved the
 // re-scale waits, while the measures (`measure`) are made at once - a

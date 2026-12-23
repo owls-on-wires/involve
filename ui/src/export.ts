@@ -1,10 +1,10 @@
-// What the viewer saves (rung M.3, 1.2.0: "image out" and "table out").
+// What the viewer saves (1.2.0: the image out and the table out).
 // Pure: the table's columns, units and text, the picture's sizes and the
 // files' names; main.ts reads the frames and the canvas, viewer.ts renders
 // the picture, and the browser saves what is made here.
 //
 // The table.  The quantity the plot shows (a spring's force or length
-// among them since rung F.6), or every body's read-out (each
+// among them since 1.7.0), or every body's read-out (each
 // moving body's travel or angle and speed, each drive and each stop's
 // force where the run's joints are known), a row a frame, from the data
 // the viewer has: the frames it has loaded, a frame not loaded yet an
@@ -61,42 +61,42 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
     case "spring_force":
     case "runner_friction":
     case "runner_normal":
-    // rung W.7: a pin's or slot's reaction, a force
+    // 1.13.0: a pin's or slot's reaction, a force
     case "pin_reaction":
     case "slot_reaction":
-    // rung Y.8: a contact's normal force and friction, forces; its gap a
+    // 1.15.0: a contact's normal force and friction, forces; its gap a
     // length
     case "contact_normal":
     case "contact_friction":
-    // rung Z.7: a law's friction, a force at its point
+    // 1.16.0: a law's friction, a force at its point
     case "law_friction":
-    // rung AA.7: a joint reaction's force, at its size
+    // 1.17.0: a joint reaction's force, at its size
     case "reaction_force":
-    // rung AD.7: a force law's force, a spring's
+    // 1.20.0: a force law's force, a spring's
     case "force_law_force":
       return F;
     case "spring_length":
     case "twist_length":
     case "runner_z":
     case "contact_gap":
-    // rung AD.7: a force law's length, a spring's
+    // 1.20.0: a force law's length, a spring's
     case "force_law_length":
       return coordinateUnit("slide");
-    // rung Z.7: a law's gap in its body_b's unit
+    // 1.16.0: a law's gap in its body_b's unit
     case "law_gap":
       return coordinateUnit(q.linear ? "slide" : "hinge");
     case "twist_angle":
-      // rung J.7: in turns, as the plot and the tube's tooltip say it
+      // 1.9.0: in turns, as the plot and the tube's tooltip say it
       return "turns";
     case "drive":
       return (q.linear ?? isLinear(bodies[q.body]?.kind ?? "")) ? F : F === "lbf" ? "lbf in" : "N m";
-    // rung AC.9: a coordinate of a body of several in its own unit (a
+    // 1.19.0: a coordinate of a body of several in its own unit (a
     // turn's degrees, a travel's length), its rate over seconds
     case "coord":
       return coordinateUnit(coordKind(q.name));
     case "coord_rate":
       return `${coordinateUnit(coordKind(q.name))}/s`;
-    // rung U.7: a coupling's force on a slide, its torque on a hinge, its
+    // 1.12.0: a coupling's force on a slide, its torque on a hinge, its
     // d in its driven body's coordinate's unit, its loss in J
     case "coupling_force":
       return q.linear ? F : F === "lbf" ? "lbf in" : "N m";
@@ -104,17 +104,17 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
       return coordinateUnit(q.linear ? "slide" : "hinge");
     case "coupling_loss":
       return "J";
-    // rung X.7: a screw's turn in turns (as the plot says it), its friction
+    // 1.14.0: a screw's turn in turns (as the plot says it), its friction
     // torque a torque; a joint spring's moment a torque on a hinge and a
     // force on a slide or a screw, its q its joint's coordinate's unit
     case "screw_turn":
       return "turns";
     case "screw_torque":
-    // rung AA.7: a joint reaction's moment, at its size, a torque
+    // 1.17.0: a joint reaction's moment, at its size, a torque
     case "reaction_moment":
       return F === "lbf" ? "lbf in" : "N m";
     case "joint_spring_moment":
-    // rung Z.7: a law's force on a slide body_b, its moment on a hinge's
+    // 1.16.0: a law's force on a slide body_b, its moment on a hinge's
     case "law_force":
       return q.linear ? F : F === "lbf" ? "lbf in" : "N m";
     case "joint_spring_q":
@@ -126,13 +126,13 @@ export function columnUnit(q: Quantity, bodies: readonly JointBody[], u: Units):
   }
 }
 
-/** A quantity's element's colour as the scene gives it (rung F.9: a
+/** A quantity's element's colour as the scene gives it (1.7.0: a
  *  body's, a cable's or a spring's `color`, "#rrggbb"), null where it
  *  gives none or the quantity is no one element's (a stop). */
 export type ColourOf = (q: Quantity) => string | null;
 
 /** A column's words with its element's scene colour after the element's
- *  name (rung F.9: the export names the colour where it names the
+ *  name (1.7.0: the export names the colour where it names the
  *  element), "Weight (#c0ffee): travel"; the words as they were where the
  *  scene gives no colour, so a scene without colours is written as 1.6.0
  *  wrote it. */
@@ -146,7 +146,7 @@ export function withColour(words: string, colour: string | null): string {
  *  unit after the last comma) with the unit in brackets, and its
  *  conversion from what `valueAt` gives.  A force is N under "auto" too: a
  *  column has one unit, not mN under 1 N.  `colourOf`: its element's scene
- *  colour, named after the element (rung F.9, withColour). */
+ *  colour, named after the element (1.7.0, withColour). */
 export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units, colourOf: ColourOf = () => null): Column {
   const q = o.quantity;
   const unit = columnUnit(q, bodies, u);
@@ -160,8 +160,8 @@ export function column(o: QuantityOption, bodies: readonly JointBody[], u: Units
 }
 
 /** The quantities of a line (a cord, a spring, a cord's twisted segment,
- *  a cord's runner since rung K.8, a coupling since rung U.7 and a pin or
- *  slot since rung W.7, the spring's peers): the read-out table carries
+ *  a cord's runner since 1.10.0, a coupling since 1.12.0 and a pin or
+ *  slot since 1.13.0, the spring's peers): the read-out table carries
  *  them only for the line selected. */
 export const LINE_KINDS: readonly Quantity["kind"][] = [
   "tension",
@@ -177,32 +177,32 @@ export const LINE_KINDS: readonly Quantity["kind"][] = [
   "coupling_loss",
   "pin_reaction",
   "slot_reaction",
-  // rung X.7: a joint spring, the spring's peer (a screw's turn and torque
+  // 1.14.0: a joint spring, the spring's peer (a screw's turn and torque
   // are its body's, carried in the read-out table with every body's)
   "joint_spring_moment",
   "joint_spring_q",
-  // rung Y.8: a contact, the spring's peer
+  // 1.15.0: a contact, the spring's peer
   "contact_normal",
   "contact_friction",
   "contact_gap",
-  // rung Z.7: a law, the contact's peer
+  // 1.16.0: a law, the contact's peer
   "law_force",
   "law_gap",
   "law_friction",
-  // rung AD.7: a force law, the spring's peer
+  // 1.20.0: a force law, the spring's peer
   "force_law_force",
   "force_law_length",
-  // rung AA.7: not a joint reaction's force or moment: each is its body's
+  // 1.17.0: not a joint reaction's force or moment: each is its body's
   // (its joint's), carried in the read-out table with every body's, as a
   // screw's turn is
 ];
 
 /** What a table holds: the plotted quantity (a spring's force or length
- *  too, rung F.6; a twisted segment's twist or length, rung J.7), or every
+ *  too, 1.7.0; a twisted segment's twist or length, 1.9.0), or every
  *  body's read-out (every quantity of the plot's menu but the lines': the
  *  cords' tensions, the springs' and the twists', a body's, as 1.6.0's),
- *  and since rung F.8 the selected cable's or spring's after them (a
- *  cable's with its twist's, rung J.7). */
+ *  and since 1.7.0 the selected cable's or spring's after them (a
+ *  cable's with its twist's, 1.9.0). */
 export type TableKind = "plot" | "readout";
 
 /** The columns of a table of `kind` from the plot's menu `opts`, the
@@ -210,7 +210,7 @@ export type TableKind = "plot" | "readout";
  *  `selected` the keys of the selected cable's or spring's quantities
  *  (selection.ts, selectionQuantities: a cord's tension, a spring's force
  *  and length), which the read-out table carries after the bodies' as the
- *  card reads them out (rung F.8). */
+ *  card reads them out (1.7.0). */
 export function tableColumns(kind: TableKind, opts: readonly QuantityOption[], plotted: string | null, bodies: readonly JointBody[], u: Units, selected: readonly string[] = [], colourOf: ColourOf = () => null): Column[] {
   const ofLine = (o: QuantityOption): boolean => LINE_KINDS.includes(o.quantity.kind);
   const chosen =
@@ -232,7 +232,7 @@ export function tableHeader(columns: readonly Column[], span: number, u: Units):
 }
 
 /** The Export panel's note on a whole table: its rows and every column
- *  of the file (rung M.6, the stranger's walk 4, finding 5: the note said
+ *  of the file (1.2.0: the note said
  *  "7 columns" of a CSV of 9, counting the quantities and not the time
  *  and the frame).  `header` is `tableHeader`'s. */
 export function tableSize(rows: number, header: readonly string[]): string {
@@ -327,7 +327,7 @@ export const IMAGE_SCALES = [1, 2, 3, 4] as const;
 /** A picture has at most this many pixels.  Chromium gives a WebGL
  *  drawing buffer of at most about 2^25 pixels whatever the GPU's largest
  *  render size says (asked for 8192 x 4096, 33.6 M, it gave 8145 x 4072,
- *  33.2 M: M.3's verifier, under SwiftShader), and a size it does not give
+ *  33.2 M, measured in 1.2.0 under SwiftShader), and a size it does not give
  *  is refused by name at Save; this cap keeps the sizes offered under that
  *  budget, with a little to spare, so a size offered is a size made.  Some
  *  130 MB of pixels in the browser's canvases while it is made (the WebGL

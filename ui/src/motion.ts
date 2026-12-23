@@ -1,4 +1,4 @@
-// The camera's ease to a view (rung N.7, "motion, where it helps"), pure;
+// The camera's ease to a view (1.1.0: motion where it helps), pure;
 // viewer.ts steps it each drawn frame.  A view chosen (Reset view, a
 // standard view) is reached in EASE_MS rather than jumped to, so the eye
 // keeps its place in the model; with motion reduced it is reached at once.

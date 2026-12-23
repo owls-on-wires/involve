@@ -1,8 +1,8 @@
-// The scene's laws as the viewer draws and names them (rung Z.7, 1.16.0:
-// item 5's app half; the peer is the contact of 1.15.0, Z.0's map, and the
+// The scene's laws as the viewer draws and names them (1.16.0, the
+// viewer's half of the law; the peer is the contact of 1.15.0, and the
 // joint spring's line for the drawing).
 //
-// What.  A law (`laws[]`, `/api/nodes?laws=1`, rung Z.6) is a
+// What.  A law (`laws[]`, `/api/nodes?laws=1`) is a
 // one-sided relation between two joint coordinates, `q_b >= f(q_a)` (or
 // `<=`), `f` a table: a cam lifting a follower, a ratchet's wheel under its
 // pawl.  It has no shape of its own, so the server lays its drawing: its
@@ -22,7 +22,7 @@
 // spring's coil is fixed to its body; a periodic table's drawn period is
 // repeated (`profileCopies`): about `axis` by -period a copy for a hinge
 // `body_a` until the wheel is closed (the polar plot's sign: the copy a
-// period on is the drawn one turned back by the period, Z.6's
+// period on is the drawn one turned back by the period, 1.16.0's
 // `the_ratchets_tooth_closes_over_its_period`), along it for a slide.
 // Coloured on the cords' ramp at its force over the largest it carries
 // over the frames loaded (`forcePeaks`), as a joint spring's coil is; in a
@@ -38,7 +38,7 @@
 // a row each with show and hide, selected (selection.ts kind `law`), read
 // out with its force, gap and friction and compared as an element,
 // plotted and exported (plotted.ts `LAW_PLOTTED`), and named by its
-// `law_open`, `law_close` and `law_past` events (rung Z.5), whose dot is
+// `law_open`, `law_close` and `law_past` events (1.16.0), whose dot is
 // drawn at the follower's point.
 //
 // Plain numbers (no three.js): law.test.ts.
@@ -49,7 +49,7 @@ import { decodeSizes, type SizesOf } from "./api";
 import { endAt, type V3 } from "./spring";
 import type { BodyPose } from "./rope";
 
-/** One law as `/api/nodes?laws=1` gives it (rung Z.6). */
+/** One law as `/api/nodes?laws=1` gives it (1.16.0). */
 export interface LawInfo {
   name: string;
   body_a: string;
@@ -74,7 +74,7 @@ export interface LawInfo {
   /** The profile as drawn, a polyline in `body_a`'s own frame (null:
    *  the model refused the scene, or not of its kind). */
   profile: V3[] | null;
-  /** Its follower mark's `size` as the scene gives it (rung AN.10: `/api/
+  /** Its follower mark's `size` as the scene gives it (2.0.0: `/api/
    *  nodes?laws=1&sizes=1`, api.ts decodeSizes); absent or null: the
    *  rule's (lawMarkSize). */
   sizes?: SizesOf["law"];
@@ -113,7 +113,7 @@ export function lawsOf(j: unknown): LawInfo[] {
       interp: typeof e.interp === "string" ? e.interp : "linear",
       period: period !== null && period > 0 ? period : null,
       point: v3(e.point),
-      // rung AN.10: its mark's size, where the answer was asked it
+      // 2.0.0: its mark's size, where the answer was asked it
       ...("size" in e ? { sizes: decodeSizes("law", e) } : {}),
       mu: num(e.mu),
       profile,
@@ -137,9 +137,9 @@ export interface FrameLaws {
 
 const numOrNaN = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
 
-/** `/api/turns?laws=1`'s `laws` (rung Z.6): the names in the series'
+/** `/api/turns?laws=1`'s `laws` (1.16.0): the names in the series'
  *  order and a frame each over the answer's `count`, or null where the
- *  answer has no such list (a server before Z.6, an answer not asked for
+ *  answer has no such list (a server before 1.16.0, an answer not asked for
  *  it). */
 export function decodeLaws(j: unknown): { names: string[]; frames: FrameLaws[] } | null {
   const o = j as { count?: unknown; laws?: unknown } | null;
@@ -160,7 +160,7 @@ export function decodeLaws(j: unknown): { names: string[]; frames: FrameLaws[] }
 }
 
 /** crates/geom's `consts::GAP_HOLD` (1e-12): a law is open where its gap
- *  is above it, the monitors' `law_open` threshold (rung Z.5); held to the
+ *  is above it, the monitors' `law_open` threshold (1.16.0); held to the
  *  Rust constant by law.test.ts. */
 export const LAW_GAP_HOLD = 1e-12;
 
@@ -295,7 +295,7 @@ export const LAW_POINT_SCENE_FRACTION = 0.01;
  *  screen (contact.ts CONTACT_MIN_PX). */
 export const LAW_POINT_MIN_PX = 4;
 
-/** A law's follower mark's diameter (m) and whose (rung AN.10): the
+/** A law's follower mark's diameter (m) and whose (2.0.0): the
  *  scene's `size`, else twice LAW_POINT_SCENE_FRACTION of the scene's size
  *  `sceneSize` (the rule's radius across). */
 export function lawMarkSize(law: Pick<LawInfo, "sizes">, sceneSize: number): { value: number; from: SizeFrom } {
@@ -303,7 +303,7 @@ export function lawMarkSize(law: Pick<LawInfo, "sizes">, sceneSize: number): { v
   return sizeOr(law.sizes?.size, 2 * LAW_POINT_SCENE_FRACTION * s);
 }
 
-/** A law's sizes in the read-out's one line (rung AN.10, readout.ts
+/** A law's sizes in the read-out's one line (2.0.0, readout.ts
  *  sizeWords): its follower's mark across, the scene's or the rule's. */
 export function lawSizeWords(law: Pick<LawInfo, "sizes">, sceneSize: number, fmtLength: (m: number) => string): string | null {
   const m = lawMarkSize(law, sceneSize);
@@ -373,7 +373,7 @@ export function lawTip(law: LawInfo, r: LawReading, kinds: LawKinds, fmt: LawFmt
     lines.push(`${stateWords(r.gap)}: force ${known(r.force) ? forceWords(kinds.slideB, r.force, fmt) : "-"}, gap ${known(r.gap) ? coordWords(kinds.slideB, r.gap) : "-"}`);
     lines.push(`friction ${known(r.friction) ? fmt.force(r.friction) : "-"}, ${law.body_a} at ${known(r.qa) ? coordWords(kinds.slideA, r.qa) : "-"} in its table`);
   } else lines.push("a force never pulling, zero while the follower is off its profile");
-  // rung AN.10: its mark's size and whose (lawSizeWords), where the caller gives it
+  // 2.0.0: its mark's size and whose (lawSizeWords), where the caller gives it
   if (sizes) lines.push(sizes);
   return { name: law.name, lines };
 }
@@ -408,13 +408,13 @@ export function lawReadout(law: LawInfo, o: { scene: boolean } & LawReading, kin
     { label: "gap", value: g, fmt: fmtG },
     { label: "friction", value: fr, fmt: fmt.force },
   ];
-  // rung AN.10: its mark's size and whose, where the caller gives it
+  // 2.0.0: its mark's size and whose, where the caller gives it
   if (sizes) lines.push(sizes);
   return { title: `${law.name} (law)`, lines, values };
 }
 
 /** The law an event names by its `law` value (`law_open`, `law_close`,
- *  `law_past`, rung Z.5), as an index into `names`, or -1. */
+ *  `law_past`, 1.16.0), as an index into `names`, or -1. */
 export function lawOfEvent(values: Record<string, unknown> | undefined, names: readonly string[]): number {
   const s = values?.law;
   return typeof s === "string" ? names.indexOf(s) : -1;

@@ -1,4 +1,4 @@
-// The selection popup (rung L.3, 1.8.0's item 3).  The owner's words
+// The selection popup (1.8.0).  As it was asked for
 // (2026-11-25): "When the user selects something, a small popup appears to
 // the upper right of the cursor that lets the user adjust the transparency
 // and show or hide the selected part easily, with a hide button; if the
@@ -18,7 +18,7 @@
 // Placement borrows Floating UI's order (offset, flip, shift): the box at a
 // gap from its anchor on the preferred side, flipped to the other side
 // when it would leave the view's free box, then slid inside it; and, as
-// layout.ts placeTip has since rung N.7, kept clear of the info panel when
+// layout.ts placeTip has since 1.1.0, kept clear of the info panel when
 // another side allows.
 
 import type { Box } from "./layout";
@@ -30,34 +30,35 @@ import type { Selection, SelectionKind } from "./selection";
 export const POPUP_GAP_PX = 10;
 
 /** The opacity slider's step, the row's and the popup's alike (the row's
- *  since rung F.5's column; one value for both so the two agree). */
+ *  since 1.7.0's column; one value for both so the two agree). */
 export const OPACITY_STEP = 0.05;
 
-/** The kinds that get the popup: bodies at rung L.3; a cable and a spring
- *  at rung L.4 (the batch's item 4, the peer rule: each with its row's
+/** The kinds that get the popup: bodies at 1.8.0; a cable and a spring
+ *  in 1.8.0 too (the peer rule: each with its row's
  *  controls, show or hide and Hide, no opacity; popupContent says what
- *  each shows); a coupling at rung U.7 (1.12.0), the spring's peer, and
- *  a pin or slot at rung W.7 (1.13.0), its peer too.  At
- *  L.3 a cord or a spring chosen had no popup.  A joint spring at rung X.7
- *  (1.14.0), the spring's peer; a contact at rung Y.8 (1.15.0), its peer
- *  too; a law at rung Z.7 (1.16.0), the contact's peer; a force law at rung
- *  AD.7 (1.20.0), the spring's; a stop at rung AH.1 (1.23.0), the
- *  contact's; a load at rung AN.11 (2.0.0), the stop's. */
+ *  each shows); a coupling at 1.12.0, the spring's peer, and
+ *  a pin or slot at 1.13.0, its peer too.  Before
+ *  that a cord or a spring chosen had no popup.  A joint spring at 1.14.0,
+ *  the spring's peer; a contact at 1.15.0, its peer
+ *  too; a law at 1.16.0, the contact's peer; a force law at
+ *  1.20.0, the spring's; a stop at 1.23.0, the
+ *  contact's; a load at 2.0.0, the stop's. */
 export const POPUP_KINDS: readonly SelectionKind[] = ["body", "cable", "spring", "coupling", "pin", "joint_spring", "contact", "law", "force_law", "stop", "load"];
 
 /** How the popup was asked for: by a mouse (a pen), or by a touch, which
- *  places it above the tap so the finger does not cover it (ruling 4 (b)
- *  on rung L.3: centred above the tap point and clamped). */
+ *  places it above the tap so the finger does not cover it (decided in
+ *  1.8.0: centred above the tap point and clamped, so neither a right
+ *  hand nor a left hand covers it). */
 export type PopupPointer = "mouse" | "touch";
 
-/** What the popup is placed beside, followed each drawn frame (ruling 6
- *  (a)): a point on the part, kept in the body's own frame so it moves
- *  with the part (a click in the view: where the ray met it); or the
+/** What the popup is placed beside, followed each drawn frame (as the view
+ *  orbits, zooms or plays): a point on the part, kept in the body's own
+ *  frame so it moves with the part (a click in the view: where the ray met it); or the
  *  top-right corner on screen of the part's selection box (chosen from
  *  its row, the hook, or a click that met no part of it, as a turn wound
  *  on a drum chooses the drum). */
 export type PopupAnchor = { kind: "point"; local: [number, number, number] } | { kind: "box" } | { kind: "along"; f: number };
-// Rung L.4: a cable's or a spring's anchor.  A click on it: "along", the
+// 1.8.0: a cable's or a spring's anchor.  A click on it: "along", the
 // fraction of the way along its drawn points (by index, 0 at its first, 1
 // at its last; nearestOnLine) of its point nearest the click, so the popup
 // follows the cord as it moves and is laid again with more or fewer points
@@ -90,7 +91,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v
 
 /** The part of the view a person sees: the view's box less the open side
  *  column, which lies over the view's left (wide) or all of it but a strip
- *  (narrow; rung M.1).  A part under the column is not seen, so its popup
+ *  (narrow; 1.2.0).  A part under the column is not seen, so its popup
  *  is hidden; and the popup is kept off the column where the rest of the
  *  view can hold it.  `column` null: closed. */
 export function seenBox(view: Box, column: Box | null): Box {
@@ -110,11 +111,11 @@ export function within(a: Box, b: Box): Box {
 
 /** Where the popup of size `w` x `h` goes for an anchor at `at` (client
  *  px): its top-left corner, or null while the anchor is off the view's
- *  box `view` (it is hidden then: ruling 6 (a)).
+ *  box `view` (it is hidden then).
  *
  *  By mouse, wholly up and to the right of the anchor: its left edge
  *  `gap` right of it, its bottom edge `gap` above it (the top-left corner
- *  up and right of the pointer, as the batch has it, and the hover
+ *  up and right of the pointer, as it was asked for, and the hover
  *  tooltip, `gap` down and right of the pointer, clear of it).  Flipped to
  *  the left where its right edge would leave `free`, below where its top
  *  would.  By touch, centred above the tap, below it where there is no
@@ -146,7 +147,7 @@ export function placePopup(at: Pt, w: number, h: number, view: Box, free: Box, a
           [at.x - gap - w, below],
         ];
   // an anchor under the info panel's top (a box's corner projected there):
-  // the first side again, above the panel (placeTip's last resort, N.7)
+  // the first side again, above the panel (placeTip's last resort, 1.1.0)
   if (avoid && at.y >= avoid.y) sides.push([sides[0]![0], avoid.y - gap - h]);
   const slid = (left: number): number => clamp(left, bound.x, bound.x + bound.w - w);
   const fitsUpright = (top: number): boolean => top >= bound.y && top + h <= bound.y + bound.h;
@@ -183,7 +184,7 @@ export interface PopupContent {
   title: string;
   /** The slider's value and its words, or null where the kind has none: a
    *  cord has a thickness, not an opacity, and the popup does not invent
-   *  one (the batch's item 4). */
+   *  one. */
   opacity: { value: number; text: string; label: string } | null;
   shown: { checked: boolean; label: string };
   hide: { label: string };
@@ -244,7 +245,7 @@ export function boxCorner(corners: readonly Pt[]): Pt | null {
  *  point behind the camera, whose segments are not on the view) nearest
  *  `to`, and its fraction along the points (by index: segment k at t is
  *  (k + t) / (n - 1)), or null where no segment is on the view.  A lone
- *  point is its own nearest, at 0 (rung L.4). */
+ *  point is its own nearest, at 0 (1.8.0). */
 export function nearestOnLine(line: readonly (Pt | null)[], to: Pt): (Pt & { f: number }) | null {
   if (line.length === 1) return line[0] ? { x: line[0].x, y: line[0].y, f: 0 } : null;
   let best: (Pt & { f: number }) | null = null;
@@ -270,7 +271,7 @@ export function nearestOnLine(line: readonly (Pt | null)[], to: Pt): (Pt & { f: 
 
 /** The point at fraction `f` along a line's points (nearestOnLine's f,
  *  clamped to 0..1), or null where it lies on a segment not on the view or
- *  there is no line (rung L.4: a cord's click anchor, each drawn frame). */
+ *  there is no line (1.8.0: a cord's click anchor, each drawn frame). */
 export function alongLine(line: readonly (Pt | null)[], f: number): Pt | null {
   if (!line.length) return null;
   if (line.length === 1) return line[0] ? { x: line[0].x, y: line[0].y } : null;
@@ -311,15 +312,15 @@ export function clipSegment(a: Pt, c: Pt, b: Box): [Pt, Pt] | null {
   ];
 }
 
-/** A line's box anchor (rung L.4, chosen from its row or an event's
+/** A line's box anchor (1.8.0, chosen from its row or an event's
  *  Frame): the point of the line nearest the top-right corner of its box
  *  on screen (boxCorner, a body's anchor so chosen), so the popup sits up
  *  and right on the cord itself; null when none of it is on the view.
  *  With `view`, the box and the point are those of the part of the line
  *  inside it: framed close (an event's Frame), a coil or a cord runs far
  *  off the view, and its whole box's corner, thousands of pixels off,
- *  would hide the popup though the part framed is in sight (seen at rung
- *  L.4 on the spring fixture's spring_travel). */
+ *  would hide the popup though the part framed is in sight (seen in
+ *  1.8.0 on the spring fixture's spring_travel). */
 export function lineCorner(line: readonly (Pt | null)[], view: Box | null = null): (Pt & { f: number }) | null {
   if (!view) {
     const corner = boxCorner(line.filter((q): q is Pt => q !== null));

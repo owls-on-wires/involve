@@ -1,4 +1,4 @@
-// A cord drawn as one continuous tube (rung N.3): rings round its centre
+// A cord drawn as one continuous tube (1.1.0): rings round its centre
 // line joined into one mesh, smooth shading along and around it, mitred
 // joints, round ends.
 //
@@ -17,12 +17,12 @@
 // share their vertices; where the colour or the radius changes at a
 // vertex the vertex gets a second ring in the same place: the tube is
 // continuous, its colour changes there.  Each end is a hemisphere.
-// Since rung B.2 of 1.5.0 the viewer draws a cable at one colour and one
+// Since 1.5.0 the viewer draws a cable at one colour and one
 // radius (`addCable`): no ring is doubled, and each cable's vertices are
 // one range (`spans`), so a test reads the uploaded arrays a cable at a
 // time.
 //
-// Since rung AH.6 (1.23.0) a cord the scene gives a display `width` is drawn
+// Since 1.23.0 a cord the scene gives a display `width` is drawn
 // as a band (rope.ts cordSection, bandAcross): each ring an ellipse, its
 // half width along the band's across direction (taken off the tangent) and
 // its half thickness square to it, its normals the ellipse's; its ends
@@ -34,7 +34,7 @@
 
 import type { RGB } from "./tension";
 
-/** A band's look (rung AH.6, rope.ts cordSection and bandAcross): its half
+/** A band's look (1.23.0, rope.ts cordSection and bandAcross): its half
  *  width (m, as drawn) and the direction its width lies along (null: the
  *  tube's own transported frame). */
 export interface Band {
@@ -98,7 +98,7 @@ export class TubeBuffer {
   }
 
   /** One cable's tube at one colour and one radius along its whole
-   *  length (rung B.2): the colour from `tension.ts`'s `cableLook`, the
+   *  length (1.5.0): the colour from `tension.ts`'s `cableLook`, the
    *  radius the cable's with the on-screen minimum (camera.ts,
    *  `cordRadius`) already applied to it.  Returns the vertices added. */
   addCable(points: ArrayLike<number>, colour: RGB, radius: number, band: Band | null = null): number {
@@ -173,12 +173,12 @@ export class TubeBuffer {
     let firstRing = -1;
     let firstFrame: { t: V3; n: V3; b: V3; p: V3; c: RGB; r: number } | null = null;
     // a ring's vertices written straight into the arrays, its angles from a
-    // table: no small arrays made a vertex (rung N.6a, P-1: the tube is
+    // table: no small arrays made a vertex (1.1.0: the tube is
     // rebuilt every frame while playing; this was most of its cost)
     const pos = this.position;
     const nor = this.normal;
     const col = this.colour;
-    // a band's half width along nn (rung AH.6), the radius r square to it;
+    // a band's half width along nn (1.23.0), the radius r square to it;
     // a round tube's r both ways
     const half = band && band.half > 0 && Number.isFinite(band.half) ? band.half : null;
     const ring = (p: V3, nn: V3, bb: V3, r: number, c: RGB, miter: V3 | null, stretch: number): number => {
@@ -249,7 +249,7 @@ export class TubeBuffer {
         if (miter) miter = unit(sub(miter, scale(t, dot(miter, t))));
       }
       // parallel transport of the ring's frame; a band's across direction
-      // taken off the tangent where it has one (rung AH.6)
+      // taken off the tangent where it has one (1.23.0)
       n = unit(sub(n, scale(t, dot(n, t)))) ?? perp(t);
       if (half !== null && band!.across) n = unit(sub(band!.across, scale(t, dot(band!.across, t)))) ?? n;
       const bb = cross(t, n);
@@ -278,7 +278,7 @@ export class TubeBuffer {
   }
 
   /** A hemisphere on the ring at `base`, toward `side` x the tangent; a
-   *  band's (`half`, rung AH.6) a half-ellipsoid, `half` along n, its
+   *  band's (`half`, 1.23.0) a half-ellipsoid, `half` along n, its
    *  radius along b and the tangent. */
   private cap(base: number, f: { t: V3; n: V3; b: V3; p: V3; c: RGB; r: number }, side: 1 | -1, half: number | null = null): void {
     let prev = base;
@@ -320,7 +320,7 @@ export class TubeBuffer {
 
 /** A ring's radius as drawn, from its RADIAL vertices and their normals
  *  in the arrays (for the tests: the e2e suite reads it off the arrays
- *  the GPU was given, rung B.2).  A ring's vertex j is the centre plus
+ *  the GPU was given, 1.5.0).  A ring's vertex j is the centre plus
  *  `r n_j + q (n_j . m) m`, q = r (stretch - 1), m the mitre's direction
  *  in the ring's plane (`add`), n_j the vertex's normal.  With o_j the
  *  vertex less the ring's mean (the centre: the stretch is symmetric),

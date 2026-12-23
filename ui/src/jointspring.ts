@@ -1,9 +1,9 @@
-// The scene's joint springs as the viewer draws and names them (rung X.7,
-// 1.14.0: item 6's app half; the peer is the spring, CONTRIBUTING's peer
+// The scene's joint springs as the viewer draws and names them (1.14.0, the
+// viewer's half of the joint spring; the peer is the spring, CONTRIBUTING's peer
 // table).
 //
 // What.  A joint spring (`springs[]` naming a `joint`,
-// `/api/nodes?joint_springs=1`, rung X.6) acts on one body's joint
+// `/api/nodes?joint_springs=1`) acts on one body's joint
 // coordinate q: M = k (q - q0) + c dq/dt, a torsion spring on a hinge (N m),
 // a linear one on a slide or a screw (N).  It has no two ends to coil
 // between, so it is drawn as a coil about its joint's axis (notes: Adams'
@@ -38,7 +38,7 @@ import { perpOf } from "./screw";
 /** The joint a joint spring acts on: a driven body's is a hinge. */
 export type JointKind = "hinge" | "slide" | "screw";
 
-/** One joint spring as `/api/nodes?joint_springs=1` gives it (rung X.6). */
+/** One joint spring as `/api/nodes?joint_springs=1` gives it (1.14.0). */
 export interface JointSpringInfo {
   name: string;
   body: string;
@@ -54,7 +54,7 @@ export interface JointSpringInfo {
   wire_diameter: number | null;
   turns: number | null;
   color: string | null;
-  /** Its drawn form (rung AN.9, `form=1`; spring.ts FormLooks), each
+  /** Its drawn form (2.0.0, `form=1`; spring.ts FormLooks), each
    *  field null where the scene gives none or the server does not say. */
   form: FormLooks;
 }
@@ -129,7 +129,7 @@ export function jointCoilLength(size: Pick<CoilSize, "wire" | "turns">): number 
 /** The coil's centre line in the body's frame (3 numbers a point):
  *  `size.turns` turns about the unit axis through `point`, centred on it,
  *  at the helix's radius (spring.ts helixRadius), POINTS_PER_TURN points a
- *  turn (spring.ts' count), `length` long along the axis (rung AN.9: the
+ *  turn (spring.ts' count), `length` long along the axis (2.0.0: the
  *  scene's drawn `length`; left out, jointCoilLength's two wires a turn). */
 export function jointCoil(js: Pick<JointSpringInfo, "axis" | "point">, size: CoilSize, pointsPerTurn = 24, length: number | null = null): Float32Array {
   const l = Math.hypot(js.axis[0], js.axis[1], js.axis[2]);
@@ -150,7 +150,7 @@ export function jointCoil(js: Pick<JointSpringInfo, "axis" | "point">, size: Coi
   return out;
 }
 
-// ---- the real spring (rung AN.9, 2.0.0's item 4; spring.ts' forms) -------------------
+// ---- the real spring (2.0.0; spring.ts' forms) ----------------------------
 
 /** What a joint spring is drawn as and at what sizes (spring.ts drawnForm
  *  and formSize): its form, a damper where it has none and a stiffness of
@@ -360,7 +360,7 @@ export function jointSpringReadout(
 }
 
 /** The joint spring an event names by its `spring` value (`spring_travel`
- *  on a joint spring, rung X.5), as an index into `names`, or -1. */
+ *  on a joint spring, 1.14.0), as an index into `names`, or -1. */
 export function jointSpringOfEvent(values: Record<string, unknown> | undefined, names: readonly string[]): number {
   const s = values?.spring;
   return typeof s === "string" ? names.indexOf(s) : -1;

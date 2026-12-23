@@ -19,21 +19,21 @@
 // its frames drawn through their points (the message kept in
 // `turnsError`), never unshown; one that fails for a reason the server may
 // get over (no answer, a 503) fails its chunk, asked again with its frames
-// (rung AE.3: before it, such a chunk was counted loaded without its turns
+// (1.21.0: before it, such a chunk was counted loaded without its turns
 // and joints for good, issue 0005's F-2 nulls).  The
-// same request carries the run's joints (`&joints=1`, rung N.6: each
+// same request carries the run's joints (`&joints=1`, 1.1.0: each
 // moving body's drive and each stop's force, what the read-out and the
 // plot show); their names come once, in `jointsMeta`.  A server that
 // refuses the joints (a 422: the file's `dofs` or `stops` are not the
 // scene's joints, a scene edited after its run) refuses the whole answer,
 // so the chunk's turns are asked for again without them and every later
 // chunk asks without them: a joints refusal costs the forces alone, never
-// the cords' wraps (N.3's drawing; the verifier of N.6 part 2 found a
-// pulley's wrap lost to it).  The refusal is kept in `jointsError`, and
+// the cords' wraps (1.1.0's drawing: a pulley's wrap was found lost to
+// such a refusal).  The refusal is kept in `jointsError`, and
 // the read-out says the forces were not read.
 //
-// A run with springs (rung F.6, 1.7.0) asks each chunk's springs on the
-// same request (`&springs=1`, rung F.4: each spring's force and length a
+// A run with springs (1.7.0) asks each chunk's springs on the
+// same request (`&springs=1`: each spring's force and length a
 // frame, tendon.npz's `spring_force` and `spring_length`), their names
 // once in `springsMeta`, so a spring is a quantity of the plot and the
 // export as a stop's force is.  A 422 of a request carrying both is
@@ -48,9 +48,9 @@
 // (no answer, a 502, 503, 504 or 429: retry.ts) is asked for again after
 // a delay that doubles, for as long as the run is open; one the server
 // refused (a 4xx, a 500) is not - a broken file stays broken - and a scrub
-// there asks again.  Before rung N.6a no failed chunk was asked again, so
+// there asks again.  Before 1.1.0 no failed chunk was asked again, so
 // a server stopped and started under a streaming run left a gap in the
-// timeline and its red message for good (REPORT.md, the checker's B-12).
+// timeline and its red message for good (audit.spec's B-12).
 // `error` holds the last failure while any chunk is still failing; it is
 // cleared when the last of them comes in.
 
@@ -115,12 +115,12 @@ export class FrameStore {
   /** The server's refusal of the springs' series, or null; once set, no
    *  chunk asks for them again. */
   springsError: string | null = null;
-  /** Each frame's springs (rung F.6), beside `frames` (decode.ts's Frame
+  /** Each frame's springs (1.7.0), beside `frames` (decode.ts's Frame
    *  is the frames' own record): undefined until its chunk is in. */
   readonly springFrames: (FrameSprings | undefined)[];
   private askSprings: boolean;
 
-  /** Rung J.6: the run's twisted segments as its tendon.npz names them
+  /** 1.9.0: the run's twisted segments as its tendon.npz names them
    *  (`meta.twists`, the first answer's), or null: not known yet, none
    *  asked, or refused.  Each chunk's twists are their own request
    *  (`/api/turns?twists=1`), beside the frames: a failure the server may
@@ -131,10 +131,10 @@ export class FrameStore {
   twistsError: string | null = null;
   private askTwists: boolean;
 
-  /** Rung K.8: the run's runners as its tendon.npz names them
+  /** 1.10.0: the run's runners as its tendon.npz names them
    *  (`meta.runners`, `cable:k:body:guide`, the first answer's), or null:
    *  not known yet, none asked, or refused.  Asked in the twists' request
-   *  (`&runners=1`, rung K.7), for a run whose scene has a runner: a
+   *  (`&runners=1`), for a run whose scene has a runner: a
    *  sleeve's sections are laid at its runners' places, so a refusal of
    *  the runners is asked again without them (the tubes then not drawn:
    *  a section laid where the scene put it would be a silent lay in the
@@ -143,7 +143,7 @@ export class FrameStore {
   runnersError: string | null = null;
   private askRunners: boolean;
 
-  /** Rung U.7 (1.12.0): the run's couplings as its tendon.npz names them
+  /** 1.12.0: the run's couplings as its tendon.npz names them
    *  (`meta.couplings`, the first answer's), or null: not known yet, none
    *  asked, or refused.  Each chunk's couplings are their own request
    *  (`/api/turns?couplings=1`), as the twists' are: a failure the server
@@ -154,7 +154,7 @@ export class FrameStore {
   couplingsError: string | null = null;
   private askCouplings: boolean;
 
-  /** Rung W.7 (1.13.0): the run's pins and slots as `/api/turns?pins=1`
+  /** 1.13.0: the run's pins and slots as `/api/turns?pins=1`
    *  names them (the pins then the slots, each with its normals: pin.ts
    *  decodePins, the first answer's), or null: not known yet, none asked,
    *  or refused.  Their own request each chunk, as the couplings'; a
@@ -164,7 +164,7 @@ export class FrameStore {
   pinsError: string | null = null;
   private askPins: boolean;
 
-  /** Rung X.7 (1.14.0): the run's screws (each one's body) and joint
+  /** 1.14.0: the run's screws (each one's body) and joint
    *  springs as `/api/turns?screws=1&joint_springs=1` names them (the
    *  first answer's meta.screws and meta.joint_springs), or null: not
    *  known yet, none asked, or refused.  Their own request each chunk, as
@@ -179,7 +179,7 @@ export class FrameStore {
    *  its coil's colour scale. */
   jointSpringPeaks: number[] = [];
 
-  /** Rung Y.8 (1.15.0): the run's contacts as `/api/turns?contacts=1`
+  /** 1.15.0: the run's contacts as `/api/turns?contacts=1`
    *  names them (the first answer's meta.contacts), or null: not known yet,
    *  none asked, or refused.  Their own request each chunk, as the pins';
    *  a refusal costs their numbers alone (`contactsError`, never asked
@@ -191,12 +191,12 @@ export class FrameStore {
    *  run's once it is complete: contact.ts normalPeaks), the top of its
    *  mark's scale. */
   contactPeaks: number[] = [];
-  /** Each stop's largest |force| over the frames loaded (rung AH.1, 1.23.0:
+  /** Each stop's largest |force| over the frames loaded (1.23.0:
    *  stop.ts stopPeaks over the joints' `force`, in `jointsMeta.stops`'
    *  order; the run's once it is complete), the top of its colour's scale. */
   stopPeaks: number[] = [];
 
-  /** Rung Z.7 (1.16.0): the run's laws as `/api/turns?laws=1` names them
+  /** 1.16.0: the run's laws as `/api/turns?laws=1` names them
    *  (the first answer's meta.laws), or null: not known yet, none asked,
    *  or refused.  Their own request each chunk, as the contacts'; a
    *  refusal costs their numbers alone (`lawsError`, never asked again). */
@@ -208,12 +208,12 @@ export class FrameStore {
    *  scale. */
   lawPeaks: number[] = [];
 
-  /** Rung AA.7 (1.17.0): the bodies whose joint reactions the run wrote,
+  /** 1.17.0: the bodies whose joint reactions the run wrote,
    *  as `/api/turns?reactions=1` names them (the first answer's
    *  meta.reactions: every body of the scene), or null: not known yet,
    *  none asked, refused, or a run that wrote none.  Their own request each
    *  chunk, as the laws'.  Whether a run wrote them is not known before
-   *  its first answer (the owner's ruling 5 (a): only a run with a chained
+   *  its first answer (a run writes them only when its scene has a chained
    *  body or a pin, and a world joint's pin is in no answer the app has
    *  before), so they are asked of every run whose tendon.npz the store
    *  reads, and no more after the first answer naming none (`[]`): at most
@@ -222,17 +222,17 @@ export class FrameStore {
   reactionNames: string[] | null = null;
   reactionsError: string | null = null;
   private askReactions: boolean;
-  /** Rung AC.9 (1.19.0): the run's bodies of more than one coordinate as
+  /** 1.19.0: the run's bodies of more than one coordinate as
    *  `/api/turns?coords=1` names them (the first answer's: each body, its
    *  kind and its columns' meta.coords names), or null: not known yet,
    *  none asked, or refused.  Asked, a request of its own each chunk as
    *  the reactions', only of a run whose summary has such a body (a
-   *  `joint`, rung AC.8), so no other run's requests change; a refusal
+   *  `joint`), so no other run's requests change; a refusal
    *  costs their numbers alone (`coordsError`, never asked again). */
   coordsBodies: CoordsBody[] | null = null;
   coordsError: string | null = null;
   private askCoords: boolean;
-  /** Rung AD.7 (1.20.0): the run's force laws as `/api/turns?forces=1`
+  /** 1.20.0: the run's force laws as `/api/turns?forces=1`
    *  names them (the first answer's meta.forces), or null: not known yet,
    *  none asked, or refused.  Asked, a request of its own each chunk as the
    *  laws', only of a run whose scene has a force law (`/api/nodes?forces=1`
@@ -355,23 +355,23 @@ export class FrameStore {
       }
     });
     // the joint springs' colour scale grows with the frames come in
-    // (rung X.7)
+    // (1.14.0)
     if (screws?.jointSprings?.length) {
       const n = screws.jointSprings[0]!.moment.length;
       const now = momentPeaks(n, screws.jointSprings);
       this.jointSpringPeaks = now.map((m, k) => Math.max(m, this.jointSpringPeaks[k] ?? 0));
     }
-    // the stops' colour scale likewise, from the joints (rung AH.1)
+    // the stops' colour scale likewise, from the joints (1.23.0)
     if (joints?.length) {
       const now = stopPeaks(joints[0]!.force.length, joints);
       this.stopPeaks = now.map((m, k) => Math.max(m, this.stopPeaks[k] ?? 0));
     }
-    // the contacts' marks' scale likewise (rung Y.8)
+    // the contacts' marks' scale likewise (1.15.0)
     if (contacts?.length) {
       const now = normalPeaks(contacts[0]!.normal.length, contacts);
       this.contactPeaks = now.map((m, k) => Math.max(m, this.contactPeaks[k] ?? 0));
     }
-    // the laws' colour scale likewise (rung Z.7)
+    // the laws' colour scale likewise (1.16.0)
     if (laws?.length) {
       const now = forcePeaks(laws[0]!.force.length, laws);
       this.lawPeaks = now.map((m, k) => Math.max(m, this.lawPeaks[k] ?? 0));
@@ -426,7 +426,7 @@ export class FrameStore {
         if (!refused(e)) throw e;
         if (springs) {
           // which was refused: one request without the springs, read as
-          // is (attempt 3: through `ask`, its own recovery from a joints
+          // is (once, through `ask`, its own recovery from a joints
           // refusal came back as an answer, and the springs were blamed
           // and dropped for the joints' refusal; frames.test.ts)
           return once(joints, false).then(
@@ -471,7 +471,7 @@ export class FrameStore {
     console.warn(`runners refused, the sleeves' sections not laid: ${this.runnersError}`);
   }
 
-  /** One chunk's twisted segments (rung J.6) and runners (rung K.8), or
+  /** One chunk's twisted segments (1.9.0) and runners (1.10.0), or
    *  null: none asked, or refused (`refuseTwists`, `refuseRunners`); a
    *  failure worth asking again fails the chunk.  The runners ride on the
    *  twists' request: refused, it is asked again without them. */
@@ -499,7 +499,7 @@ export class FrameStore {
     return ask(this.askRunners);
   }
 
-  /** One chunk's pins and slots (rung W.7), or null: none asked, or
+  /** One chunk's pins and slots (1.13.0), or null: none asked, or
    *  refused (`pinsError`); a failure worth asking again fails the chunk. */
   private pinsOf(start: number, count: number): Promise<FramePins[] | null> {
     if (!this.askPins) return Promise.resolve(null);
@@ -519,7 +519,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's screws and joint springs (rung X.7), or null: none
+  /** One chunk's screws and joint springs (1.14.0), or null: none
    *  asked, or refused (`screwsError`); a failure worth asking again fails
    *  the chunk. */
   private screwsOf(start: number, count: number): Promise<{ screws: FrameScrews[] | null; jointSprings: FrameJointSprings[] | null } | null> {
@@ -541,7 +541,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's contacts (rung Y.8), or null: none asked, or refused
+  /** One chunk's contacts (1.15.0), or null: none asked, or refused
    *  (`contactsError`); a failure worth asking again fails the chunk. */
   private contactsOf(start: number, count: number): Promise<FrameContacts[] | null> {
     if (!this.askContacts) return Promise.resolve(null);
@@ -561,7 +561,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's laws (rung Z.7), or null: none asked, or refused
+  /** One chunk's laws (1.16.0), or null: none asked, or refused
    *  (`lawsError`); a failure worth asking again fails the chunk. */
   private lawsOf(start: number, count: number): Promise<FrameLaws[] | null> {
     if (!this.askLaws) return Promise.resolve(null);
@@ -581,7 +581,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's joint reactions (rung AA.7), or null: none asked, a run
+  /** One chunk's joint reactions (1.17.0), or null: none asked, a run
    *  that wrote none (no more asked), or refused (`reactionsError`); a
    *  failure worth asking again fails the chunk. */
   private reactionsOf(start: number, count: number): Promise<FrameReactions[] | null> {
@@ -608,7 +608,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's force laws (rung AD.7), or null: none asked, or refused
+  /** One chunk's force laws (1.20.0), or null: none asked, or refused
    *  (`forcesError`); a failure worth asking again fails the chunk. */
   private forcesOf(start: number, count: number): Promise<FrameForces[] | null> {
     if (!this.askForces) return Promise.resolve(null);
@@ -628,7 +628,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's coordinates (rung AC.9), or null: none asked, or refused
+  /** One chunk's coordinates (1.19.0), or null: none asked, or refused
    *  (`coordsError`); a failure worth asking again fails the chunk. */
   private coordsOf(start: number, count: number): Promise<FrameCoords[] | null> {
     if (!this.askCoords) return Promise.resolve(null);
@@ -648,7 +648,7 @@ export class FrameStore {
     );
   }
 
-  /** One chunk's couplings (rung U.7), or null: none asked, or refused
+  /** One chunk's couplings (1.12.0), or null: none asked, or refused
    *  (`couplingsError`); a failure worth asking again fails the chunk. */
   private couplingsOf(start: number, count: number): Promise<FrameCouplings[] | null> {
     if (!this.askCouplings) return Promise.resolve(null);
@@ -688,8 +688,8 @@ export class FrameStore {
             .catch((e: unknown) => {
               // a failure the server may get over (a 503: `involve serve`
               // past its response time) fails the chunk, asked again as
-              // its frames are, as every other side request's does (rung
-              // AE.3, issue 0005: kept here as a refusal, the chunk was
+              // its frames are, as every other side request's does
+              // (1.21.0, issue 0005: kept here as a refusal, the chunk was
               // counted loaded without its turns and joints, `complete`
               // was true and F-2's stop force was null over it for good)
               if (this.abort.signal.aborted || retryable(failureStatus(e))) throw e;

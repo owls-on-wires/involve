@@ -1,9 +1,9 @@
-// The scene's contacts as the viewer draws and names them (rung Y.8,
-// 1.15.0: item 5's app half; the peers are the runner's per-frame mark for
-// the drawing and the spring for the listing, ruling 2 (a)).
+// The scene's contacts as the viewer draws and names them (1.15.0, the
+// viewer's half of the contact; the peers are the runner's per-frame mark
+// for the drawing and the spring for the listing).
 //
-// What.  A contact (`scenario.contacts[]`, `/api/nodes?contacts=1`, rung
-// Y.7) is two guides on two bodies that touch: `guide_a` the convex patch
+// What.  A contact (`scenario.contacts[]`, `/api/nodes?contacts=1`,
+// 1.15.0) is two guides on two bodies that touch: `guide_a` the convex patch
 // (a face's point, a cylinder, an edge) on `body_a`, `guide_b` the surface
 // it meets (a face, or a bore) on `body_b`.  Each frame the run gives its
 // normal force (never negative, zero while the gap is open), its friction
@@ -76,7 +76,7 @@ export interface ContactGuide {
   b1?: number;
 }
 
-/** One contact as `/api/nodes?contacts=1` gives it (rung Y.7). */
+/** One contact as `/api/nodes?contacts=1` gives it (1.15.0). */
 export interface ContactInfo {
   name: string;
   body_a: string;
@@ -90,12 +90,12 @@ export interface ContactInfo {
   /** Whether the scene gives the contact its own mu (else the friction
    *  table's for the two bodies' materials). */
   mu_given: boolean;
-  /** Its display fields as the scene gives them (rung AH.6:
+  /** Its display fields as the scene gives them (1.23.0:
    *  `/api/nodes?contacts=1&display=1`'s `color`, api.ts decodeDisplay):
    *  the mark's colour; absent or null where it gives none (the ramp's).
    *  Its mark's size stays its force's (the scene format's words). */
   display?: ContactDisplay;
-  /** Its mark's `size` as the scene gives it (rung AN.10: `/api/nodes?
+  /** Its mark's `size` as the scene gives it (2.0.0: `/api/nodes?
    *  contacts=1&sizes=1`, api.ts decodeSizes); absent or null: the rule's. */
   sizes?: SizesOf["contact"];
 }
@@ -147,7 +147,7 @@ export function contactsOf(j: unknown): ContactInfo[] {
       mu: num(e.mu),
       mu_given: e.mu_given === true,
       display: decodeDisplay("contact", e),
-      // rung AN.10: its mark's size, where the answer was asked it
+      // 2.0.0: its mark's size, where the answer was asked it
       ...("size" in e ? { sizes: decodeSizes("contact", e) } : {}),
     });
   }
@@ -170,9 +170,9 @@ const NAN3: V3 = [NaN, NaN, NaN];
 const numOrNaN = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : NaN);
 const v3OrNaN = (v: unknown): V3 => (Array.isArray(v) && v.length === 3 ? [numOrNaN(v[0]), numOrNaN(v[1]), numOrNaN(v[2])] : NAN3);
 
-/** `/api/turns?contacts=1`'s `contacts` (rung Y.7): the names in the
+/** `/api/turns?contacts=1`'s `contacts` (1.15.0): the names in the
  *  series' order and a frame each over the answer's `count`, or null where
- *  the answer has no such list (a server before Y.7, an answer not asked
+ *  the answer has no such list (a server before 1.15.0, an answer not asked
  *  for it). */
 export function decodeContacts(j: unknown): { names: string[]; frames: FrameContacts[] } | null {
   const o = j as { count?: unknown; contacts?: unknown } | null;
@@ -246,9 +246,9 @@ export function forceShare(normal: number | null | undefined, peak: number | nul
   return Math.min(1, normal! / p);
 }
 
-/** A closed contact's mark's colour (rung AH.6): the scene's `color` where
+/** A closed contact's mark's colour (1.23.0): the scene's `color` where
  *  it gives one, else `ramp` at its force's share (the cords' tension ramp,
- *  as Y.8 coloured every mark); its size is its force's either way
+ *  as 1.15.0 coloured every mark); its size is its force's either way
  *  (`markRadius`). */
 export function markColour(c: Pick<ContactInfo, "display">, share: number, ramp: (share: number) => string): string {
   return decodeColor(c.display?.color) ?? ramp(share);
@@ -262,19 +262,19 @@ export function markColour(c: Pick<ContactInfo, "display">, share: number, ramp:
 export function markRadius(sceneSize: number, normal: number | null | undefined, peak: number | null | undefined, given: number | null = null): number | null {
   const share = forceShare(normal, peak);
   if (share === null) return null;
-  // rung AN.10: the scene's `size` across at the largest force (markSize)
+  // 2.0.0: the scene's `size` across at the largest force (markSize)
   return (markSize({ sizes: { size: given } }, sceneSize).value / 2) * Math.sqrt(Math.max(share, CONTACT_MARK_LEAST));
 }
 
-/** A contact's mark's diameter at its largest force (m) and whose (rung
- *  AN.10): the scene's `size`, else twice CONTACT_MARK_SCENE_FRACTION of
+/** A contact's mark's diameter at its largest force (m) and whose
+ *  (2.0.0): the scene's `size`, else twice CONTACT_MARK_SCENE_FRACTION of
  *  the scene's size `sceneSize` (the rule's radius across). */
 export function markSize(c: Pick<ContactInfo, "sizes">, sceneSize: number): { value: number; from: SizeFrom } {
   const s = sceneSize > 0 && Number.isFinite(sceneSize) ? sceneSize : 1;
   return sizeOr(c.sizes?.size, 2 * CONTACT_MARK_SCENE_FRACTION * s);
 }
 
-/** A contact's sizes in the read-out's one line (rung AN.10, readout.ts
+/** A contact's sizes in the read-out's one line (2.0.0, readout.ts
  *  sizeWords): its mark across at its largest force, the scene's or the
  *  rule's. */
 export function contactSizeWords(c: Pick<ContactInfo, "sizes">, sceneSize: number, fmtLength: (m: number) => string): string | null {
@@ -293,7 +293,7 @@ const unit = (a: V3): V3 | null => {
 };
 /** crates/geom's `consts::REF_FALLBACK_X`: `pose::perp` takes y, not x,
  *  where |k_x| is this or more; held to the Rust constant by
- *  contact.test.ts (Y.8 attempt 2, the verifier's note 3). */
+ *  contact.test.ts. */
 export const REF_FALLBACK_X = 0.9;
 /** The server answers a guide's `ref` always (PROTOCOL.md: the solver's
  *  pose::perp where the scene gives none); an answer without one is drawn
@@ -475,7 +475,7 @@ export function contactTip(c: ContactInfo, r: ContactReading, fmt: ContactFmt, s
     lines.push(`${stateWords(r.normal)}: normal ${known(r.normal) ? fmt.force(r.normal) : "-"}, friction ${known(r.friction) ? fmt.force(r.friction) : "-"}`);
     lines.push(`gap ${known(r.gap) ? fmt.length(r.gap) : "-"}`);
   } else lines.push("a normal force never negative, Coulomb friction up to mu times it");
-  // rung AN.10: its mark's size and whose (contactSizeWords), where the caller gives it
+  // 2.0.0: its mark's size and whose (contactSizeWords), where the caller gives it
   if (sizes) lines.push(sizes);
   return { name: c.name, lines };
 }
@@ -508,13 +508,13 @@ export function contactReadout(c: ContactInfo, o: { scene: boolean } & ContactRe
     { label: "friction", value: f, fmt: fmt.force },
     { label: "gap", value: g, fmt: fmt.length },
   ];
-  // rung AN.10: its mark's size and whose, where the caller gives it
+  // 2.0.0: its mark's size and whose, where the caller gives it
   if (sizes) lines.push(sizes);
   return { title: `${c.name} (contact)`, lines, values };
 }
 
 /** The contacts on a body at a frame, as its read-out lists its stops
- *  (readout.ts: "stop NAME: force"; ruling 2 (a), a contact compared as a
+ *  (readout.ts: "stop NAME: force"; a contact is compared as a
  *  stop is): each contact whose `body_a` or `body_b` is `body`, with its
  *  normal force at the frame (NaN where not read).  `seriesIndex(k)` is
  *  contact k's place in the frame's series (-1: not in it). */
@@ -535,7 +535,7 @@ export function bodyContacts(
 }
 
 /** The contact an event names by its `contact` value (`contact_close`,
- *  `contact_open`, `contact_past`, rung Y.6), as an index into `names`,
+ *  `contact_open`, `contact_past`, 1.15.0), as an index into `names`,
  *  or -1. */
 export function contactOfEvent(values: Record<string, unknown> | undefined, names: readonly string[]): number {
   const s = values?.contact;

@@ -1,4 +1,4 @@
-// Numbers in words (rung N.7, the settings' units and digits): lengths,
+// Numbers in words (1.1.0, the settings' units and digits): lengths,
 // forces, torques and times as the viewer shows them.  Pure.  The
 // standard choices (mm, N with mN under 1 N, s with ms for a run under a
 // second, standard digits) give exactly the strings the viewer gave
@@ -137,7 +137,7 @@ export function fmtNumber(v: number, digits = 0): string {
   if (a === 0) return "0";
   if (a >= 1e6 || a < SMALL_FIXED) return v.toExponential(clampDigits(3 + digits));
   // under a thousandth, as many decimals as give four significant figures
-  // (rung M.3; the closing walk-through, round 5: "-3.785e-4 m/s", a
+  // (1.2.0; found walking through the app: "-3.785e-4 m/s", a
   // speed in metres read in exponent form where every other number of the
   // read-out is a plain decimal).  Down to SMALL_FIXED; smaller than that
   // a plain decimal is a row of zeros to count, and exponent form stays
@@ -151,7 +151,7 @@ export function fmtNumber(v: number, digits = 0): string {
   const before = Math.floor(Math.log10(a)) + 1; // digits before the point
   const s = v.toFixed(clampDigits(Math.max(1, 5 - before) + digits));
   // a rounding that carries into another digit before the point keeps the
-  // figures the same (round 5 of the closing walk-through: 999.996 mm/s
+  // figures the same (found walking through the app: 999.996 mm/s
   // read "1000.00 mm/s" beside "1500.0 mm/s"): given the decimals of the
   // number it rounded to
   if (Math.abs(Number(s)) >= 10 ** before) return v.toFixed(clampDigits(Math.max(1, 5 - before - 1) + digits));
@@ -160,8 +160,8 @@ export function fmtNumber(v: number, digits = 0): string {
 
 /** An angle in degrees as an event gives it (events.ts): to a thousandth
  *  of a degree, trailing zeros dropped, so a fold's "in 0 deg, out 90 deg"
- *  and an unwrap's "-0.194 deg" read in one manner (round 5 of the
- *  closing walk-through: "in 0 deg, out 90.000 deg" beside each other).
+ *  and an unwrap's "-0.194 deg" read in one manner (found walking
+ *  through the app: "in 0 deg, out 90.000 deg" beside each other).
  *  The file gives six significant figures; a thousandth of a degree is
  *  finer than any check on an angle the monitors make.  `digits` is more
  *  or fewer decimals. */
@@ -186,7 +186,7 @@ export function timeInMs(span: number, u: Units = current): boolean {
  *
  *  Why.  Every time was given 3 decimals in ms or 4 in s, whatever the
  *  frames: "t = 250.000 ms / 250.000 ms" for a run whose frames are 5 ms
- *  apart, "1300.000 ms" (the closing walk-through, round 5).  Every frame
+ *  apart, "1300.000 ms" (found walking through the app).  Every frame
  *  time, and every event's (the monitors fire at frames), is a whole
  *  number of steps from the start, so the step's own decimals tell every
  *  frame apart and say no more than the run has: 5 ms -> "250 ms", 0.01 s
@@ -217,8 +217,8 @@ export function fmtTime(t: number, span: number, u: Units = current, step: numbe
   return timeInMs(span, u) ? `${(t * 1000).toFixed(d)} ms` : `${t.toFixed(d)} s`;
 }
 
-/** The clock's time (rung M.3; walk 6: "t = 0.0000 s / 4.4000 s" on the
- *  arm, whose frames are 2.5 ms apart).  The decimals are the frame
+/** The clock's time (1.2.0; found walking through the app: "t = 0.0000
+ *  s / 4.4000 s" on the arm, whose frames are 2.5 ms apart).  The decimals are the frame
  *  step's (`timeDecimals`), so neighbouring frames still read apart, but
  *  the zeros a time ends in say nothing: they are dropped, and the clock
  *  is padded back to its width with spaces as wide as what was dropped (a
@@ -240,7 +240,7 @@ export function clockTime(t: number, span: number, u: Units = current, step: num
 }
 
 /** A time written as the clock writes it, unpadded (`clockTime`'s end):
- *  the plot's line under its strip (M.6, walk 2's finding 6: the clock
+ *  the plot's line under its strip (1.2.0, found by a first-time user: the clock
  *  read "t = 2.5 s" and the line under it "t = 2.50 s"; "0 s" beside
  *  "t = 0.0000 s"). */
 export function playheadTime(t: number, span: number, u: Units = current, step: number | null = null): string {
@@ -277,7 +277,7 @@ export function fmtDuration(s: number, u: Units = current): string {
 export const NOISE_FRACTION = 1e-6;
 
 /** A value with the solver's floating-point residue taken for what it is
- *  (the closing walk-through, item 1): 0 where |v| is no more than
+ *  (found walking through the app): 0 where |v| is no more than
  *  NOISE_FRACTION of `scale`, the size the quantity has in the run (plot.ts,
  *  `quantityScale`), else v as it is.
  *
