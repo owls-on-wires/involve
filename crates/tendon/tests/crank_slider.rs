@@ -37,7 +37,7 @@
 //! least a hundred `newton_tol` (the ladder's rule: not at a dead centre,
 //! where x''' = 0 and the error is second order); the reads it leaves out are
 //! named.  Each is also held within the ladder harness's `ORDER_BAND` of
-//! `2 (1 + D h / (2 C))`, the pass line's words: the constant read from
+//! `2 (1 + D h / (2 C))`, the ladder's band: the constant read from
 //! `crates/involve/tests/ladders.rs` itself ([`order_band`]), so the two
 //! cannot drift apart.  The print gives the worst `|ratio - 2 (1 + D h / (2
 //! C))|` against both.

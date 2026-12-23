@@ -1409,7 +1409,7 @@ fn a_crossing_at_the_solves_resolution_is_not_split() {
     assert_eq!((c.splits, c.halvings), (1, 0), "{c:?}");
 }
 
-/// 1.3.1 (found by a probe, `probe/least.py`): the halving's floor (`SPLIT_LEAST`,
+/// 1.3.1 (found by a probe outside the suite): the halving's floor (`SPLIT_LEAST`,
 /// 1/256 of the step) is judged on the located instant, whatever the first estimate.  The heavy
 /// catch's cord (0.2 kg, 0.1 m of EA 20000 N cord damped 0.02 s) with its slack set so backward
 /// Euler's free fall from rest reaches it at a share `f` of the step after 300 whole steps: at f

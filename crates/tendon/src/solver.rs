@@ -994,11 +994,11 @@ pub struct Solver {
     /// Whether the floor's acceptance counts the body positions' reach
     /// ([`Solver::fixed_reach`], 1.2.0): always, but for the hidden test
     /// hook `INVOLVE_TEST_NO_POSITIONS_REACH` (set: not counted), by which
-    /// an integration test shows a run that needs it (1.3.0: 7 of the
-    /// 300 stress cords at 1e-5 s stopped
-    /// without it, and only a unit test held it; 9 since 1.4.0's
-    /// arithmetic; since 1.26.0's floor acceptance that cord runs without
-    /// the reach, and the run shown is the same cord at ten times its `EA`,
+    /// an integration test shows a run that needs it (1.3.0: 7 of the 300
+    /// stress cords at 1e-5 s stopped without it, and only a unit test held
+    /// it; 9 since 1.4.0's arithmetic; since 1.26.0's floor acceptance that
+    /// cord runs without the reach, and the run shown is the same cord at
+    /// ten times its `EA`,
     /// `a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach`,
     /// rescued nowhere and stopped without the reach).  Unset, the rescue
     /// (1.7.1, `Solver::rescue`) is left out too: the hook shows the
