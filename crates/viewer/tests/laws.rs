@@ -1,10 +1,10 @@
-//! A scene's laws in the viewer (1.16.0, goal-v1.16.0's item 5,
-//! its server half): `/api/nodes?laws=1` and `/api/turns?laws=1`, as
-//! `contacts.rs` holds the contacts (the law's peer).
+//! A scene's laws in the viewer (1.16.0, the server's half):
+//! `/api/nodes?laws=1` and `/api/turns?laws=1`, as `contacts.rs` holds the
+//! contacts (the law's peer).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since 2.0.0, `common::case_isim`; 1.16.0's
-//! files), served from their containers: `cam_lift` (a spline cam under a
+//! into a temp folder since 2.0.0, `common::case_isim`; added in 1.16.0),
+//! served from their containers: `cam_lift` (a spline cam under a
 //! slide follower), `cam_liftoff` (two cams, frictionless: the run writes no
 //! `law_friction`), `ratchet_clicks_mu` (a periodic sawtooth with friction
 //! at the pawl's tip) and `law_wedge` (a slide on a slide, with friction);
@@ -856,8 +856,9 @@ impl First for Json {
 }
 
 /// The protocol's words for the drawing's bounds are the code's constants
-/// (ground rule 9): `ui/PROTOCOL.md` names each with its value as the code
-/// holds it, a degree a chord and the spline's fewest chords.
+/// (a page's facts are held to the code): `ui/PROTOCOL.md` names each with
+/// its value as the code holds it, a degree a chord and the spline's fewest
+/// chords.
 #[test]
 fn the_protocols_drawing_bounds_are_the_codes() {
     let page =

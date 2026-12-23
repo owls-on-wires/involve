@@ -1,6 +1,6 @@
-//! A tendon scene in the viewer (1.1.0, fault 1): a scene
-//! alone lists its tendon cords and draws each as laid, and `/api/nodes`
-//! gives every cord's nodes in their bodies' frames.
+//! A tendon scene in the viewer (1.1.0): a scene alone lists its tendon
+//! cords and draws each as laid, and `/api/nodes` gives every cord's nodes
+//! in their bodies' frames.
 //!
 //! The scenes are the five 1.27.0 shipped (`examples/*.iscene`, the golden
 //! T1 scenes packed; since 2.0.0 packed here into a temp folder, served

@@ -5,9 +5,9 @@
 //! world by a preloaded, damped spring with a travel, and held sideways to
 //! a fixed frame by a second spring given its rest length, and a cord
 //! between the two fixed bodies, which a tendon section needed before
-//! 2.0.0 and which nothing moves.  The test runs
-//! it with the tendon mode and writes its trajectory.npz with the run's own
-//! writer beside a copy of the scene; a second root holds the scene alone.
+//! 2.0.0 and which nothing moves.  The test runs it with the tendon mode
+//! and writes its trajectory.npz with the run's own writer beside a copy
+//! of the scene; a second root holds the scene alone.
 //!
 //! - `springs=1` adds a last field, `springs`, the same for the scene alone
 //!   and for its run: each spring by name in the scene's order, its bodies
@@ -248,8 +248,8 @@ fn no_springs_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let id = id_of(&app, "scene");
     assert!(springs(&ok(&app, &format!("run={id}&springs=1"))).is_empty());
     // the smoke subset's runs: each answers its scene's springs, none for
-    // the tendon scenes before 1.6.0 and the spring run's own (1.6.0 added it,
-    // so the first run listed is no longer the only kind to ask)
+    // the tendon scenes made before 1.6.0 and the spring run's own (added in
+    // 1.6.0, so the first run listed is no longer the only kind to ask)
     let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     if t1.is_dir() {
         let app = App::new(std::slice::from_ref(&t1), None);
@@ -370,9 +370,9 @@ fn springs_past_the_answers_cap_are_refused_by_name() {
     assert!(!plain.contains("\"springs\""));
 }
 
-/// The scene with its looks (1.7.0's optional fields, 1.7.0's
-/// `looks=1`): the hanging spring sized and coloured, the side one left
-/// bare, a body and the cord coloured.  Version 5 was the first that read
+/// The scene with its looks (the optional fields and `looks=1` of 1.7.0):
+/// the hanging spring sized and coloured, the side one left bare, a body
+/// and the cord coloured.  Version 5 was the first that read
 /// them (`APPEARANCE_SCENE_VERSION`); the scene is version 19's, which reads
 /// them as every field (2.0.0), so its version is left as it is.
 fn looks_text() -> String {
@@ -602,7 +602,7 @@ fn a_spring_runs_series_and_its_scene_alone() {
 /// The answers `ui/src/api.ts`'s decoders are tested on (1.7.0,
 /// `ui/src/decode.test.ts`): each fixture under `ui/src/fixtures/` is this
 /// server's answer to its request, byte for byte, so the app's decoder and
-/// the server cannot drift apart unseen (ground rule 5: a file a test
+/// the server cannot drift apart unseen (a file a test
 /// compares against was written by Involve).  The scene with looks is the
 /// design fixture `tests/design/spring/above_solid` (a sized, coloured
 /// spring, a coloured body and cord), alone; the series is the smoke

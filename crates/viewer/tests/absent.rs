@@ -1,6 +1,6 @@
-//! F-1's absent quantities (1.2.0; v1.1's 1.1.0 part 2 ruled
-//! that what no output file holds is named, not added): `ui/README.md`'s
-//! "Absent" item names them, and this holds the list to the files.
+//! The quantities no output file holds (1.2.0; since 1.1.0 what no output
+//! file holds is named, not added): `ui/README.md`'s "Absent" item names
+//! them, and this holds the list to the files.
 //!
 //! - A tendon run's `motor_current` is NaN in every frame (the smoke
 //!   runs, fast tier; the reference set's tendon runs, full tier), while
@@ -82,7 +82,7 @@ fn the_readme_names_what_no_file_holds() {
 
 #[test]
 fn a_particle_run_holds_no_drive_or_stop_force() {
-    let Some(root) = involve_testkit::reference("F-1's absent quantities on the V runs") else {
+    let Some(root) = involve_testkit::reference("the absent quantities on the V runs") else {
         return;
     };
     // the reference set's viewer runs: a particle run (no tendon.npz: capstan, cascade, r4) has

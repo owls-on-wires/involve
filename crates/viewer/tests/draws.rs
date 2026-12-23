@@ -1,6 +1,6 @@
-//! The scene's `draw` switches in the viewer (2.0.0's item 4,
-//! its transport): one new parameter, `draw=1`, on `/api/nodes`, as
-//! `display` (1.23.0) was added.
+//! The scene's `draw` switches in the viewer (2.0.0, their transport): one
+//! new parameter, `draw=1`, on `/api/nodes`, as `display` (1.23.0) was
+//! added.
 //!
 //! The scene is the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`, the scene crate's every-field
@@ -263,7 +263,7 @@ fn draw_counts_in_each_kinds_cap() {
     );
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit).
 #[test]
 fn the_protocol_names_the_parameter() {

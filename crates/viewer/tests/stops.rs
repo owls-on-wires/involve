@@ -1,16 +1,15 @@
-//! A scene's stops in the viewer (1.23.0, goal-v1.23.0's item
-//! 1, its server half): `/api/nodes?stops=1`, as `contacts.rs` holds the
-//! contacts.  Before it a stop had no drawing (`CONTRIBUTING.md`'s peer
-//! table called it a finding for a later batch): its force was served
+//! A scene's stops in the viewer (1.23.0, the server's half):
+//! `/api/nodes?stops=1`, as `contacts.rs` holds the contacts.  Before it a
+//! stop had no drawing (`CONTRIBUTING.md`'s peer table left it for a later
+//! release): its force was served
 //! (`/api/turns?joints=1`'s `joints.stops`, 1.1.0) but not its faces.
 //!
 //! The scenes are the ladder's (`tests/cases/`): `drawer_slide` (a
 //! drawer's front face on a cabinet's end face, two rectangles), served as
 //! its run packed (`drawer_slide.isim`, run from the case into a temp folder
-//! since 2.0.0, `common::case_isim`) and as its scene
-//! alone, and `spring_stop` with its two rectangles replaced by annuli (one
-//! bounded with a hole and a span past a turn, one unbounded), a scene
-//! alone.
+//! since 2.0.0, `common::case_isim`) and as its scene alone, and
+//! `spring_stop` with its two rectangles replaced by annuli (one bounded
+//! with a hole and a span past a turn, one unbounded), a scene alone.
 //!
 //! - `/api/nodes?stops=1` adds a last field `stops`: each stop's name as
 //!   the run names it (`A.fa|B.fb`, the joints series' name, which carries
@@ -480,7 +479,7 @@ fn the_answer_holds_to_its_cap_at_its_edge() {
     ok(&app, "/api/nodes", &format!("run={id}"));
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit): the page names it on
 /// the nodes endpoint's line after `forces`, its fields, its empty answer
 /// and its bound.

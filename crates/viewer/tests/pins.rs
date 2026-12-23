@@ -1,19 +1,18 @@
-//! A scene's pins and slots in the viewer (1.13.0, goal-v1.13.0's
-//! item 6, its server half): `/api/nodes?pins=1` and `/api/turns?pins=1`,
-//! as `couplings.rs` holds the couplings.
+//! A scene's pins and slots in the viewer (1.13.0, the server's half):
+//! `/api/nodes?pins=1` and `/api/turns?pins=1`, as `couplings.rs` holds the
+//! couplings.
 //!
 //! The scenes are the ladder's loop cases (`tests/cases/`, 1.13.0): the
 //! `fourbar` (a crank-rocker closed by one pin, `coupler_rocker`), and the
 //! `crank_slider` with its pin made a slot (the slider's point held on the
-//! rod's line through the rod's end, the slot's line along the rod: rung
-//! 1.13.0's own variant in `crates/involve/tests/outputs.rs`).  The test runs
-//! each with the tendon mode (the four-bar its whole turn, the slotted
-//! crank an eighth of its stroke, as 1.13.0's variant runs a part of it), and
-//! writes their trajectory.npz
-//! and tendon.npz with the run's own writers beside a copy of the scene
-//! (1.13.0's `pin_reaction` and `slot_reaction`, named by `meta.pins` and
-//! `meta.slots`, each entry `{name, normals}`); a second root holds the
-//! scene alone.
+//! rod's line through the rod's end, the slot's line along the rod: the
+//! variant `crates/involve/tests/outputs.rs` runs).  The test runs each
+//! with the tendon mode (the four-bar its whole turn, the slotted crank an
+//! eighth of its stroke, as `outputs.rs`' variant runs a part of it), and
+//! writes their trajectory.npz and tendon.npz with the run's own writers
+//! beside a copy of the scene (the arrays `pin_reaction` and
+//! `slot_reaction`, named by `meta.pins` and `meta.slots`, each entry
+//! `{name, normals}`); a second root holds the scene alone.
 //!
 //! - `/api/nodes?pins=1` adds, in a scene with a pin, a last field `pins`,
 //!   and in a scene with a slot a last field `slots`: each one by name in
@@ -82,7 +81,7 @@ fn fourbar() -> String {
     ladder("fourbar")
 }
 
-/// The crank-slider with its pin made a slot (1.13.0's variant, outputs.rs'
+/// The crank-slider with its pin made a slot (the variant of `outputs.rs`'
 /// `a_slot_run_writes_its_reaction_named_by_the_meta`): the slider's origin
 /// held on the rod's line through the rod's end, along the rod, an eighth
 /// of its stroke.
@@ -606,7 +605,7 @@ fn pins_is_refused_by_name_as_springs_is() {
 /// A scene and a run without a pin or a slot (the smoke subset's spring
 /// run, a tendon run with none, which writes no `meta.pins` or
 /// `meta.slots`): both answer what they did without the parameter, byte
-/// for byte (the pass line's "only in a scene with one").
+/// for byte (the fields are added only in a scene with one).
 #[test]
 fn a_scene_and_a_run_without_a_pin_answer_what_they_did() {
     let src = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1/spring");
@@ -885,8 +884,8 @@ fn the_pins_answer_holds_to_its_cap_at_its_edge() {
     assert_eq!(involve_viewer::lay::pins_json(&sc, 0), Ok(Vec::new()));
 }
 
-/// The ladder's four-bar run packed (`fourbar.isim`, 1.13.0's files, the
-/// `api` fuzz target's looped run since 1.13.0; since 2.0.0 run here
+/// The ladder's four-bar run packed (`fourbar.isim`, added in 1.13.0, the
+/// `api` fuzz target's looped run since then; since 2.0.0 run here
 /// from its case into a temp folder, `common::case_isim`), served from
 /// its container: `/api/turns?pins=1` answers its pin, its `reaction` its
 /// member `tendon.npz`'s `pin_reaction` bit for bit, its `normals` the

@@ -1,11 +1,11 @@
-//! A scene's force laws in the viewer (1.20.0, goal-v1.20.0's
-//! item 5, its server half): `/api/nodes?forces=1` and
+//! A scene's force laws in the viewer (1.20.0, the server's half):
+//! `/api/nodes?forces=1` and
 //! `/api/turns?forces=1`, as `springs.rs` and `laws.rs` hold theirs (the
 //! spring is the force laws' peer).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since 2.0.0, `common::case_isim`; 1.20.0's
-//! files), served from their containers: `magnet_latch` (a magnet in its
+//! into a temp folder since 2.0.0, `common::case_isim`; added in 1.20.0),
+//! served from their containers: `magnet_latch` (a magnet in its
 //! closed form holding a door), `damper_terminal` (a damper under a falling
 //! part) and `bumper_settle` (a part dropped onto a bumper given its
 //! `rest_length`); the scenes alone are the ladder's (`tests/cases/`),
@@ -864,7 +864,7 @@ fn forged(src: &Path, dst: &Path, forces: &str) {
 }
 
 /// A forged `meta.forces`, refused naming the file and the entry, never a
-/// panic: a list of names (every series' list before 1.20.0's objects), an
+/// panic: a list of names (the form before 1.20.0 made the entries objects), an
 /// entry without its kind, a kind not a string, and the list not a list.
 #[test]
 fn a_forged_meta_entry_is_refused_naming_the_file() {
@@ -1010,9 +1010,9 @@ fn magnets_past_the_answers_cap_are_refused_by_name() {
     println!("{n} magnets of {rows} rows, {per} values each: {body}");
 }
 
-/// The protocol's words for the kinds' colours are the code's table
-/// (ground rule 9): `ui/PROTOCOL.md` names each kind with its colour as
-/// `FORCE_COLOURS` holds it, in its order.
+/// The protocol's words for the kinds' colours are the code's table (a
+/// page's facts are held to the code): `ui/PROTOCOL.md` names each kind
+/// with its colour as `FORCE_COLOURS` holds it, in its order.
 #[test]
 fn the_protocols_colours_are_the_codes() {
     let page =

@@ -13,7 +13,7 @@
 //! for would take, with the headroom for a shared runner stated beside it:
 //! the tag's run of 1.4.1 (44239781516) took 16.4 s over a test that took
 //! 2 s on main's run of the same commit a second later and never past
-//! 2.4 s on the owner's machine pinned to 1, 2 or 4 cores.  A bound that is
+//! 2.4 s on a developer's machine pinned to 1, 2 or 4 cores.  A bound that is
 //! no measurement but a give-up (a client's read timeout, a loop waiting
 //! for what a correct server does at once) says so where it is set.
 

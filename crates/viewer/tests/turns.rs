@@ -3,8 +3,8 @@
 //! `tendon.npz`, and `/api/nodes?bends=1` each via's bend radius.
 //!
 //! - `/api/turns` is the file's own columns, every frame, number for
-//!   number (the float64 of the file through Python's float repr and back
-//!   is the same float), for every smoke run (fast tier) and for every
+//!   number (the float64 of the file printed as its shortest decimal that
+//!   reads back, and read back, is the same float), for every smoke run (fast tier) and for every
 //!   chunk of the reference set's mk2 cycle (full tier); a chunk is the
 //!   same rows as the whole; a container's answer is its folder's; the
 //!   answer is bounded whatever `count` asks.
@@ -17,8 +17,8 @@
 //!   `joints=0` is the plain answer byte for byte, and the rest of a
 //!   joints answer is the plain one; a file whose joints are not the
 //!   scene's is refused by name (422).
-//! - `/api/nodes` without `bends` (or with `bends=0`) is the answer rung
-//!   1.1.0 gave, byte for byte; with `bends=1` the same but for a
+//! - `/api/nodes` without `bends` (or with `bends=0`) is the answer it
+//!   gave when added in 1.1.0, byte for byte; with `bends=1` the same but for a
 //!   `bend_radius` on every via: null where the scene gives none, an edge
 //!   guide's radius plus the cord's where it gives one (the design check's
 //!   `via_radius`).
@@ -538,8 +538,8 @@ fn joints_are_the_files_columns() {
     );
 }
 
-/// `&rates=1` (1.2.0, the stranger's walk 1: frame 0's speed was the
-/// one-sided difference) adds to each of `joints.dofs` its `rate`, the
+/// `&rates=1` (1.2.0, after a stranger trying the viewer found frame 0's
+/// speed was the one-sided difference) adds to each of `joints.dofs` its `rate`, the
 /// file's `v` column number for number; the rest of the answer is the
 /// joints answer value for value, `rates=0` (and `rates=1` without
 /// `joints`) the answer without it byte for byte, and a `rates` that is not
@@ -603,8 +603,8 @@ fn rates_are_the_files_v() {
 #[test]
 fn joints_above_zero_is_one() {
     // `joints` is read as `bends` is (PROTOCOL.md): a whole number, any
-    // above 0 meaning 1, however large (the verifier of 1.1.0 part 2 found
-    // the doc saying "0 or 1" against this behaviour; the doc was made
+    // above 0 meaning 1, however large (in 1.1.0 the doc was found saying
+    // "0 or 1" against this behaviour; the doc was made
     // true, and this pins it)
     let app = App::new(&[smoke_t1()], None);
     for id in run_ids(&app) {

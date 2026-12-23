@@ -1,11 +1,11 @@
-//! The coordinates of a body of more than one in the viewer (1.19.0,
-//! 1.19.0's item 5, its server half): `/api/run`'s `joint` on such a body,
+//! The coordinates of a body of more than one in the viewer (1.19.0, the
+//! server's half): `/api/run`'s `joint` on such a body,
 //! `/api/turns?coords=1`, and `joints=1` (with `rates=1` and `laws=1`)
 //! reading a `meta.dofs` that repeats a body's name once a coordinate.
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since 2.0.0, `common::case_isim`; 1.19.0's
-//! files), served from their containers: `gimbal` (a universal on the
+//! into a temp folder since 2.0.0, `common::case_isim`; added in 1.19.0),
+//! served from their containers: `gimbal` (a universal on the
 //! world, both its angles driven by tables), `conical_pendulum` (a ball on
 //! a driven spindle: a body of one coordinate before one of three) and
 //! `dropped_part` (a free part on a cord, six coordinates); a run whose
@@ -437,7 +437,7 @@ fn a_run_without_a_body_of_several_answers_an_empty_list() {
     );
     let open = plain.trim_end().strip_suffix('}').unwrap();
     assert_eq!(with, format!("{open},\"coords\":[]}}"));
-    // a one-coordinate run's joints carry no `coord`: 1.1.0's answer
+    // a one-coordinate run's joints carry no `coord`, as since 1.1.0
     assert!(!plain.contains("\"coord\""), "{plain}");
 }
 
@@ -663,7 +663,7 @@ fn a_body_of_several_carries_its_joint_in_the_summary() {
     }
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit): the page names the
 /// parameter on the turns endpoint's line, its section, the arrays and
 /// meta it reads, its empty answer, `joints`' `coord` and the summary's

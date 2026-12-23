@@ -1,8 +1,8 @@
-//! The viewer reading trajectories other tools wrote (1.0.0):
-//! the npz files under `tests/fixtures/npz_variants/`, each the smoke subset's
-//! `T1/faults/trajectory.npz` written again by NumPy or Python's zipfile
-//! another way (`variants.json` says how; `make.py` made them once, by
-//! hand - no Python runs here).
+//! The viewer reading trajectories other tools wrote (1.0.0): the npz
+//! files under `tests/fixtures/npz_variants/`, each the smoke subset's
+//! `T1/faults/trajectory.npz` written again another way by NumPy or a zip
+//! library (`variants.json` says how; the fixture's script `make.py` made
+//! them once, by hand, and nothing runs it here).
 //!
 //! A variant whose `expect` is `same` must be served exactly as the file
 //! Involve wrote: `/api/run`, every chunk of `/api/frames` (the default

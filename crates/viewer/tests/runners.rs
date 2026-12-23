@@ -1,12 +1,12 @@
-//! A sleeve's runners in the viewer (1.10.0, goal-v1.10.0's item
-//! 6, its server half): `/api/nodes` and `/api/turns?runners=1`, as
-//! `twists.rs` holds the twisted segments.
+//! A sleeve's runners in the viewer (1.10.0, the server's half):
+//! `/api/nodes` and `/api/turns?runners=1`, as `twists.rs` holds the
+//! twisted segments.
 //!
 //! The scene is the ladder's `sleeve_friction` (`tests/cases/`, 1.10.0): four
 //! twisted segments over three runners on a fixed core's `cylinder` guide,
 //! the tip end on a slide.  The test runs it with the tendon mode and writes
 //! its trajectory.npz and tendon.npz with the run's own writers beside a copy
-//! of the scene (1.10.0's `runner_z`, `runner_friction` and `runner_normal`,
+//! of the scene (the arrays `runner_z`, `runner_friction` and `runner_normal`,
 //! named by `meta.runners`); a second root holds the scene alone.
 //!
 //! - `/api/nodes`: a runner node answers `type: "runner"` with its
@@ -663,7 +663,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 }
 
 /// The ladder's run, a container (`sleeve_friction.isim`, packed and run by
-/// `tools/run_examples.sh` at 1.10.0; since 2.0.0 run here from its case
+/// `tools/run_examples.sh` in 1.10.0; since 2.0.0 run here from its case
 /// into a temp folder, `common::case_isim`): its member
 /// `tendon.npz` answers the runners' series as a loose file does, the same
 /// three runners by name, a value a frame of the run.

@@ -1,9 +1,9 @@
-//! The belt in the viewer (1.18.0, goal-v1.18.0's item 5, its
-//! server half): what the protocol says of a closed cord and a toothed wrap.
+//! The belt in the viewer (1.18.0, the server's half): what the protocol
+//! says of a closed cord and a toothed wrap.
 //!
-//! The runs are the ladder's packed belt runs (`<case>.isim`, run from the
-//! case into a temp folder since 2.0.0, `common::case_isim`;
-//! 1.18.0's files): `belt_slip` (two belts over two pulleys each, one held and
+//! The runs are the ladder's packed belt runs (`<case>.isim`, added in
+//! 1.18.0, run from the case into a temp folder since 2.0.0,
+//! `common::case_isim`): `belt_slip` (two belts over two pulleys each, one held and
 //! one slipping on its small pulley) and `belt_tensioner` (the same with an
 //! idler on a loaded carriage, three wraps a belt).  The toothed wrap is the
 //! design check's `tests/design/belt/toothed` scene, served alone.
@@ -642,7 +642,7 @@ fn a_refused_belts_sketch_closes() {
     println!("a refused belt's sketch: exact false, each route of 3 points, closed");
 }
 
-/// The protocol's words are the server's (ground rule 4: the fields are
+/// The protocol's words are the server's (the fields are
 /// written into `ui/PROTOCOL.md`): the summary's and the nodes' shapes name
 /// `closed?` and `teeth?`, and the page's paragraph names the refusals.
 #[test]

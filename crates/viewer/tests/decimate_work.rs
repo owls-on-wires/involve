@@ -1,7 +1,6 @@
-//! The decimation's time, cut without moving a byte (1.2.0,
-//! "Decimation time"): mk2's drum (the V reference's
-//! `runs/meshes/Drum-t7e9579f9aaa6.stl`, 218,762 faces welded, the
-//! largest mesh of the mk2 cycle) decimated to the display level (50,000
+//! The decimation's time, cut without moving a byte (1.2.0): mk2's drum
+//! (the V reference's `runs/meshes/Drum-t7e9579f9aaa6.stl`, 218,762 faces
+//! welded, the largest mesh of the mk2 cycle) decimated to the display level (50,000
 //! faces, what the app asks first) gives the bytes it gave before the cut,
 //! made by the same decisions, for a fraction of the closest-point work.
 //!
@@ -11,7 +10,7 @@
 //! on this host at load 3-5 and counted [`BEFORE`]; its `IVM1` bytes are
 //! [`SHA256`] (the example `decimate` printed the same FNV-1a digest
 //! before and after, and every one of the V reference's 33 decimations
-//! gave the same bytes; 1.2.0's record of 1.2.0).
+//! gave the same bytes).
 //!
 //! - The bytes are the ones before the cut.
 //! - The decisions are: the heap's pops, the collapses, the placements,
@@ -105,7 +104,7 @@ fn the_drum_decimates_to_the_same_bytes_for_less_work() {
     );
     assert!(
         work.closest <= CLOSEST_AT_M4A,
-        "{} closest points, more than the {CLOSEST_AT_M4A} of rung M.4a's cut (before it: {})",
+        "{} closest points, more than the {CLOSEST_AT_M4A} of 1.2.0's cut (before it: {})",
         work.closest,
         BEFORE.closest
     );

@@ -1,6 +1,6 @@
-//! The sizes from the scene in the viewer (2.0.0's item 4, its
-//! transport): one new parameter, `sizes=1`, on `/api/nodes`, as `form`
-//! (2.0.0) was added.
+//! The sizes from the scene in the viewer (2.0.0, their transport): one new
+//! parameter, `sizes=1`, on `/api/nodes`, as `form` was added in the same
+//! release.
 //!
 //! The scenes are the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`, which since 2.0.0 gives each
@@ -341,13 +341,13 @@ fn sizes_counts_in_each_lists_cap() {
     );
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit).
 #[test]
 fn the_protocol_names_the_parameter() {
     let page = read("ui/PROTOCOL.md");
     for word in [
-        // 2.0.0: `[&loads=1]` after it
+        // since 2.0.0 `[&loads=1]` after it
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`sizes=1` (since 2.0.0, an addition within protocol 1)",
         "422 naming `sizes`",

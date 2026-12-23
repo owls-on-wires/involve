@@ -1,11 +1,11 @@
-//! The joints' reactions in the viewer (1.17.0, goal-v1.17.0's
-//! item 6, its server half): `/api/turns?reactions=1`, as `contacts.rs`
-//! and `laws.rs` hold their series (the reactions are world vectors a
+//! The joints' reactions in the viewer (1.17.0, the server's half):
+//! `/api/turns?reactions=1`, as `contacts.rs` and `laws.rs` hold their
+//! series (the reactions are world vectors a
 //! frame, as a contact's friction and point are).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since 2.0.0, `common::case_isim`; 1.17.0's
-//! and 1.17.0's files), served from their containers: `chain_reactions` (a
+//! into a temp folder since 2.0.0, `common::case_isim`; added in 1.17.0),
+//! served from their containers: `chain_reactions` (a
 //! two-link chain, Link2 on Link1, held by cords) and `pin_friction` (a
 //! world hinge with a pin and friction); a run with neither a chain nor a
 //! pin is the smoke subset's spring run.
@@ -325,7 +325,8 @@ fn reactions_is_refused_by_name_as_springs_is() {
 }
 
 /// A run that wrote no reactions (the smoke subset's spring run: no chain,
-/// no pin, so no `meta.reactions` under ruling 5 (a)): asked, it answers
+/// no pin, so no `meta.reactions`, which only a scene with a chained body
+/// or a pin writes): asked, it answers
 /// `reactions: []` as the last field, its answer without it with that
 /// field added; unasked, what it did.
 #[test]
@@ -442,7 +443,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     }
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md`): the page names the parameter on the
 /// turns endpoint's line, its two arrays and `meta.reactions`.
 #[test]

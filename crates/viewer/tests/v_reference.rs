@@ -1,23 +1,24 @@
-//! The V reference set (0.2.0): every response the Python
-//! server gave on the frozen viewer runs, asked of this server.
+//! The V reference set (0.2.0): the frozen viewer responses, asked of this
+//! server.  The responses were frozen on the frozen viewer runs by the
+//! first engine (the earlier Python program and its server, with an empty
+//! cache) and copied into the reference set for 1.0.0 on 2026-11-11; the
+//! manifest records their provenance.
 //!
 //! `reference/V/api/index.json` lists 150 requests with their status,
-//! content type and `x-involve-*` headers, each body in a file beside it
-//! (frozen from the Python server with an empty cache; the manifest's
-//! provenance).  The runs are served from `reference/V/runs` wherever the
-//! set lives: the index's `root` is where they were when frozen, and the
-//! one response that names its root (`/api/runs`) is compared with that
-//! path read as the root served now (1.0.0).  Each is asked of [`App::handle`]
-//! and must be the same to the byte, with the same status, type and
-//! headers - with one exception the rung names: a decimated mesh (a budget
-//! under the mesh's face count) is VTK's quadric decimation in Python and
-//! this crate's own here, and the two need not pick the same collapses.
-//! There it must be within the same face budget, report its face count in
-//! `x-involve-faces`, and its Hausdorff distance to the mesh as written
-//! (the `faces=0` response, itself compared to the byte) must be no worse
-//! than the Python result's, measured the same way (`hausdorff`).  The
-//! measured numbers are printed (`--nocapture`); that print is their
-//! record.
+//! content type and `x-involve-*` headers, each body in a file beside it.
+//! The runs are served from `reference/V/runs` wherever the set lives: the
+//! index's `root` is where they were when frozen, and the one response that
+//! names its root (`/api/runs`) is compared with that path read as the root
+//! served now (1.0.0).  Each is asked of [`App::handle`] and must be the
+//! same to the byte, with the same status, type and headers - with one
+//! exception: a decimated mesh (a budget under the mesh's face count) was
+//! VTK's quadric decimation in the frozen response and is this crate's own
+//! here, and the two need not pick the same collapses.  There it must be
+//! within the same face budget, report its face count in `x-involve-faces`,
+//! and its Hausdorff distance to the mesh as written (the `faces=0`
+//! response, itself compared to the byte) must be no worse than the frozen
+//! response's, measured the same way (`hausdorff`).  The measured numbers
+//! are printed (`--nocapture`), and that print is where they are kept.
 //!
 //! The reference is git-ignored (233 MB of it here): without it (the fast
 //! tier) the test is skipped.
@@ -58,7 +59,7 @@ fn s(j: &Json, k: &str) -> String {
 #[test]
 #[expect(
     clippy::case_sensitive_file_extension_comparisons,
-    reason = "the names are the formats' own, in lower case as the Python engine matched them"
+    reason = "the names are the formats' own, matched in lower case as the frozen responses were"
 )]
 #[expect(
     clippy::too_many_lines,
@@ -237,7 +238,7 @@ fn every_v_response() {
         );
         if hr > hp {
             failures.push(format!(
-                "{file}: Hausdorff {hr:.4e} m against Python's {hp:.4e} m"
+                "{file}: Hausdorff {hr:.4e} m against the frozen response's {hp:.4e} m"
             ));
         }
     }

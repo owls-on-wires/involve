@@ -1,8 +1,8 @@
-//! Path safety through the whole server (`App::handle`), on the escape the
-//! first 0.2.0 attempt let through: a scene's mesh path that goes through a
-//! symlink and then `..` (`lnk/../A.stl`, `lnk -> ../../outside/sub`).
-//! `os.path.realpath` resolves the link before the `..`, so the Python
-//! server sees `<outside>/A.stl` and refuses it: `/api/run` lists the body's
+//! Path safety through the whole server (`App::handle`), on an escape an
+//! early server (0.2.0) let through: a scene's mesh path that goes through
+//! a symlink and then `..` (`lnk/../A.stl`, `lnk -> ../../outside/sub`).
+//! The link is resolved before the `..` (as the first engine's server
+//! resolved it), so the server sees `<outside>/A.stl` and refuses it: `/api/run` lists the body's
 //! mesh as `{"error": "outside the server's roots"}` and `/api/mesh` answers
 //! 403.  A mesh beside the scene, plainly under the root, is served.  The
 //! folder is built here, in a temporary directory, so the test needs no

@@ -1,5 +1,5 @@
-//! A scene's couplings in the viewer (1.12.0, goal-v1.12.0's item
-//! 5, its server half): `/api/nodes?couplings=1` and
+//! A scene's couplings in the viewer (1.12.0, the server's half):
+//! `/api/nodes?couplings=1` and
 //! `/api/turns?couplings=1`, as `runners.rs` holds the runners.
 //!
 //! The scenes are the ladder's coupling cases (`tests/cases/`, 1.12.0):
@@ -8,8 +8,8 @@
 //! then a pair by both pitch radii, each lossy) and `coupling_worm` (a worm
 //! by its `ratio` on crossed axes).  The test runs them with the tendon mode
 //! and writes their trajectory.npz and tendon.npz with the run's own
-//! writers beside a copy of the scene (1.12.0's `coupling_force`, `coupling_d`
-//! and `coupling_loss`, named by `meta.couplings`); a second root holds the
+//! writers beside a copy of the scene (the arrays `coupling_force`,
+//! `coupling_d` and `coupling_loss`, named by `meta.couplings`); a second root holds the
 //! scene alone.
 //!
 //! - `/api/nodes?couplings=1` adds a last field, `couplings`: each coupling
@@ -220,7 +220,7 @@ fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// The couplings of a case as `/api/nodes?couplings=1` answers them: every
 /// field in the protocol's order, each as the scene gives it, the bodies'
 /// indices the scene's, and the ratio the model's own `rho` bit for bit
-/// (`Model::new`, 1.12.0).  Returns the list.
+/// (`Model::new`).  Returns the list.
 fn check_against_scene(case: &str, list: &[Json]) -> Vec<Json> {
     let sc = Scene::parse(&ladder(case), None).unwrap();
     let td = sc.tendons.as_ref().unwrap();
@@ -253,7 +253,7 @@ fn check_against_scene(case: &str, list: &[Json]) -> Vec<Json> {
 }
 
 /// The ladder's ratios, from the scene's own numbers (the closed forms its
-/// cases are built on, 1.12.0): the hoist's spur as typed and its rack by the
+/// cases are built on): the hoist's spur as typed and its rack by the
 /// Gear's pitch radius, its sign from the pose (the pitch line at -y of the
 /// Gear's x axis, n = x cross z = -y: rho = -sign(off) r = +r); the train's
 /// first pair as typed and its second by its radii, an external mesh on
@@ -687,7 +687,7 @@ fn the_couplings_answer_holds_to_its_cap_at_its_edge() {
 /// runs it).  Pairs, not a chain: the scene reader's cycle check walks the
 /// couplings before each one from its `body_a`, so a chain of n couplings
 /// costs it n^3 steps (a 45,000-coupling chain had not been read after ten
-/// minutes; the report's finding), disjoint pairs n^2.
+/// minutes), disjoint pairs n^2.
 #[test]
 fn couplings_past_the_answers_cap_are_refused_by_name() {
     if !involve_testkit::full_tier() {
@@ -756,7 +756,7 @@ fn couplings_past_the_answers_cap_are_refused_by_name() {
 }
 
 /// The ladder's run, a container (`coupling_backlash.isim`, packed and run
-/// by `tools/run_examples.sh` at 1.12.0; since 2.0.0 run here from its case
+/// by `tools/run_examples.sh` in 1.12.0; since 2.0.0 run here from its case
 /// into a temp folder, `common::case_isim`): its member
 /// `tendon.npz` answers the couplings' series as a loose file does, a
 /// value a frame of the run, its `d` within the band (backlash / 2, to the

@@ -1,10 +1,10 @@
-//! The scene's display fields in the viewer (1.23.0,
-//! goal-v1.23.0's item 2, its transport; the owner's ruling Q1 (a)): one
-//! new parameter, `display=1`, on `/api/run` and `/api/nodes`, as `looks`
+//! The scene's display fields in the viewer (1.23.0, their transport): one
+//! new parameter, `display=1`, on `/api/run` and `/api/nodes`, so that every
+//! existing answer, `looks=1`'s included, stays what it was, as `looks`
 //! (1.7.0) and `stops` (1.23.0) were added.
 //!
 //! The scenes are the ladder's (`tests/cases/`), each served alone, as
-//! the ladder writes it and with 1.23.0's display fields given on each
+//! the ladder writes it and with its display fields given on each
 //! kind (`with_display`): `tackle`'s wraps and cord, `chain_catch`'s drum,
 //! `coupling_train`'s two couplings (one a typed ratio with a pitch radius
 //! drawn beside it, one whose radii derive it), `crank_slider`'s pin and its
@@ -525,7 +525,7 @@ fn the_summary_gains_each_cords_width_last() {
                 panic!()
             };
             o.pop();
-            // 1.23.0: and each body's shape, null here
+            // and each body's shape (since 1.23.0), null here
             pop_shapes(&mut stripped, &Json::Null);
             assert_eq!(dumps(&stripped, &DumpOptions::fastapi()), plain, "{q}");
         }
@@ -583,11 +583,12 @@ fn pop_shapes(j: &mut Json, none: &Json) -> Vec<(String, Json)> {
     given
 }
 
-/// `/api/run?display=1`: each body's `shape` last (1.23.0),
-/// after its `joint` where it has one and after `looks`' `color` and
-/// `chain`'s `parent` when asked, as the scene file gives it (a scene
-/// Involve wrote: its written form), null where the scene gives none; the answer without it, and with
-/// `display=0`, byte for byte what it was, and with it nothing else moves.
+/// `/api/run?display=1`: each body's `shape` last (1.23.0), after its
+/// `joint` where it has one and after `looks`' `color` and `chain`'s
+/// `parent` when asked, as the scene file gives it (a scene Involve wrote:
+/// its written form), null where the scene gives none; the answer without
+/// it, and with `display=0`, byte for byte what it was, and with it nothing
+/// else moves.
 #[test]
 fn the_summary_gains_each_bodys_shape_last() {
     let lid = ladder("counterweight_lid");
@@ -720,7 +721,7 @@ fn the_display_fields_count_in_each_kinds_cap() {
     );
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit): the page names it on
 /// both endpoints' lines, each kind's fields and its refusal.
 #[test]
@@ -728,8 +729,8 @@ fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
         "[&looks=1][&display=1]`",
-        // 2.0.0: `[&draw=1]` follows it; 2.0.0: `[&form=1]` after that; 2.0.0:
-        // `[&sizes=1]` after that; 2.0.0: `[&loads=1]` last
+        // since 2.0.0 `[&draw=1]` follows it, then `[&form=1]`, then
+        // `[&sizes=1]`, and `[&loads=1]` last
         "[&stops=1][&display=1][&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`display=1` (since 1.23.0)",
         "422 naming `display`",
@@ -745,8 +746,8 @@ fn the_protocol_names_the_parameter() {
 /// `ui/src/decode.test.ts` decodes with `decodeDisplay`) is this server's
 /// own answers, so the two sides cannot drift: `/api/nodes?...&display=1`
 /// on each kind's case's scene given its display fields (the slot's too,
-/// since 1.23.0),
-/// and `/api/run?display=1` on the tackle's with its cord's `width`.
+/// since 1.23.0), and `/api/run?display=1` on the tackle's with its cord's
+/// `width`.
 /// `INVOLVE_WRITE_DOCS=1` writes it (as the docs' generated pages are).
 #[test]
 fn the_apps_fixture_is_the_servers_answer() {
@@ -774,8 +775,8 @@ fn the_apps_fixture_is_the_servers_answer() {
         ("force".into(), nodes("force")),
         ("pin".into(), nodes("pin")),
         // the slot's own answer, so the app's decoder meets a slot's
-        // `diameter` as the server writes it (1.23.0's verifier's
-        // note 4: the fixture had no slot entry)
+        // `diameter` as the server writes it (the fixture had no slot
+        // entry until 1.23.0)
         ("slot".into(), nodes("slot")),
         ("screw".into(), nodes("screw")),
         ("wrap".into(), nodes("wrap")),
@@ -800,10 +801,9 @@ fn the_apps_fixture_is_the_servers_answer() {
 
 /// The `api` fuzz target's display-bearing scene
 /// (`fuzz/scenes/every_display/scene.json`, the scene crate's every-field
-/// scene, 1.23.0's verifier's note 3) is answered with its
-/// display fields given, not null, on both endpoints, so the target's
-/// seeds over it reach the given branches: each kind's fields, each body's
-/// shape and each cord's width.
+/// scene, added in 1.23.0) is answered with its display fields given, not
+/// null, on both endpoints, so the target's seeds over it reach the given
+/// branches: each kind's fields, each body's shape and each cord's width.
 #[test]
 fn the_fuzz_roots_display_scene_answers_its_fields_given() {
     let p = repo().join("fuzz/scenes/every_display/scene.json");

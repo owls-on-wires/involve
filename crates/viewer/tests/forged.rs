@@ -1,9 +1,9 @@
-//! The viewer on a trajectory whose meta is forged (1.0.0's
-//! third pass): a run's `trajectory.npz` with `cables[0].end` rewritten
-//! is refused by name (422, the file named), never a panic, served from
-//! its folder and from its `.isim` (the file passed between people).
+//! The viewer on a trajectory whose meta is forged (found in 1.0.0): a run's
+//! `trajectory.npz` with `cables[0].end` rewritten is refused by name (422,
+//! the file named), never a panic, served from its folder and from its
+//! `.isim` (the file passed between people).
 //!
-//! The ends the verifier forged: 2^62, which overflowed the record size in
+//! The ends forged: 2^62, which overflowed the record size in
 //! a checked build, and 2170205185142300184, which with three bodies
 //! wrapped the record size to exactly 0 in a release build, then divided
 //! by; and the honest end plus one, a meta that claims one particle more

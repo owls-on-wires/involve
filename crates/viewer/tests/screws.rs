@@ -1,5 +1,5 @@
-//! A scene's screws and joint springs in the viewer (1.14.0,
-//! goal-v1.14.0's item 6, its server half): `/api/nodes?screws=1` and
+//! A scene's screws and joint springs in the viewer (1.14.0, the server's
+//! half): `/api/nodes?screws=1` and
 //! `&joint_springs=1`, `/api/turns?screws=1` and `&joint_springs=1`, and
 //! the summary's `kind_colours`, as `pins.rs` holds the pins.
 //!
@@ -10,8 +10,8 @@
 //! order), and `torsion_lid` (a lid on a hinge with a torsion spring and
 //! its damper, its rest given).  The test runs each with the tendon mode
 //! and writes trajectory.npz and tendon.npz with the run's own writers
-//! beside a copy of the scene (1.14.0's `screw_turn` and `screw_torque` named
-//! by `meta.screws`, `joint_spring_moment` and `joint_spring_q` by
+//! beside a copy of the scene (the arrays `screw_turn` and `screw_torque`
+//! named by `meta.screws`, `joint_spring_moment` and `joint_spring_q` by
 //! `meta.joint_springs`).
 //!
 //! - `/api/nodes?screws=1` adds, in a scene with a screw, a last field
@@ -654,8 +654,8 @@ fn a_scene_and_a_run_without_a_screw_or_joint_spring_answer_what_they_did() {
 #[test]
 fn kind_colours_gains_the_screw_only_in_a_scene_with_one() {
     // every kind up to and including the screw, found by its name rather
-    // than stopped at the kind after it (1.19.0's verifier's minor note 5,
-    // 1.19.0): a kind added after the screw cannot shift it
+    // than stopped at the kind after it (since 1.19.0): a kind added after
+    // the screw cannot shift it
     let screw_at = KIND_COLOURS
         .iter()
         .position(|(k, _)| *k == "screw")
@@ -844,8 +844,8 @@ fn the_nodes_answers_hold_to_their_cap_at_its_edge() {
     }
 }
 
-/// The ladder's runs packed (`screw_lift.isim` and `torsion_lid.isim`, rung
-/// 1.14.0's files; since 2.0.0 run here from their cases into a temp folder,
+/// The ladder's runs packed (`screw_lift.isim` and `torsion_lid.isim`,
+/// added in 1.14.0; since 2.0.0 run here from their cases into a temp folder,
 /// `common::case_isim`), served from their containers:
 /// each series its member tendon.npz's columns bit for bit.
 #[test]

@@ -8,16 +8,16 @@
 //! the one and the `.isim`'s in the other: `/api/run`, every chunk of
 //! `/api/frames`, `/api/events`, `/api/summary`, each body's `/api/mesh`
 //! as written and at the default budget where that is the mesh as written
-//! (and one decimated level of the run's smallest mesh over 1,000 faces), the errors of a frame past the end and an
-//! unknown body, and the run's entry in `/api/runs` (its `id`, `root` and
-//! `path` aside: they name the file).  The bodies must be the same bytes
-//! once the folder's id is replaced by the `.isim`'s, with the same
-//! status, type and headers.
+//! (and one decimated level of the run's smallest mesh over 1,000 faces), the
+//! errors of a frame past the end and an unknown body, and the run's entry in
+//! `/api/runs` (its `id`, `root` and `path` aside: they name the file).  The
+//! bodies must be the same bytes once the folder's id is replaced by the
+//! `.isim`'s, with the same status, type and headers.
 //!
 //! Fast tier: the smoke subset's runs with meshes.  Full tier: the V
 //! reference's runs that have the four files of a run (`faults`,
-//! `mk2_cycle`; `capstan` and `cascade` are the Python particle solver's
-//! runs and `r4` an earlier tendon run, written without `tendon.npz`, so
+//! `mk2_cycle`; `capstan` and `cascade` are the first engine's particle
+//! solver's runs and `r4` an earlier tendon run, written without `tendon.npz`, so
 //! they are not `.isim` material).  A decimated level is a
 //! function of the welded mesh, which the as-written response shows to be
 //! the same bytes from either source; the levels of the 0.2 M-face drum are
@@ -98,7 +98,7 @@ fn int(j: Option<&Json>) -> usize {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure, each request asked of both servers in turn; split, its parts would pass most of its locals between them"
 )]
 fn compare(root: &Path, folder: &str, scratch: &Path) -> usize {
     let isim = scratch.join(format!("{folder}.isim"));

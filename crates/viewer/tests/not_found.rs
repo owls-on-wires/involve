@@ -1,8 +1,8 @@
-//! An address the server does not have (1.2.0; walk 6: `/nosuchpage`
-//! answered the API's raw JSON).  Under `/api` the answer is the API's,
-//! `{"detail":"Not Found"}`, as before; anywhere else it is a page a
-//! person can read, with the address escaped into it and a link back to
-//! the viewer.  No run is needed: the app is made over an empty root.
+//! An address the server does not have (1.2.0; a stranger trying the viewer
+//! found that `/nosuchpage` answered the API's raw JSON).  Under `/api` the
+//! answer is the API's, `{"detail":"Not Found"}`, as before; anywhere else it
+//! is a page a person can read, with the address escaped into it and a link
+//! back to the viewer.  No run is needed: the app is made over an empty root.
 
 #![allow(
     clippy::unwrap_used,

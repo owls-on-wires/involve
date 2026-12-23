@@ -1,6 +1,5 @@
-//! The loads in the viewer (2.0.0's item 4, its transport): one
-//! new parameter, `loads=1`, on `/api/nodes`, as `stops` (1.23.0) was
-//! added.
+//! The loads in the viewer (2.0.0, their transport): one new parameter,
+//! `loads=1`, on `/api/nodes`, as `stops` (1.23.0) was added.
 //!
 //! The scenes are the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`, which since 2.0.0 gives a load's
@@ -303,7 +302,7 @@ fn the_loads_are_bounded() {
     println!("{rows} rows: {status} {body}");
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit).
 #[test]
 fn the_protocol_names_the_parameter() {

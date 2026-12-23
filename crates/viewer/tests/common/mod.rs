@@ -1,6 +1,6 @@
 //! What the viewer's tests share (2.0.0): a ladder case's run, made
 //! here into a temp folder, where the tests until 1.27.0 copied the packed
-//! run that `examples/ladders/` committed.  2.0.0's item 1 takes the packed
+//! run that `examples/ladders/` committed.  2.0.0 takes the packed
 //! copies out of the repository (the release's examples asset is built from
 //! `tests/cases/` by `tools/pack_examples.sh`), so a test that serves a
 //! case's `.isim` makes it from the case's one copy, `tests/cases/<case>/`.
@@ -12,12 +12,13 @@
 //! array of the two is the CLI's bit for bit, but `meta`, which names the
 //! scene by the path the run was given (measured at 2.0.0 against the
 //! committed `fourbar`, `twist_statics`, `drawer_slide` and
-//! `coupling_backlash` runs: every other member equal); the scene's members are packed as `involve pack`
-//! packs a loose scene (`involve_container::scene_members_of_file`); but the
-//! viewer crate does not depend on the monitors, so `events.csv` holds no
-//! event and `summary.md` only its title.  The tests served from here read
-//! the scene, the two npz and the container's members, never the events
-//! (each was checked for it when it moved here).
+//! `coupling_backlash` runs: every other member equal); the scene's members
+//! are packed as `involve pack` packs a loose scene
+//! (`involve_container::scene_members_of_file`); but the viewer crate does
+//! not depend on the monitors, so `events.csv` holds no event and
+//! `summary.md` only its title.  The tests served from here read the scene,
+//! the two npz and the container's members, never the events (each was
+//! checked for it when it moved here).
 //!
 //! Each folder is under the system's temp folder (`std::env::temp_dir()`,
 //! `$TMPDIR`), named for the process and the test, and removed when its

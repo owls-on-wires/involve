@@ -1,6 +1,6 @@
-//! The springs' drawn form in the viewer (2.0.0's item 4, its
-//! transport): one new parameter, `form=1`, on `/api/nodes`, as `draw`
-//! (2.0.0) was added.
+//! The springs' drawn form in the viewer (2.0.0, its transport): one new
+//! parameter, `form=1`, on `/api/nodes`, as `draw` was added in the same
+//! release.
 //!
 //! The scenes are the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`: its spring `return` a strut, its
@@ -274,13 +274,13 @@ fn form_counts_in_each_lists_cap() {
     );
 }
 
-/// The protocol's words are the reader's (ground rule 4: the parameter is
+/// The protocol's words are the reader's (the parameter is
 /// written into `ui/PROTOCOL.md` in the same commit).
 #[test]
 fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
-        // 2.0.0: `[&sizes=1]` after it; 2.0.0: `[&loads=1]` last
+        // since 2.0.0 `[&sizes=1]` after it, and `[&loads=1]` last
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`form=1` (since 2.0.0)",
         "422 naming `form`",

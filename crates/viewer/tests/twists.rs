@@ -322,7 +322,7 @@ fn no_twists_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let b = ok(&app, "/api/turns", &format!("run={tid}&twists=1"));
     assert!(b.ends_with(",\"twists\":[]}"), "{b}");
     // the twist's axis off the ring's hinge: the tendon model refuses it
-    // (1.9.0, past TWIST_PARALLEL), the viewer still shows it (lay.rs),
+    // (since 1.9.0, past TWIST_PARALLEL), the viewer still shows it (lay.rs),
     // its twist as the scene gives it, the rest length the model's alone
     let skew = scene_text(true, false).replace(
         r#""axis": [0, 0, 1], "max_stretch""#,
@@ -380,7 +380,7 @@ fn the_twists_answer_holds_to_its_cap_at_its_edge() {
 /// one segment's values, plus one).  Unlike the springs' (a minute or more,
 /// the full tier's), it runs in the fast tier: its cords (`TURNS_VALUES_MAX
 /// / 19 + 1` = 55,189 at 1.9.0's 19 values a segment) read in
-/// 3.6 s here (1.9.0's measure, on a contended host).
+/// 3.6 s here (measured in 1.9.0, on a contended host).
 #[test]
 fn twists_past_the_answers_cap_are_refused_by_name() {
     let text = scene_text(true, false);
