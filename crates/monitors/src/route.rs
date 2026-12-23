@@ -1,5 +1,5 @@
-//! The tendon mode's route monitor (`tendon.RouteMonitor`): its five
-//! events, edge-triggered, checked at every output frame.
+//! The tendon mode's route monitor: its five events (the first engine's),
+//! edge-triggered, checked at every output frame.
 //!
 //! - `route_unwrap`: a wrap whose cord has come off its circle (its angle
 //!   in its plane negative, or a neighbour on or inside the circle), or a
@@ -12,16 +12,15 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
-//! - `contact_close`, `contact_open` and `contact_past` (1.15.0,
-//!   goal-v1.15.0's item 4): a contact's normal force rising above zero and
-//!   falling back to it, once a spell each, and its gap below `-STOP_PAST`
+//! - `contact_close`, `contact_open` and `contact_past` (1.15.0): a
+//!   contact's normal force rising above zero and falling back to it, once
+//!   a spell each, and its gap below `-STOP_PAST`
 //!   as a stop's; on its `body_a` (`RouteMonitor`'s `contacts`).
-//! - `law_open`, `law_close` and `law_past` (1.16.0, goal-v1.16.0's
-//!   item 4): a law's follower lifting off its table and landing back on
-//!   it, once a spell each, found at the step by the solver
-//!   (`Solver::law_watch`) and written at the step's time, a close with the
-//!   `tooth` it landed on; and its gap below `-STOP_PAST` as a stop's; on
-//!   its `body_b` (`RouteMonitor`'s `laws`).
+//! - `law_open`, `law_close` and `law_past` (1.16.0): a law's follower
+//!   lifting off its table and landing back on it, once a spell each, found
+//!   at the step by the solver (`Solver::law_watch`) and written at the
+//!   step's time, a close with the `tooth` it landed on; and its gap below
+//!   `-STOP_PAST` as a stop's; on its `body_b` (`RouteMonitor`'s `laws`).
 //! - `twist_slack` (1.9.0): a twisted segment's helix shorter
 //!   than its rest length (the fabric bunching: its strain below zero, so
 //!   a cord laid at rest is not slack at its lay), one event a spell, on
@@ -30,14 +29,14 @@
 //!   segment of a sleeve too (a cord over runners), its `segment` the
 //!   segment's index in the route and its body the segment's first
 //!   node's, one key a segment.
-//! - `runner_end` (1.10.0's item 5): a runner at its track's
+//! - `runner_end` (1.10.0): a runner at its track's
 //!   end, `z0` or `z1` of its guide, where the end carries the rest of the
 //!   force along the axis; one event a spell, on its cable and its guide's
 //!   body, with `node`, `runner` (`cord:k:body:guide`, `meta.runners`'s
 //!   name), `end` (`z0` or `z1`), `z` (m), `friction` and `normal` (N).
 //!   At the end is within `involve_tendon::run::runner_end_tol` of it
 //!   (`involve_tendon::run::runner_end`).
-//! - `coupling_band` (1.12.0's item 4): a coupling's teeth
+//! - `coupling_band` (1.12.0): a coupling's teeth
 //!   come to the far edge of its backlash's band, the one opposite the edge
 //!   they last stood at (`involve_tendon::run::coupling_edge`, within
 //!   `newton_tol` times the coupling's own row's gam since 1.24.0): one event a
@@ -49,7 +48,7 @@
 //!   `d` (b's units) and `force` (the multiplier, N or N m on b).  Judged
 //!   at the output frames, as every event here: a reversal and its return
 //!   within one frame's interval are not seen.
-//! - `loop_singular` (1.13.0's item 5): a closed loop (the pins
+//! - `loop_singular` (1.13.0): a closed loop (the pins
 //!   and slots joined by a coordinate their rows read) at a singular pose,
 //!   its rows' least singular value over its free coordinates, scaled, under
 //!   its `sigma_s` = sqrt(`eps_p` / L), or the step's Newton direction
@@ -67,14 +66,13 @@
 //!   the model does not hold a spring to its travel, so the run goes on and
 //!   says when it left it.  On the spring's first body, its values `spring`
 //!   (its name), `length`, `min_length` and `max_length` (m; None where the
-//!   scene gives no end).  Since 1.14.0 (1.14.0's item 5) a joint spring
+//!   scene gives no end).  Since 1.14.0 a joint spring
 //!   too: its deflection from its rest, |q - q0|, over its `max_deflection`
 //!   ([`joint_beyond_travel`]; NaN beyond it), once a spell, on its joint's
 //!   body, its values `spring` (its name), `q` (rad or m), `deflection` (q -
 //!   q0) and `max_deflection`.
-//! - `magnet_release` and `bumper_strike` (1.20.0, goal-v1.20.0's item 4;
-//!   the owner's ruling 6 (a)): a magnet's pull falling under
-//!   [`MAGNET_RELEASE_SHARE`] of its F0 (its pull at no gap; a table's first
+//! - `magnet_release` and `bumper_strike` (1.20.0): a magnet's pull
+//!   falling under [`MAGNET_RELEASE_SHARE`] of its F0 (its pull at no gap; a table's first
 //!   force) from at or above it, once a spell, re-armed when it is back at or
 //!   above; a bumper closing, its length falling under its free length L0
 //!   from at or past it, once a closing, with `speed`, the rate its length
@@ -83,12 +81,12 @@
 //!   setting the state without an event (a magnet laid under the share is not
 //!   armed, a bumper laid pressed did not strike), so a spell or a closing
 //!   shorter than an output interval is not seen.
-//! - `route_run_out` (1.3.0's item 3): a segment that ran out,
+//! - `route_run_out` (1.3.0): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
 //!   step it happens, not at a frame: the run stops there, and the event
 //!   is the run's last ([`RouteMonitor::ran_out`]).
-//! - `motor_stall` and `motor_current` (1.3.0's item 6): a
+//! - `motor_stall` and `motor_current` (1.3.0): a
 //!   motor stalled for its `stall_window`, its current over its limit
 //!   ([`crate::motor`]), checked at every frame with the rest.
 //! - `route_through_body`: a span's centre line more than
@@ -159,9 +157,9 @@ enum Key {
 }
 
 /// The share of a magnet's F0 (its pull at no gap: the closed form's `F0`,
-/// a table's first force) its pull falls under for `magnet_release` (the
-/// owner's ruling 6 (a) of goal-v1.20.0: half).  A magnet seated at a gap
-/// where its pull is already under it, a gap past g0 (sqrt(2) - 1) on the
+/// a table's first force) its pull falls under for `magnet_release` (half,
+/// decided in 1.20.0: simple, and free of any scene's numbers).  A magnet
+/// seated at a gap where its pull is already under it, a gap past g0 (sqrt(2) - 1) on the
 /// closed form, is never armed, and so never released.
 pub const MAGNET_RELEASE_SHARE: f64 = 0.5;
 
@@ -240,9 +238,10 @@ pub struct RouteMonitor {
 }
 
 /// Whether a joint spring's deflection from its rest, `q - q0`, is beyond
-/// its travel `max_deflection` (1.14.0; the owner's ruling 9 (a)): its
-/// size over it, at it within; NaN beyond it, as [`involve_scene::tendons::beyond_travel`]
-/// holds a NaN length beyond a point spring's.
+/// its travel `max_deflection` (1.14.0, a torsion spring's data-sheet
+/// limit): its size over it, at it within; NaN beyond it, as
+/// [`involve_scene::tendons::beyond_travel`] holds a NaN length beyond a
+/// point spring's.
 #[must_use]
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
@@ -253,7 +252,7 @@ pub fn joint_beyond_travel(deflection: f64, max_deflection: f64) -> bool {
 }
 
 /// Why the monitor could not be built: a body's mesh file that exists but
-/// does not read (Python's trimesh raises there and the run never starts).
+/// does not read (the run never starts).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonitorError(pub String);
 
@@ -346,7 +345,7 @@ impl RouteMonitor {
         }
     }
 
-    /// The contacts' events at one frame (1.15.0; goal-v1.15.0's item 4),
+    /// The contacts' events at one frame (1.15.0),
     /// each on the contact's `body_a` (the convex patch's body: the point's,
     /// as `joint_past_stop` is on the stop's `body_b`, its point's):
     ///
@@ -363,7 +362,7 @@ impl RouteMonitor {
     /// - `contact_past`: its gap below `-STOP_PAST`, the limits'
     ///   `solver.stop_past`, edge-triggered as `joint_past_stop`.  Values:
     ///   `contact`, `gap`.  A pair open by its behind flag reads its column,
-    ///   which is never past (1.15.0's section 10).
+    ///   which is never past (derived in 1.15.0).
     ///
     /// Judged at the output frames, as every event here: a spell shorter
     /// than an output interval is not seen.
@@ -406,7 +405,7 @@ impl RouteMonitor {
     }
 
     /// Contact `k`'s `contact_close` or `contact_open` at a frame, if its
-    /// spell changed (1.15.0; the rule 1.21.1's, 1.21.1's item 1): closed
+    /// spell changed (1.15.0; the rule since 1.21.1): closed
     /// is its normal force above `zero`, the solver's zero for it at the
     /// frame ([`involve_tendon::Solver::contact_zero`]): until 1.27.0
     /// [`involve_tendon::solver::contact_force_tol`] of the run's
@@ -449,8 +448,8 @@ impl RouteMonitor {
         self.closed[k] = closed;
     }
 
-    /// The force laws' events at one frame (1.20.0; goal-v1.20.0's item
-    /// 4), each on the law's `body_a`, as `spring_travel` is on a spring's:
+    /// The force laws' events at one frame (1.20.0), each on the law's
+    /// `body_a`, as `spring_travel` is on a spring's:
     ///
     /// - `magnet_release`: a magnet's pull P = F(L) falling under
     ///   [`MAGNET_RELEASE_SHARE`] of its F0 from at or above it at the last
@@ -521,8 +520,8 @@ impl RouteMonitor {
         }
     }
 
-    /// The laws' spells since the last call as events (1.16.0;
-    /// goal-v1.16.0's item 4), each at its step's time and on the law's
+    /// The laws' spells since the last call as events (1.16.0),
+    /// each at its step's time and on the law's
     /// `body_b` (the follower: the law's `point` is b's, as the stop's past
     /// is on its point's body):
     ///
@@ -609,7 +608,7 @@ impl RouteMonitor {
     /// last.
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+        reason = "one procedure in the order its events are frozen in; split, its parts would pass most of its locals between them"
     )]
     #[expect(
         clippy::cast_possible_wrap,
@@ -654,12 +653,12 @@ impl RouteMonitor {
         // the laws' spells (1.16.0), found by the solver at their steps since the last frame, as
         // the loops' are; a model without a law (every golden run) has none
         self.law_spells(sol);
-        // the two kinds' spells in time order (1.16.0, attempt 2: its first verify's question
-        // 2): each is its step's, so a law's spell between two frames may come before a loop's
-        // in the same interval; a stable sort by time keeps a loop's first at the same step, and
-        // moves nothing in a run with one kind (each kind's spells are found in step order)
+        // the two kinds' spells in time order (1.16.0): each is its step's, so a law's spell
+        // between two frames may come before a loop's in the same interval; a stable sort by
+        // time keeps a loop's first at the same step, and moves nothing in a run with one kind
+        // (each kind's spells are found in step order)
         self.events[new0..].sort_by(|a, b| a.t.total_cmp(&b.t));
-        // the run's closing call (1.13.0, attempt 4: ended early with spells since its last
+        // the run's closing call (1.13.0: a run ended early with spells since its last
         // frame): no frame, so nothing else is judged at it
         if sol.loop_watch.closing {
             return self.events.len() - new0;
@@ -744,7 +743,7 @@ impl RouteMonitor {
                     _ => {}
                 }
             }
-            // a twisted segment's slack (1.9.0, goal-v1.9.0's item 4): its helix shorter than
+            // a twisted segment's slack (1.9.0): its helix shorter than
             // its rest length, the fabric bunching, one event a spell on its first node's body; a
             // cable without a twist (every golden run) makes no key and no event
             // a sleeve's segments (1.10.0): each its own key and event, on its first node's body
@@ -813,10 +812,10 @@ impl RouteMonitor {
                 }
             }
         }
-        // a belt slipping on its pulley (1.18.0, goal-v1.18.0's item 4; the owner's ruling 6
-        // (a)): a closed cord's node whose last step slid past its held row's resolution, once a
-        // spell, on the cord and the node's body; a model without a closed cord (every golden
-        // run) makes no key and no event, and an open cord's capstan none
+        // a belt slipping on its pulley (1.18.0): a closed cord's node (an open cord's never)
+        // whose last step slid past its held row's resolution, once a spell, on the cord and
+        // the node's body; a model without a closed cord (every golden run) makes no key and
+        // no event, and an open cord's capstan none
         for ns in involve_tendon::run::route_slips(sol) {
             let c = &md.cables[ns.cable];
             let body = md.bodies[c.nodes[ns.node].body].name.as_str();
@@ -924,12 +923,12 @@ impl RouteMonitor {
                 detail,
             );
         }
-        // the contacts (1.15.0, goal-v1.15.0's item 4): a model without one (every golden run)
+        // the contacts (1.15.0): a model without one (every golden run)
         // holds no state and makes no event
         if !md.contacts.is_empty() {
             self.contacts(sol, t);
         }
-        // a law past its table (1.16.0, goal-v1.16.0's item 4), the stop's rule: a model
+        // a law past its table (1.16.0), the stop's rule: a model
         // without a law (every golden run) makes no key and no event
         for (k, (l, g)) in md.laws.iter().zip(sol.law_gap()).enumerate() {
             let body = md.bodies[l.bodies.1].name.as_str();
@@ -948,7 +947,7 @@ impl RouteMonitor {
                 },
             );
         }
-        // the force laws (1.20.0, goal-v1.20.0's item 4): a model without one (every golden run)
+        // the force laws (1.20.0): a model without one (every golden run)
         // holds no state and makes no event
         if !md.forces.is_empty() {
             self.force_laws(sol, t);
@@ -1024,7 +1023,7 @@ impl RouteMonitor {
                 *k = Vec::new();
             }
         }
-        // the motors' stall and current (1.3.0's item 6)
+        // the motors' stall and current (1.3.0)
         self.motors.check(sol, &mut self.events);
         self.events.len() - new0
     }
@@ -1048,7 +1047,7 @@ impl RouteMonitor {
     )]
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+        reason = "one procedure in the order its events are frozen in; split, its parts would pass most of its locals between them"
     )]
     #[expect(
         clippy::cast_possible_wrap,
@@ -1070,7 +1069,7 @@ impl RouteMonitor {
         let mut rows = Vec::new();
         for (ci, (c, gc)) in md.cables.iter().zip(&geo.geo).enumerate() {
             for sp in &gc.spans {
-                // a twisted segment (1.9.0, the owner's ruling 2 of 2026-11-25): judged along
+                // a twisted segment (1.9.0): judged along
                 // the fibre's helix, at this frame's own twist (`TwistEval::pieces`), not along
                 // the chord between its tie points, which runs through what the fabric wraps; its
                 // first piece leaves the first node's body and its last reaches the second's (the
@@ -1108,7 +1107,7 @@ impl RouteMonitor {
         if rows.is_empty() {
             return;
         }
-        // Python's max() over the radii
+        // the largest radius (`py_max`: the first kept unless a later one is greater)
         let rad = rows.iter().skip(1).fold(rows[0].r, |m, r| py_max(m, r.r));
         let t = sol.t;
         // (cable, segment, body) by index: the names are unique (1.26.0)
@@ -1157,7 +1156,7 @@ impl RouteMonitor {
             for (m, &i) in near.iter().enumerate() {
                 let row = &rows[i];
                 let tm = &mut ts[m];
-                // np.unique: sorted, a crossing on a shared edge counted once
+                // sorted and deduplicated: a crossing on a shared edge counted once
                 tm.sort_by(f64::total_cmp);
                 tm.dedup();
                 // the edges 0, the crossings, 1 (read in place, 1.26.0: not a Vec a row)
@@ -1205,7 +1204,7 @@ impl RouteMonitor {
                     } else {
                         vec![0.5 * (f0 + f1)]
                     };
-                    // np.max(np.where(ok, -sd, inf)): a NaN never arises (a point's distance
+                    // the largest of -sd where ok, else +inf: a NaN never arises (a point's distance
                     // is finite or inf)
                     let mut deepest = f64::NEG_INFINITY;
                     for &fk in &f {
@@ -1231,7 +1230,7 @@ impl RouteMonitor {
             }
         }
         // (fired in the order found; a key is fired once a body and segment, so firing after
-        // the loop is the Python's interleaving)
+        // the loop gives the order firing inside it would)
         for (ci, j, bi, depth, clearance) in fires {
             let detail = || {
                 vec![
@@ -1270,7 +1269,7 @@ impl RouteMonitor {
     }
 }
 
-/// `np.minimum` of two floats (NaN wins).
+/// The smaller of two floats, NaN if either is NaN.
 fn np_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
@@ -1281,7 +1280,7 @@ fn np_min(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `np.maximum` of two floats (NaN wins).
+/// The larger of two floats, NaN if either is NaN.
 fn np_max(a: f64, b: f64) -> f64 {
     involve_geom::num::np_maximum(a, b)
 }
@@ -1446,15 +1445,14 @@ mod tests {
         sc
     }
 
-    /// 1.20.0's `magnet_release` (goal-v1.20.0's item 4, the owner's
-    /// ruling 6 (a)): the latch's door pulled open by a load ramping at 40
-    /// N/s, past the seat's hold `F(L_s)` = 8 N at 0.2 s, is one event, on the
-    /// door, after the hold is passed, where the pull has fallen under half of
-    /// F0 (`threshold` 6.25 N), so the gap is past g0 (sqrt(2) - 1); a load
-    /// ramping to 6 N in the run (20 N/s, under the hold) gives none, nor
-    /// does a magnet laid 3 mm from its plate, whose pull 12.5 (4 / 7)^2 =
-    /// 4.08 N is under the share at the lay: never armed, though the load
-    /// opens it.
+    /// 1.20.0's `magnet_release` (at half of F0): the latch's door pulled
+    /// open by a load ramping at 40 N/s, past the seat's hold `F(L_s)` = 8
+    /// N at 0.2 s, is one event, on the door, after the hold is passed,
+    /// where the pull has fallen under half of F0 (`threshold` 6.25 N), so
+    /// the gap is past g0 (sqrt(2) - 1); a load ramping to 6 N in the run
+    /// (20 N/s, under the hold) gives none, nor does a magnet laid 3 mm
+    /// from its plate, whose pull 12.5 (4 / 7)^2 = 4.08 N is under the
+    /// share at the lay: never armed, though the load opens it.
     #[test]
     fn a_magnet_pulled_off_is_one_release_and_one_holding_none() {
         let (f0, g0) = (12.5, 0.004);
@@ -1513,9 +1511,9 @@ mod tests {
         sc
     }
 
-    /// 1.20.0's `bumper_strike` (goal-v1.20.0's item 4): `bumper_settle`'s
-    /// critically damped drop (c = 2 m sqrt(k / m) = 20 N s/m; 1.20.0-derive's
-    /// section 4.3: struck once at `t_s` = sqrt(2 d / g) = 14.28 ms, never
+    /// 1.20.0's `bumper_strike`: `bumper_settle`'s
+    /// critically damped drop (c = 2 m sqrt(k / m) = 20 N s/m; derived in
+    /// 1.20.0: struck once at `t_s` = sqrt(2 d / g) = 14.28 ms, never
     /// reopened) is one event, on the part, at the first frame after `t_s`,
     /// its `speed` the approach's at the last open frame, the step's free
     /// fall there exactly: backward Euler's v after n steps under g alone is
@@ -1601,7 +1599,7 @@ mod tests {
         out
     }
 
-    /// 1.9.0's pass line, "the chord raises no `route_through_body`": a
+    /// 1.9.0's rule that the chord raises no `route_through_body`: a
     /// ring and a weight on one cord twisted half a turn about z at a 10 mm
     /// radius round a square rod 8 mm across on the axis, the tie points
     /// half a turn apart, so the chord between them crosses the axis
@@ -1971,7 +1969,7 @@ mod tests {
                 );
                 assert_eq!(e.get("d"), Some(&Value::Float(f.2)));
                 // at the edge within the row's own resolution (newton_tol x its gam), the
-                // tolerance coupling_edge itself reads (the owner's ruling on 1.24.0)
+                // tolerance coupling_edge itself reads (decided in 1.24.0)
                 assert!((f.2 - f64::from(edge) * beta).abs() <= f.4, "{f:?}");
                 // the teeth carry the driven up to its rate and against its drag: lam opposes the
                 // edge's side
@@ -1988,7 +1986,7 @@ mod tests {
         }
     }
 
-    /// 1.13.0's `loop_singular` (goal-v1.13.0's item 5) through a change
+    /// 1.13.0's `loop_singular` through a change
     /// point: the `parallelogram` ladder case (crank and rocker of one
     /// length, the coupler as long as the ground), its crank driven by its
     /// table from upright through a half turn and more at a steady rate, so
@@ -2110,7 +2108,7 @@ mod tests {
         }
     }
 
-    /// 1.13.0, attempt 4 (its verifier's defect 1): a spell found at a
+    /// 1.13.0: a spell found at a
     /// step after the run's last output frame is the run's event when the
     /// run ends there.  The `parallelogram` change point of
     /// [`loop_singular_is_one_event_through_a_change_point`], stopped by the
@@ -2173,7 +2171,7 @@ mod tests {
     }
 
     /// A ladder case's text (`tests/cases/<case>/scene.json`), on one line
-    /// (`json.dumps`'s defaults), each object `{"key": value, ...}`: rung
+    /// (`json.dumps`'s defaults), each object `{"key": value, ...}`:
     /// 2.0.0 wrote the cases a field to a line, and the tests' edits name a
     /// field beside its neighbour.
     fn case_text(case: &str) -> String {
@@ -2206,7 +2204,7 @@ mod tests {
     /// 0), lets go at the reversal and crosses the dead travel 2 (R - r),
     /// then bears on the other wall: close, open, close, each once, on the
     /// driver (`body_a`), nothing past.  Each close carries its normal and
-    /// friction forces (the pin's friction rows are null rows, 1.15.0: 0).
+    /// friction forces (the pin's friction rows are null rows, so 0).
     #[test]
     fn contact_close_and_open_are_one_event_a_spell() {
         let ev = events(&case_scene(&case_text("contact_pin_slot")));
@@ -2240,8 +2238,8 @@ mod tests {
         );
     }
 
-    /// One contact's frames through [`RouteMonitor::contact_spell`] (rung
-    /// 1.21.1), its normal force `column[i]` at frame i (output interval 1 ms)
+    /// One contact's frames through [`RouteMonitor::contact_spell`]
+    /// (1.21.1), its normal force `column[i]` at frame i (output interval 1 ms)
     /// and its gap 17.6 mm open, as issue 0011's spurious pair read, at the
     /// binary's default `newton_tol`: the events it writes.
     fn spells(column: &[f64]) -> Vec<Event> {
@@ -2262,7 +2260,7 @@ mod tests {
         mon.events
     }
 
-    /// 1.21.1 (1.21.1's item 1): a contact's normal force at the
+    /// 1.21.1: a contact's normal force at the
     /// solver's zero, a column of 1e-20 N (issue 0011's cam dispenser closed
     /// and opened a spell a frame apart at 3.7e-20 N with its gap open by
     /// 17.6 mm), writes no event, nor does one at the tolerance itself
@@ -2392,7 +2390,7 @@ mod tests {
                 "{e:?}"
             );
         }
-        // the first lift-off before the rise's top, within 1.16.0's ladder tolerance of it
+        // the first lift-off before the rise's top, within the ladder's tolerance of it
         let first = detail(kinds[0], "q_a").and_then(|v| v.as_f64()).unwrap();
         let top = std::f64::consts::FRAC_PI_2;
         assert!(first < top && top - first < 0.192, "{first}");
@@ -2416,7 +2414,7 @@ mod tests {
         );
     }
 
-    /// 1.16.0, attempt 2 (its first verify's question 2): events.csv is
+    /// 1.16.0: events.csv is
     /// in time order in a run with both a loop and a law, whose spells are
     /// found at their steps and so between frames.  The `parallelogram`
     /// change point (its crank turned steadily past the flat pose, as
@@ -2636,7 +2634,7 @@ mod tests {
 
     /// 1.16.0: a law's spell found at a step after the run's last output
     /// frame is the run's event when the run ends there, through the closing
-    /// call the loops' spells take (1.13.0's precedent).  `ratchet_clicks`
+    /// call the loops' spells take (since 1.13.0).  `ratchet_clicks`
     /// stopped by the step hook at the step its pawl first rides off a
     /// tooth (0.1655 s, between two of its 1000 frames a second, asserted):
     /// its `law_open` is there at that step's time, the closing call's only
@@ -2695,11 +2693,11 @@ mod tests {
         at.as_f64().unwrap()
     }
 
-    /// 1.18.0's `route_slip` (goal-v1.18.0's item 4; the owner's ruling
-    /// 6 (a)): `belt_slip`'s two belts, each two pulleys on fixed centres
-    /// at `pretension` T0, Small's motor ramped to a duty under (`hold`) and
-    /// over (`slip`) the capstan limit at rest.  The pulley that slips is
-    /// the one with the smaller mu theta (1.18.0-derive section 6): Small,
+    /// 1.18.0's `route_slip` (a closed cord's only): `belt_slip`'s two
+    /// belts, each two pulleys on fixed centres at `pretension` T0, Small's
+    /// motor ramped to a duty under (`hold`) and over (`slip`) the capstan
+    /// limit at rest.  The pulley that slips is the one with the smaller mu
+    /// theta (derived in 1.18.0): Small,
     /// theta = pi - 2 asin((r2 - r1) / C) from the scene's radii and
     /// centres.  `slip` raises exactly one event, a spell, on `slip` and
     /// Small's body, node 0, its `bound` e^(mu theta) of that theta, its
@@ -2794,7 +2792,7 @@ mod tests {
         );
     }
 
-    /// 1.18.0, the owner's ruling 6 (a): `route_slip` is a closed cord's
+    /// 1.18.0: `route_slip` is a closed cord's
     /// alone.  `capstan_slip`'s open cord runs over its post's wrap (its
     /// node's `slide` moves) and raises no `route_slip`.
     #[test]

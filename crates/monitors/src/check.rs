@@ -1,11 +1,11 @@
-//! The checks a scene must pass before a run starts
-//! (the Python engine's `involve/check.py`): `path_invalid` (a particle cable laid
-//! through a body, 1.3.1) and `guides_on_mesh` (a body's guides off its
-//! mesh, 1.7.1), in that order, each on the CPU; the first that finds
-//! events refuses the start.  Before them, each stop's faces are held to
-//! face each other ([`stops_opposed`], 1.21.1), so a flipped stop
-//! normal is refused by the stop's rule, not as a guide off its mesh.  The design check (`design_check`) is
-//! another crate's (`involve-design`, 1.0.0), run after these
+//! The checks a scene must pass before a run starts (the first engine's
+//! start checks): `path_invalid` (a particle cable laid through a body)
+//! and `guides_on_mesh` (a body's guides off its mesh), in that order,
+//! each on the CPU; the first that finds events refuses the start.  Before
+//! them, each stop's faces are held to face each other ([`stops_opposed`],
+//! 1.21.1), so a flipped stop normal is refused by the stop's rule, not as
+//! a guide off its mesh.  The design check (`design_check`) is another
+//! crate's (`involve-design`, 1.0.0), run after these
 //! by the command line.
 //!
 //! Frames: `path_invalid` works in the world (each body's mesh posed where
@@ -14,23 +14,22 @@
 //! so its verdict does not depend on the pose.  Distances in metres; a
 //! signed distance is positive outside the mesh.
 //!
-//! Rung V.F of 1.0.0 changed `guides_on_mesh` from Python's rule (every
+//! 1.0.0 changed `guides_on_mesh` from the first engine's rule (every
 //! sample within twice the scene's declared `mesh_deflection`, which
 //! refused every scene whose meshes are coarser than it declares: the
 //! reference set's level 5 scenes reference tessellations of sag 8 - 9 um
 //! and declare 0.5 um) to a judgement against the mesh the body references: the
 //! deflection derived from its own facets, the declared value a floor, and
 //! a coverage rule for a face that spans a notch or a hole of its part
-//! ([`guide_verdicts`] states the rule, 1.0.0's record the
-//! numbers).  A passing guide with uncovered samples is a warning, never a
-//! refusal; the run's files do not carry it.
+//! ([`guide_verdicts`] states the rule).  A passing guide with uncovered
+//! samples is a warning, never a refusal; the run's files do not carry it.
 //!
-//! Python caches a body's `guides_on_mesh` verdict beside its mesh
-//! (`.guides-<mesh>-<hash>.json`) because its queries cost minutes on a
-//! grooved drum.  The port computes the verdict each time, through the
+//! The first engine cached a body's `guides_on_mesh` verdict beside its
+//! mesh (`.guides-<mesh>-<hash>.json`) because its queries cost minutes on
+//! a grooved drum.  Involve computes the verdict each time, through the
 //! mesh's hierarchy, and neither reads nor writes that cache: the answer is
-//! the same by construction, and a cache the Rust trusted would be one
-//! more thing to keep in step.
+//! the same by construction, and a cache trusted here would be one more
+//! thing to keep in step.
 
 use std::f64::consts::PI;
 
@@ -48,10 +47,9 @@ use crate::guides::{Code, Compiled, SampleError, compile, curvature_radius, samp
 use involve_scene::guides::{Guide, HUGE};
 use involve_scene::stl::Cause;
 
-/// Why the checks could not be made (Python raises there and the run
-/// never starts): a mesh missing or unreadable, a guide that cannot be
-/// sampled.  The cause
-/// says whose fault: a mesh file the system would not read is
+/// Why the checks could not be made (the run never starts): a mesh
+/// missing or unreadable, a guide that cannot be sampled.  The cause says
+/// whose fault: a mesh file the system would not read is
 /// [`Cause::Io`], everything else (the scene's fields, a mesh's bytes)
 /// [`Cause::Data`] (the command line's 74 and 65, 1.0.0).
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +62,7 @@ impl CheckError {
         CheckError(message, Cause::Data)
     }
 
-    /// The refusal of the scene's field at `path` (1.25.0's item 8, part 2) in the
+    /// The refusal of the scene's field at `path` (1.25.0's refusal audit) in the
     /// reader's own form, `path: expected X; found Y; adjust: Z` (`SceneError`'s `Display`, so
     /// the two never differ), with its cause.  Every message this module makes is made here.
     #[must_use]
@@ -87,7 +85,7 @@ impl CheckError {
 /// scene's, as a caller of the public [`load_body_mesh`] may pass; names
 /// are unique in a valid scene).  A body that is not the scene's by
 /// either is named without an index (`bodies(name)`), never given another
-/// body's (1.25.0's verifier's note 3: it fell back to index 0).
+/// body's (until 1.25.0 it fell back to index 0).
 fn body_at(scene: &Scene, b: &involve_scene::Body) -> Path {
     let i = scene
         .bodies
@@ -108,12 +106,12 @@ impl std::fmt::Display for CheckError {
 
 impl std::error::Error for CheckError {}
 
-/// Which check refused a start (the Python's exception class).
+/// Which check refused a start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// `PathInvalid`.
+    /// `path_invalid`: a particle cable laid through a body.
     PathInvalid,
-    /// `GuideOffMesh`.
+    /// `guides_on_mesh`: a body's guide off its mesh.
     GuideOffMesh,
 }
 
@@ -187,7 +185,7 @@ pub struct Checked {
     /// check it was; none when the scene may start.
     pub refusal: Option<(Vec<Event>, Refusal)>,
     /// Findings that do not refuse a start (`guide_uncovered`: a guide
-    /// spanning a gap in its part, rung V.F).  A run prints them; they are
+    /// spanning a gap in its part, 1.0.0).  A run prints them; they are
     /// not written into its files, which are the physics' alone.
     pub warnings: Vec<Event>,
 }
@@ -224,18 +222,18 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
 }
 
 /// Each stop's two faces facing each other at the scene's pose, judged
-/// before the guides are held to their meshes (1.21.1: the
-/// owner's ruling Q5 (a)).  A stop's face whose normal is written flipped
-/// points into its part, so `guides_on_mesh` refused it first as
-/// `guide_off_mesh`, its numbers saying the guide lies on the mesh to the
-/// nanometre and only its `facing_wrong` count naming the cause; the
-/// stop's own rule, the tendon model's refusal (`STOP_OPPOSED`, the dot of
-/// the two normals in the world at most -0.999), names the field.  The
-/// same words and status as the model's (65, `Cause::Data`), so `check`
-/// and `run` refuse such a scene alike whichever finds it first.  A stop
-/// whose body or face is not there, or whose normal is zero, is left to
-/// the model, which refuses it by its own name; a scene of the particle
-/// mode, which builds no tendon model and reads no stop, is not judged.
+/// before the guides are held to their meshes (1.21.1).  A stop's face whose
+/// normal is written flipped points into its part, so `guides_on_mesh`
+/// refused it first as `guide_off_mesh`, its numbers saying the guide lies
+/// on the mesh to the nanometre and only its `facing_wrong` count naming
+/// the cause; the stop's own rule, the tendon model's refusal
+/// (`STOP_OPPOSED`, the dot of the two normals in the world at most -0.999),
+/// names the field.  The same words and status as the model's (65,
+/// `Cause::Data`), so `check` and `run` refuse such a scene alike whichever
+/// finds it first.  A stop whose body or face is not there, or whose normal
+/// is zero, is left to the model, which refuses it by its own name; a scene
+/// of the particle mode, which builds no tendon model and reads no stop, is
+/// not judged.
 ///
 /// # Errors
 ///
@@ -337,7 +335,7 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, C
             ) else {
                 continue;
             };
-            // np.argmin(np.abs(s - f["s"])): the first nearest
+            // the index of the s nearest the knot's s (the first of a tie)
             let mut best = 0;
             for (i, si) in s.iter().enumerate() {
                 if (si - fs_).abs() < (s[best] - fs_).abs() {
@@ -416,7 +414,7 @@ pub fn resample(points: &[V3], spacing: f64) -> Option<(Vec<V3>, Vec<f64>)> {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure in the order its arithmetic is frozen in; split, its parts would pass most of its locals between them"
 )]
 #[expect(
     clippy::cast_sign_loss,
@@ -431,8 +429,8 @@ pub fn resample(points: &[V3], spacing: f64) -> Option<(Vec<V3>, Vec<f64>)> {
     reason = "counts and indices written into an event or a reply: far below i64::MAX"
 )]
 pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
-    // Python loads every body's mesh first (scene_meshes): a mesh that is missing or does
-    // not read stops the check there, cables or none
+    // every body's mesh is loaded first, as the first engine did: a mesh that is missing or
+    // does not read stops the check there, cables or none
     let mut paths = Vec::new();
     for b in &scene.bodies {
         if let Some(label) = scene.mesh_label(b) {
@@ -538,7 +536,7 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
                 ),
             ];
             if any_deep {
-                // np.argmin(np.where(deep, sd - r, inf)): the first least
+                // the first deep sample with the least sd - r (the rest count as +inf)
                 let key = |i: usize| if deep[i] { sd[i] - r[i] } else { f64::INFINITY };
                 let mut j = 0;
                 for i in 1..x.len() {
@@ -582,7 +580,8 @@ pub fn path_invalid(scene: &Scene) -> Result<Vec<Event>, CheckError> {
     Ok(events)
 }
 
-/// `np.maximum` reduced (`x.max()`): NaN wins.
+/// The larger of two, NaN if either is NaN (so a reduction of it is NaN
+/// once a NaN is met).
 fn np_max(a: f64, b: f64) -> f64 {
     involve_geom::num::np_maximum(a, b)
 }
@@ -686,7 +685,7 @@ struct VertexFaces {
 impl VertexFaces {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     fn new(n_vertices: usize, faces: &[[u32; 3]]) -> VertexFaces {
         let mut start = vec![0usize; n_vertices + 1];
@@ -803,13 +802,12 @@ fn facet_deflection(
 }
 
 /// The share of a guide's samples that must lie on its mesh (within twice
-/// the derived deflection) for the guide to pass (the owner's ruling of
-/// 2026-11-11, 1.0.0's record): a stop face or a land legitimately spans a notch,
-/// a hole or a chamfer of the part, and whether a cord can catch there is
-/// the design check's question, not the start check's.  Three 20 degree
-/// notches under a full-turn face are 17 % uncovered and pass; a guide
-/// moved off its mesh has no sample on it and is refused.  A choice,
-/// recorded there; a scene cannot lower it.
+/// the derived deflection) for the guide to pass (decided in 1.0.0): a stop
+/// face or a land legitimately spans a notch, a hole or a chamfer of the
+/// part, and whether a cord can catch there is the design check's question,
+/// not the start check's.  Three 20 degree notches under a full-turn face
+/// are 17 % uncovered and pass; a guide moved off its mesh has no sample on
+/// it and is refused.  A choice, not a measurement; a scene cannot lower it.
 pub const MIN_COVERAGE: f64 = 0.75;
 
 /// How near a guide's sample must lie to the mesh to be on it, in
@@ -817,9 +815,9 @@ pub const MIN_COVERAGE: f64 = 0.75;
 /// mesh's facets around the guide (at least the scene's declared
 /// `mesh_deflection`), and the guide touches its mesh when its nearest
 /// sample is within this many declared deflections ([`guide_verdicts`]
-/// states the rule and its reason).  The literal of rung V.F, named for
-/// `involve limits` (1.2.1: `docs/model.md` quotes it);
-/// the same value, so no verdict moves.
+/// states the rule and its reason).  The literal 1.0.0 wrote, named for
+/// `involve limits` in 1.2.1 (`docs/model.md` quotes it); the same value,
+/// so no verdict moves.
 pub const TOLERANCE_DEFLECTIONS: f64 = 2.0;
 
 /// One guide judged against its body's mesh at one sampling.
@@ -1000,7 +998,7 @@ fn uncovered_extent(g: &Compiled, x: &[V3], uncovered: &[bool]) -> String {
     format!("{} ({share})", arcs.join(", "))
 }
 
-/// `guides_on_mesh(scene)` (rung V.F): one `guide_off_mesh` event per
+/// `guides_on_mesh(scene)` (1.0.0's rule): one `guide_off_mesh` event per
 /// guide not on the mesh its body references, judged against that mesh's
 /// own tessellation (the rule is [`guide_verdicts`]').  The detail: the
 /// guide's index, name and kind, where the event points (body frame,
@@ -1163,7 +1161,7 @@ pub struct GuideVerdict {
 
 /// The most samples the dense resampling of one guide takes (2^22, about
 /// 4.2 million: some 0.55 GB at the 131 bytes a judged sample holds, as
-/// V.F's verifier measured).  A guide on its mesh never needs it: the
+/// measured in 1.0.0).  A guide on its mesh never needs it: the
 /// golden set's largest guide is judged on 312,000 samples at its first
 /// step, and a guide that needs the dense step touches nowhere at the
 /// first; past it, the guide is judged at the first step (refused: it
@@ -1211,7 +1209,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
         CheckError::refuse(
             &Path::root().key("mesh_deflection"),
             "nothing (the field is missing): guides_on_mesh: the scene has guides but no \
-             mesh_deflection (Python: float(None))",
+             mesh_deflection, and a missing field is no number to judge against",
             "the meshes' chordal deflection (m), the floor guides_on_mesh judges a guide's \
              distance to its mesh against",
             "add the field `mesh_deflection`: the deflection the meshes were exported at (m); \
@@ -1338,7 +1336,7 @@ impl MeshJudge {
             let dense = declared * declared / (4.0 * j.deflection);
             // the dense sampling's size before it is made (1.0.0): a
             // guide far from a coarse mesh asks for millions of samples
-            // (V.F's verifier: 20.6 M, 2.7 GB for one cylinder 0.1 mm
+            // (measured in 1.0.0: 20.6 M, 2.7 GB for one cylinder 0.1 mm
             // off); past DENSE_MAX it is judged at the first step, where
             // it touches nowhere and is refused, and a warning says so
             let wanted = sample_count(&cg, guide_step(sp, dense, &cg), helix_along(sp, dense, &cg));
@@ -1408,9 +1406,10 @@ impl MeshJudge {
     }
 }
 
-/// Python's `round(x, 9)`: the double nearest the decimal rounded to nine
-/// places (correctly rounded both ways; a tie at nine places cannot occur
-/// for a binary fraction, so the rounding rule never decides).
+/// `x` rounded to nine decimal places: the double nearest the decimal
+/// rounded to nine places (correctly rounded both ways; a tie at nine
+/// places cannot occur for a binary fraction, so the rounding rule never
+/// decides).
 #[must_use]
 pub fn round9(x: f64) -> f64 {
     if !x.is_finite() {
@@ -1421,7 +1420,7 @@ pub fn round9(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    /// 2.0.0 (2.0.0's item 3): the start checks of a scene with no cord
+    /// 2.0.0, a scene without a cord: the start checks of a scene with no cord
     /// (the ladder's two `cordless_*` cases) pass with no event: the route
     /// check has no cord to judge, and the guides' check runs as for any
     /// scene.
@@ -1447,15 +1446,16 @@ mod tests {
         }
     }
 
-    /// `body_at` (1.25.0's verifier's note 3, its test 1.25.0's verifier's
-    /// note 4): the scene's own body at its index; a clone of it, not the
-    /// same object, by its name at the same index; a body the scene does not
-    /// hold, by its name and no index (never index 0).
+    /// `body_at`'s three ways (1.25.0: it had fallen back to index 0 for a
+    /// body it did not find by identity): the scene's own body at its
+    /// index; a clone of it, not the same object, by its name at the same
+    /// index; a body the scene does not hold, by its name and no index
+    /// (never index 0).
     #[test]
     fn body_at_finds_by_identity_else_by_name_else_names_it_without_an_index() {
         let Ok(sc) = involve_scene::Scene::parse(
-            // 2.0.0: version 19, which reads bodies alone (through 2.0.0 version 3, the
-            // particle solver's, version 19's reader having refused them); a free body there
+            // 2.0.0: version 19, which reads bodies alone (version 3, the particle
+            // solver's, while version 19's reader still refused them); a free body there
             // gives its inertia
             r#"{"involve_scene": 19, "bodies": [
                 {"name": "Frame", "kind": "fixed"},

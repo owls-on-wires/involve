@@ -73,7 +73,7 @@ pub struct Guides {
     /// shape (`crates/scene/tests/shapes.rs` holds it).
     pub patches: Vec<Patch>,
     /// The mesh's facet count, which the patches must cover whole, and
-    /// whether the facets close (1.25.0, attempt 3: a shape is offered
+    /// whether the facets close (1.25.0: a shape is offered
     /// for a closed mesh only).  Closedness is found only where a shape
     /// could be offered at all (no unfitted region, three or six surface
     /// patches), so the largest mesh's budget pays no sort of its edges;
@@ -295,12 +295,12 @@ pub fn entry(p: &Patch, name: &str) -> String {
 /// A scene holding `entries` as its one body's guides, at `deflection`:
 /// what a user pasting them gets, read by the scene's reader and held to
 /// the format's rules by its validator, as `involve check` holds it before
-/// any guide is judged on a mesh (1.25.0, attempt 2: a guide's numbers
+/// any guide is judged on a mesh (found in 1.25.0: a guide's numbers
 /// are bounded by `validate::GUIDE` while the STL reader takes vertices
 /// far past it, so a patch of a mesh that straddles the bound read back
 /// whole, was judged on its mesh, printed, and `check` then refused it).
-/// The scene is the format's own version (2.0.0; through 2.0.0 version
-/// 3, read by the old reader, the new one having refused bodies alone).
+/// The scene is the format's own version (2.0.0; version 3, read by the
+/// old reader, while the new reader still refused bodies alone).
 ///
 /// # Errors
 ///
@@ -336,9 +336,9 @@ fn read_guide(entry: &str, deflection: f64) -> Result<(Guide, f64), String> {
 /// path (`bodies[0](Part).guides[0](withheld-3).point[2]`) said as the
 /// patch it is, by kind and facet count (`the face of 2 facets, its
 /// point[2]`): the scene is the judge's own, not the user's, so its body
-/// and its provisional name are nothing the user can find (1.25.0's third
-/// verifier's note 5, 1.25.0: the name repeated across withheld lines
-/// and could read as a printed guide's).
+/// and its provisional name are nothing the user can find (1.25.0: the
+/// name repeated across withheld lines and could read as a printed
+/// guide's).
 fn unnamed(why: &str, provisional: &str, p: &Patch) -> String {
     let at = format!("bodies[0](Part).guides[0]({provisional})");
     let patch = format!("the {} of {}", p.shape.kind(), count_words(p.count));
@@ -370,9 +370,9 @@ fn declared(d: f64) -> f64 {
 /// before the fitter withholds it unjudged (1.25.0): four times the
 /// check's own [`DENSE_MAX`](crate::check::DENSE_MAX), so a cylinder of
 /// 65536 sides judged at its float32 floor (about 5.8 M samples, 2.5 GB
-/// and 43 s in release, measured at 1.25.0) is judged, and a facet a
+/// and 43 s in release, measured in 1.25.0) is judged, and a facet a
 /// kilometre wide at that deflection, which the STL reader takes (1e12
-/// samples), is withheld and said.  Measured at 1.25.0, a sample costs 130
+/// samples), is withheld and said.  Measured in 1.25.0, a sample costs 130
 /// B (a face 2 m square, 44 M samples, 5.8 GB) to 430 B (that cylinder),
 /// so one judgement at the bound takes some 2 to 7 GB; the face 2 m
 /// square is past it and withheld (a reference mesh's, `r26`'s plane).
@@ -401,8 +401,8 @@ pub fn judge_at_most(
     let (mut kept, mut withheld): (Vec<Kept>, Vec<Withheld>) = (Vec::new(), Vec::new());
     for p in candidates {
         // judged under the name its entry prints with if withheld, never a
-        // kept guide's name it would have taken (1.25.0's verifier's note 5,
-        // ruled for 1.25.0), and a refusal's path names the patch by kind
+        // kept guide's name it would have taken (1.25.0), and a refusal's
+        // path names the patch by kind
         // and facet count, not by that provisional name (1.25.0,
         // [`unnamed`]); a kept one is written again under its own (the
         // verdict does not read the name)
@@ -452,9 +452,9 @@ pub fn judge_at_most(
     (kept, withheld)
 }
 
-/// Why a mesh's guides are not printed (1.25.0, the owner's ruling 1
-/// on 1.25.0's verifier's note 1): the deflection inferred for it is past
-/// the format's bound, so no scene could hold the guides it would print.
+/// Why a mesh's guides are not printed (decided in 1.25.0): the
+/// deflection inferred for it is past the format's bound, so no scene
+/// could hold the guides it would print.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unbounded {
     /// The deflection inferred (m).
@@ -466,9 +466,8 @@ pub struct Unbounded {
 
 impl std::fmt::Display for Unbounded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // only the remedy that moves the source (1.25.0 attempt 1's
-        // verifier, note 2: a coarse curve's sagitta is no nearer the
-        // bound for a mesh moved to its origin)
+        // only the remedy that moves the source (1.25.0: a coarse curve's
+        // sagitta is no nearer the bound for a mesh moved to its origin)
         let (source, remedy) = if self.floor {
             (
                 "the float32 floor 2 U32 |p|max, the mesh's farthest vertex being that far from \
@@ -499,7 +498,7 @@ impl std::fmt::Display for Unbounded {
 ///
 /// An inferred deflection past [`DEFLECTION`]'s bound ([`Unbounded`]): a
 /// mesh far from its origin infers the float32 floor, `2 U32 |p|max`, and
-/// at 100 km that is 2e-2 m (1.25.0's verifier's note 1).
+/// at 100 km that is 2e-2 m (found in 1.25.0).
 pub fn guides(mesh: &Mesh, deflection: Option<f64>, kinds: &[&str]) -> Result<Guides, Unbounded> {
     guides_at_most(mesh, deflection, kinds, FIT_SAMPLES_MAX)
 }
@@ -563,7 +562,7 @@ pub fn guides_at_most(
 #[must_use]
 pub fn count_words(c: Count) -> String {
     match c {
-        // one facet, one edge (1.25.0 attempt 1's verifier, note 3)
+        // one facet, one edge: the singular (1.25.0)
         Count::Facets(1) => "1 facet".into(),
         Count::Edges(1) => "1 edge".into(),
         Count::Facets(n) => format!("{n} facets"),
@@ -579,9 +578,9 @@ pub fn count_words(c: Count) -> String {
 /// under its own size, which is the distance printed to one figure.
 pub const HINT_SAMPLES: usize = 1 << 12;
 
-/// What `involve check` says after a `guide_off_mesh` event (1.25.0 of
-/// 1.25.0, the batch's item 3): the patch of the guide's kind the fitter
-/// finds nearest it on its body's mesh, or that none is near.
+/// What `involve check` says after a `guide_off_mesh` event (1.25.0): the
+/// patch of the guide's kind the fitter finds nearest it on its body's
+/// mesh, or that none is near.
 #[derive(Clone, Debug)]
 pub struct Hint {
     /// The body.
@@ -607,7 +606,7 @@ pub struct Hint {
     /// fitter's refusal), when it gave none.
     pub unfitted: Option<String>,
     /// Whether the guide lies on the fitted patch's surface and its range
-    /// runs past the patch (1.25.0's verifier's note 3: 8-mesh's
+    /// runs past the patch (1.25.0: 8-mesh's
     /// `bar` with `z1` 0.05 runs past the post's end): then `off` is how
     /// far, and the line says the range overruns rather than the place.
     pub overrun: bool,
@@ -646,8 +645,8 @@ fn decimals(step: f64) -> usize {
 
 /// A shape's words after "has": the fields that place it, lengths and
 /// points at `dl` decimals, directions at `dd`.  A cylinder's or a bore's
-/// point is left to the entry printed after the line (the batch's own
-/// example names its radius and axis only); a circle's, a torus's, an
+/// point is left to the entry printed after the line (the line names its
+/// radius and axis only, as 1.25.0 specified it); a circle's, a torus's, an
 /// aperture's and a rim's centre is said, being what tells one apart
 /// from its twin on the part's other side.
 #[expect(
@@ -825,7 +824,7 @@ impl Hint {
                 )
             }
             (None, Some(why)) => format!("{head}; no {kind} is fitted on its mesh: {why}"),
-            // "kept", not "fitted" (1.25.0's verifier's note 5, 1.25.0): a
+            // "kept", not "fitted" (1.25.0): a
             // patch the fitter found there and the start check's rule withheld
             // (L5's face `top`) is fitted all the same, and not offered
             (None, None) if self.near.is_finite() => format!(
@@ -892,8 +891,8 @@ fn surface_distance(g: &Compiled, x: V3, clamp: bool) -> f64 {
     let h = dot(d, g.ax);
     let rho = norm(sub(d, scale(h, g.ax)));
     // with `clamp` false the extents are not clamped either: the distance
-    // to the patch's whole surface, of which an overrun is told (rung
-    // 1.25.0)
+    // to the patch's whole surface, of which an overrun is told
+    // (1.25.0)
     let out = |v: f64, lo: f64, hi: f64| {
         if clamp {
             (lo - v).max(v - hi).max(0.0)

@@ -1,6 +1,6 @@
 [package]
 name = "involve-monitors"
-description = "The start checks and the route and load monitors (Involve, phase R)"
+description = "Involve's start checks and its route and load monitors"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

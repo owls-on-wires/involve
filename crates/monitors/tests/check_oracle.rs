@@ -1,12 +1,16 @@
-//! The start checks against Python's own answers on workspace scenes with
-//! every guide kind and particle cables (the check oracle, frozen in
+//! The start checks against the check oracle's answers on workspace scenes
+//! with every guide kind and particle cables (frozen in
 //! `reference/oracles/check` with its scenes; its `index.orig.json` as made;
 //! the reference set's refusals are all `face` guides): `path_invalid`'s
 //! events.csv text equal to the byte, every guide's samples and every
 //! particle cable's particles equal to the bit (a position-weighted sum of
-//! their float64 bit patterns), and - since rung V.F of 1.0.0 changed the
-//! rule - no guide refused by `guides_on_mesh` that Python's stricter rule
+//! their float64 bit patterns), and - since 1.0.0 changed the rule - no
+//! guide refused by `guides_on_mesh` that the oracle's stricter rule
 //! passed.
+//!
+//! Provenance: the oracle was made by the first engine (the earlier Python
+//! program's start checks) on 2026-11-10; its `index.orig.json` records the
+//! date it was made.
 //!
 //! The oracle is part of the reference set (1.0.0: its paths relative
 //! to `reference/`; three derived scenes named their meshes by absolute
@@ -88,7 +92,7 @@ fn fresh(path: &str, e: &Json) -> Result<(), String> {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs_f64();
-    // The index's mtime is Python's float `st_mtime`: at ~1.8e9 s an f64's
+    // The index's mtime is a float of seconds (`st_mtime`): at ~1.8e9 s an f64's
     // ulp is 2^-22 s (2.4e-7), so the same file's two readings agree well
     // inside a microsecond; one that misses by rounding only costs the
     // sha256 read below, never a wrong verdict.
@@ -120,7 +124,7 @@ fn want_u64(j: &Json, k: &str) -> u64 {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure in the order the oracle made its answers; split, its parts would pass most of its locals between them"
 )]
 #[expect(
     clippy::cast_precision_loss,
@@ -228,13 +232,13 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
         // in the body frame, are the base scene's
         match e.get("guides_on_mesh").and_then(Json::as_str) {
             Some(want) => {
-                // rung V.F (1.0.0): guides_on_mesh judges a guide against its own mesh's
+                // since 1.0.0 guides_on_mesh judges a guide against its own mesh's
                 // tessellation (a derived deflection D >= the declared d, and a coverage rule),
-                // where Python held every sample within 2 d.  Python's verdicts are no longer the
-                // answer, but they bound it: a guide Python passed has every sample within
-                // 2 d <= 2 D, so it is on, covered and touching under the new rule too - Involve
-                // refuses no guide Python passed.  Where Python refused, the new verdict is
-                // printed (r4's fine drum: its helix facets' own D, the owner's ruling 4).
+                // where the oracle held every sample within 2 d.  The oracle's verdicts are no
+                // longer the answer, but they bound it: a guide the oracle passed has every
+                // sample within 2 d <= 2 D, so it is on, covered and touching under the new rule
+                // too - Involve refuses no guide the oracle passed.  Where the oracle refused, the
+                // new verdict is printed (r4's fine drum is judged at its helix facets' own D).
                 let t0 = std::time::Instant::now();
                 let (go, warned) = guides_on_mesh_warned(&sc).unwrap();
                 let t_go = t0.elapsed().as_secs_f64();
@@ -264,13 +268,13 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                     );
                     assert!(
                         refused_by_python.contains(&key),
-                        "{path}: Involve refuses {key:?}, which Python's stricter rule passed: {}",
+                        "{path}: Involve refuses {key:?}, which the oracle's stricter rule passed: {}",
                         ev.values()
                     );
                 }
                 println!(
-                    "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s), guides_on_mesh {} refused \
-                     ({} by Python's rule), {} warned, in {t_go:.2} s (Python {:.1} s)",
+                    "{path}: path_invalid {} events in {t_pi:.2} s (the oracle {py_pi:.1} s), guides_on_mesh {} refused \
+                     ({} by the oracle's rule), {} warned, in {t_go:.2} s (the oracle {:.1} s)",
                     pi.len(),
                     go.len(),
                     refused_by_python.len(),
@@ -283,7 +287,7 @@ fn start_checks_equal_python_on_every_guide_kind_and_particle_cables() {
                 n_events += go.len();
             }
             None => println!(
-                "{path}: path_invalid {} events in {t_pi:.2} s (Python {py_pi:.1} s)",
+                "{path}: path_invalid {} events in {t_pi:.2} s (the oracle {py_pi:.1} s)",
                 pi.len()
             ),
         }

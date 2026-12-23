@@ -177,8 +177,7 @@ fn a_planted_wrong_candidate_is_withheld() {
 
 #[test]
 fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
-    // 1.25.0's second attempt (attempt 1's verifier, defect 1): the
-    // block's 4 mm fillet in 2 or 3 chords (each turning more than
+    // found in 1.25.0: the block's 4 mm fillet in 2 or 3 chords (each turning more than
     // CURVE_DIHEDRAL) had a face and its neighbouring chord printed as a
     // cylinder through three points, its radius inflating the deflection;
     // now every guide is a face or a sharp edge, each one the start check
@@ -228,7 +227,7 @@ fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
     }
 }
 
-/// 1.25.0, attempt 2 (its first attempt's verifier, defect 1): a guide's
+/// Found in 1.25.0: a guide's
 /// numbers are bounded by the format (`validate::GUIDE`, ±1000 m) and the
 /// STL reader takes vertices far past it, so a patch on a mesh that
 /// straddles the bound is withheld, the validator's refusal its reason, and
@@ -297,7 +296,7 @@ fn a_patch_past_the_formats_bound_is_withheld_and_the_printed_set_validates() {
     }
 }
 
-/// 1.25.0 attempt 1's verifier, notes 2 and 3: a count of one is singular,
+/// 1.25.0: a count of one is singular,
 /// and the refusal of an inferred deflection past the format's bound names
 /// only the remedy that moves its source (a mesh nearer its origin lowers
 /// the float32 floor, not a coarse curve's sagitta).

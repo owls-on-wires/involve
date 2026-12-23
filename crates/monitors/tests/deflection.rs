@@ -1,4 +1,4 @@
-//! Rung V.F of 1.0.0: `guides_on_mesh` judges a guide against the mesh
+//! Since 1.0.0, `guides_on_mesh` judges a guide against the mesh
 //! its body references, with the deflection derived from that mesh's own
 //! facets and a coverage rule.  Self-contained: each case writes a closed
 //! cylinder tessellated in strips (an STL of float32 vertices, as an

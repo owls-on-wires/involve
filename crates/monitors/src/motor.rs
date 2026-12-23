@@ -1,6 +1,6 @@
-//! The motor monitors (1.3.0's item 6), as the particle
-//! solver's `Monitors._motors` (1.3.1 of the Python engine) defines
-//! them, checked at every output frame with the route monitor's events:
+//! The motor monitors (1.3.0), as the first engine's particle solver
+//! defined them, checked at every output frame with the route monitor's
+//! events:
 //!
 //! - `motor_stall`: a motor whose duty (its table's value at the frame) is
 //!   not 0 turning slower than its `stall_fraction` of the no-load speed
@@ -18,8 +18,8 @@
 //!   limit declared at that current is never crossed; without a torque
 //!   limit a stalled motor's current is `i_stall` only to rounding, and a
 //!   limit declared at `i_stall` is passed by a rounding's width at frame
-//!   after frame, an event each (as the particle solver's own definition
-//!   does: 1.3.0's verifier's fault 4).  The rating a run is
+//!   after frame, an event each (as the first engine's particle solver's
+//!   own definition does).  The rating a run is
 //!   judged against is declared, the driver's continuous current for one.
 //!
 //! The speed is the rate the motor's shaft turns at, the rate its line

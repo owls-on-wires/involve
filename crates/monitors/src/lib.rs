@@ -7,21 +7,21 @@
 //! since 1.18.0 a closed cord's `route_slip`; and 1.6.0's `spring_travel`
 //! and, since 1.20.0, a magnet's `magnet_release` and a bumper's
 //! `bumper_strike`), as
-//! the Python engine's `involve/check.py` and the tendon mode's `RouteMonitor`
-//! define them; each finding an event with a time, a kind, where and its
+//! the first engine's start checks and its tendon mode's route monitor
+//! defined them; each finding an event with a time, a kind, where and its
 //! values.
 //!
-//! - [`event`]: the event and its typed values, printed as Python prints
-//!   them;
+//! - [`event`]: the event and its typed values, printed as the events
+//!   file's first writer printed them;
 //! - [`check`]: the start checks (`start_checks`, `path_invalid`,
-//!   `guides_on_mesh`: since rung V.F of 1.0.0 judged against the mesh's
+//!   `guides_on_mesh`: since 1.0.0 judged against the mesh's
 //!   own tessellation, with a coverage rule whose uncovered extents are
 //!   warnings);
 //! - [`guides`]: a guide's patch sampled as points (the check's input);
 //! - [`fit`]: the fitter's patches judged by the start check's own rule
 //!   (1.25.0), what `involve guides` prints;
 //! - [`route`]: the route monitor, checked at every output frame;
-//! - [`motor`]: the motor monitors (`motor_stall`, `motor_current`; rung
+//! - [`motor`]: the motor monitors (`motor_stall`, `motor_current`;
 //!   1.3.0), checked with it.
 //!
 //! Frames and signs: world frame, metres and radians, right-handed; a mesh
@@ -29,7 +29,7 @@
 //! for the route monitor and `guides_on_mesh`, the world for
 //! `path_invalid`), and a signed distance is positive outside it.
 //!
-//! Status: 0.2.0 of phase R's specification (CHANGELOG.md).  The design check
+//! Status: since 0.2.0 (CHANGELOG.md).  The design check
 //! (`design_check`) is the `involve-design` crate's (1.0.0).
 
 pub mod check;

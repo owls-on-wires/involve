@@ -1,6 +1,6 @@
-//! A guide's patch as points (the Python engine's `involve/guides.py`'s
-//! `compile_guide` frame, `curvature_radius`, `sample` and `rim_curve`):
-//! what `guides_on_mesh` queries against the body's mesh.
+//! A guide's patch as points (its compiled frame, its curvature radius, its
+//! samples and a rim's exit curve): what `guides_on_mesh` queries against
+//! the body's mesh.
 //!
 //! Frames: every point and direction is in the body's own frame, metres
 //! and radians.  A guide's angles are measured about its axis from `e1`
@@ -8,26 +8,26 @@
 //! `e2 = axis x e1`; a sampled normal points out of the part into its free
 //! space (NaN on a sharp edge or a rim, which have none).
 //!
-//! The arithmetic was written as the Python engine's NumPy expression by
-//! expression - the order of each sum, `np.linspace`'s formula, the `@` of
-//! a row of points with a vector as OpenBLAS's `dgemv` rounds it - so that
-//! at the port (phase R) a sample was the Python's to the bit, which the
-//! check oracle (`check_oracle.rs`, frozen) still holds: the check compares
-//! each sample's distance with its tolerance, and a sample a rounding apart
-//! could fall on the other side of it, so a change to this order is a named
-//! change that moves the check's answers.
+//! The arithmetic is written expression by expression in the first engine's
+//! order - the order of each sum, `np_linspace`'s formula, a row of points
+//! dotted with a vector as OpenBLAS's `dgemv` rounds it - so that when it
+//! was written (0.2.0) a sample was the first engine's to the bit, which
+//! the check oracle (`check_oracle.rs`, frozen) still holds: the check
+//! compares each sample's distance with its tolerance, and a sample a
+//! rounding apart could fall on the other side of it, so a change to this
+//! order is a named change that moves the check's answers.
 
 use std::f64::consts::PI;
 
 use involve_geom::num::{V3, add, cross, np_linspace, py_hypot, py_min, scale, sub};
 use involve_scene::guides::{Guide, HUGE, RimSurface, Shape, Span};
 
-/// `guides.TWO_PI`.
+/// A whole turn (rad).
 pub const TWO_PI: f64 = 2.0 * PI;
-/// `guides.FULL`: an angle range at least this wide is the whole turn.
+/// An angle range at least this wide is the whole turn.
 pub const FULL: f64 = TWO_PI - 1e-12;
 
-/// A guide's kind of surface (`guides.CYL`, ...).
+/// A guide's kind of surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     /// A cylinder (a bore with `side` -1; a straight fillet).
@@ -44,8 +44,7 @@ pub enum Code {
     Rim,
 }
 
-/// A guide compiled as `compile_guide`'s flat record (the fields the
-/// sampling reads).
+/// A guide compiled to a flat record (the fields the sampling reads).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
     /// The surface.
@@ -116,17 +115,18 @@ fn dot(a: V3, b: V3) -> f64 {
     ((0.0 + a[0] * b[0]) + a[1] * b[1]) + a[2] * b[2]
 }
 
-/// `guides._unit`: v / |v| (the norm summed in order, as
-/// `np.linalg.norm`).  The scene's reader has refused a zero vector.
+/// v / |v| (the norm's squares summed in order, as `dot` sums them).
+/// The scene's reader has refused a zero vector.
 fn unit(v: V3) -> V3 {
     let n = dot(v, v).sqrt();
     [v[0] / n, v[1] / n, v[2] / n]
 }
 
-/// `guides.default_ref(axis)`: world x made perpendicular to the axis
+/// The default reference: world x made perpendicular to the axis
 /// (world y for an axis whose x part is `REF_FALLBACK_X` or more: within
 /// `acos(REF_FALLBACK_X)`, 25.8 degrees, of x).  The axis is made unit again
-/// first, as the Python's `_unit(axis)` does even when `_frame` has.
+/// first, even when the frame has made it unit (a second rounding the
+/// frozen samples carry).
 fn default_ref(axis: V3) -> V3 {
     let axis = unit(axis);
     let w = if axis[0].abs() < involve_geom::consts::REF_FALLBACK_X {
@@ -139,7 +139,7 @@ fn default_ref(axis: V3) -> V3 {
     [w[0] / n, w[1] / n, w[2] / n]
 }
 
-/// `guides._frame`: (axis, e1, e2).
+/// A guide's frame: (axis, e1, e2).
 fn frame(axis: V3, reference: Option<V3>) -> (V3, V3, V3) {
     let ax = unit(axis);
     let e1 = match reference {
@@ -149,17 +149,17 @@ fn frame(axis: V3, reference: Option<V3>) -> (V3, V3, V3) {
     (ax, e1, cross(ax, e1))
 }
 
-/// `guides._span`: (a0, min(a1 - a0, 2 pi)).
+/// An angle span as (start, width): (a0, min(a1 - a0, 2 pi)).
 fn span(s: Span) -> (f64, f64) {
     (s.a0, py_min(s.a1 - s.a0, TWO_PI))
 }
 
-/// `compile_guide(g)`'s record of a guide the scene has read (its checks
-/// made there).
+/// The compiled record of a guide the scene has read (its checks made
+/// there).
 #[must_use]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure in the order its arithmetic is frozen in; split, its parts would pass most of its locals between them"
 )]
 pub fn compile(g: &Guide) -> Compiled {
     let mut out = Compiled {
@@ -371,11 +371,11 @@ pub fn curvature_radius(g: &Compiled) -> f64 {
     }
 }
 
-/// A row of points dotted with a vector, `X @ v` (`dgemv`'s order on this
+/// A row of points dotted with a vector, X v (`dgemv`'s order on this
 /// machine's OpenBLAS: `fma(x2, v2, fma(x0, v0, x1 v1))`, as
 /// [`involve_geom::num::matvec`] has it for a matrix's rows), added to the
-/// +0.0 the output starts at (a row of negative zeros gives +0.0, as
-/// NumPy's does).
+/// +0.0 the output starts at (a row of negative zeros gives +0.0, as the
+/// frozen samples have it).
 #[inline]
 fn gemv(x: V3, v: V3) -> f64 {
     0.0 + x[2].mul_add(v[2], x[0].mul_add(v[0], x[1] * v[1]))
@@ -391,7 +391,7 @@ fn gemv(x: V3, v: V3) -> f64 {
 pub const MAX_COUNT: usize = 1 << 32;
 
 /// The most samples [`sample`] makes of one guide, all its directions'
-/// counts multiplied (1.26.0's item 5): `fit::FIT_SAMPLES_MAX`,
+/// counts multiplied (1.26.0): `fit::FIT_SAMPLES_MAX`,
 /// 2^24, the most the fitter judges a patch at, so that a guide `involve
 /// guides` judged and printed is never refused here for its count.  Each
 /// direction is bounded by [`MAX_COUNT`] and their product was not: a
@@ -402,10 +402,10 @@ pub const MAX_COUNT: usize = 1 << 32;
 /// 130 to 430 B, so one guide at the cap takes some 2 to 7 GB.
 pub const SAMPLES_MOST: usize = crate::fit::FIT_SAMPLES_MAX;
 
-/// `max(n0, int(math.ceil(x)) + 1)` as a sample count, or `None` when `x`
+/// `max(n0, ceil(x) + 1)` as a sample count, or `None` when `x`
 /// is above [`MAX_COUNT`] (+inf included).  An `x` at or below 0, or NaN,
-/// gives `max(n0, 1)`, as the saturating cast of before did (Python's
-/// `int(ceil(nan))` raises; no golden scene reaches it).
+/// gives `max(n0, 1)`, as the saturating cast of before did (the first
+/// engine failed on a NaN count; no golden scene reaches it).
 #[expect(
     clippy::cast_sign_loss,
     reason = "x is in (0, 2^32] here: its ceiling is a positive integer exact in usize"
@@ -546,7 +546,7 @@ pub fn sample_count(g: &Compiled, step: f64, along: Option<f64>) -> Option<usize
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+    reason = "one procedure in the order its arithmetic is frozen in; split, its parts would pass most of its locals between them"
 )]
 pub fn sample(
     g: &Compiled,
@@ -575,7 +575,7 @@ pub fn sample(
         match sample_count(g, step, along) {
             Some(k) if k <= SAMPLES_MOST => {}
             k => {
-                // attempt 2's verifier's note 7: the uncounted case reads as a sentence
+                // the uncounted case reads as a sentence too (1.26.0)
                 let k = k.map_or_else(
                     || "more samples in all than can be counted".into(),
                     |k| format!("{k} samples in all"),
@@ -650,9 +650,8 @@ pub fn sample(
                 }
             }
             if g.rin > 0.0 {
-                // the crest (1.7.1): the land midway between turns, and the straight walls
-                // from the tube's extent up to it (in the axial section, as the query reckons
-                // them)
+                // the crest: the land midway between turns, and the straight walls from the
+                // tube's extent up to it (in the axial section, as the query reckons them)
                 let (rc, r_e, w_e) = (g.rin, rr - rho * g.ext.cos(), rho * g.ext.sin());
                 let er1: Vec<V3> = zs
                     .iter()
@@ -726,7 +725,7 @@ mod tests {
 
     #[test]
     fn count_is_the_python_formula_and_refuses_beyond_its_bound() {
-        // max(n0, ceil(x) + 1) where Python has it
+        // max(n0, ceil(x) + 1) where the count is finite and positive
         assert_eq!(count(3.2, 2), Some(5));
         assert_eq!(count(0.5, 2), Some(2));
         assert_eq!(count(7.0, 8), Some(8));

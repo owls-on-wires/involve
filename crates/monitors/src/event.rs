@@ -1,31 +1,31 @@
 //! An event: what a check or a monitor found, at a time, where (a cable
-//! and / or a body), with its values (the Python engine's `involve/monitors.py`'s
-//! `Event`).  An event is data: a run writes every one to events.csv and
-//! summary.md, and a check's events refuse a start.
+//! and / or a body), with its values (as the first engine's events were).
+//! An event is data: a run writes every one to events.csv and summary.md,
+//! and a check's events refuse a start.
 
-/// One value of an event's detail, typed as the Python's dict holds it -
-/// the type decides how events.csv and summary.md print it (a float with
-/// `:.6g`, anything else with `str()`).
+/// One value of an event's detail, typed as the events file's first writer
+/// held it - the type decides how events.csv and summary.md print it (a
+/// float with `:.6g`, anything else as its plain text).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
-    /// A Python `int`.
+    /// An integer, printed in decimal.
     Int(i64),
-    /// A Python `float` (or NumPy float64, which is one).
+    /// A float, printed with `:.6g`.
     Float(f64),
-    /// A Python `bool` (`True` / `False`).
+    /// A boolean, printed `True` / `False`.
     Bool(bool),
-    /// A Python `str`.
+    /// A string, printed as it is.
     Str(String),
-    /// Python's `None` (a guide without a name).
+    /// No value, printed `None` (a guide without a name).
     None,
-    /// A list of floats, printed as Python's `str(list)`: `[0.1, 0.2]`
-    /// (each element's repr).
+    /// A list of floats, printed in brackets: `[0.1, 0.2]` (each element
+    /// its shortest round-tripping form, `.0` on a whole number).
     Floats(Vec<f64>),
 }
 
 impl Value {
     /// The value as events.csv and summary.md print it: a float with
-    /// Python's `format(v, ".6g")`, anything else as `str(v)`.
+    /// six significant digits (`.6g`), anything else as its plain text.
     #[must_use]
     pub fn text(&self) -> String {
         use involve_scene::json::{py_float_repr, py_format_g};
@@ -55,9 +55,9 @@ impl Value {
     }
 }
 
-/// A finding (`monitors.Event`): a time (s), the monitor that made it, the
+/// A finding: a time (s), the monitor that made it, the
 /// cable and body it is on (either may be absent), and its detail, its keys
-/// in the order the Python's dict literal gives them.
+/// in the order the monitor gives them (the order the files print).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     /// When (s).
@@ -79,8 +79,8 @@ impl Event {
         self.detail.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
-    /// `"/".join(x for x in (cable, body) if x)`: where, as events.csv and
-    /// summary.md name it (an empty name counts as absent, as in Python).
+    /// The cable and the body that are present, joined by `/`: where, as
+    /// events.csv and summary.md name it (an empty name counts as absent).
     #[must_use]
     pub fn place(&self) -> String {
         [&self.cable, &self.body]
