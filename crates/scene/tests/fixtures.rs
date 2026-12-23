@@ -1,17 +1,17 @@
 //! The scene crate against its committed fixtures (`tests/fixtures/`, made
-//! by the Python engine's `tools/scene_oracle.py --fixtures` from the Python code
-//! itself), and the malformed-scene suite: each fault a scene can carry,
-//! the field its refusal must name, and what it must say.
+//! by the first engine's oracle tool, its `--fixtures`, from that engine's
+//! code itself), and the malformed-scene suite: each fault a scene can
+//! carry, the field its refusal must name, and what it must say.
 //!
-//! `stop_scene.json` is not made by `--fixtures`: it is T.1's stop scene
-//! as Python's `Scene.save` wrote it (`scenes/levelT.py`, copied from
-//! the Python ladder's level T stop scene), a version-3 scene with guides,
-//! a stop and a tendon, which the malformed-scene suite breaks field by
-//! field.  Rung AN.6 rewrote it (and every scene of the repository but the
-//! old reader's own fixtures, `scene_v*` and `scene_unicode*`) as version
-//! 19 with `involve migrate`: the suite breaks the version-19 file, and the
-//! old reader and writer are held on the old written form it means
-//! (`common::old_form`, `common::old_doc`), Python's file's text again.
+//! `stop_scene.json` is not made by `--fixtures`: it is the first engine's
+//! stop scene of its ladder's level T, as that engine saved it, a
+//! version-3 scene with guides, a stop and a tendon, which the
+//! malformed-scene suite breaks field by field.  2.0.0 rewrote it (and
+//! every scene of the repository but the old reader's own fixtures,
+//! `scene_v*` and `scene_unicode*`) as version 19 with `involve migrate`:
+//! the suite breaks the version-19 file, and the old reader and writer are
+//! held on the old written form it means (`common::old_form`,
+//! `common::old_doc`), the first engine's text again.
 
 #![allow(
     clippy::unwrap_used,
@@ -29,8 +29,8 @@ use involve_scene::tendons::{NoBack, NodeKind, TendonPretension};
 use involve_scene::{Kind, Mode, Scene, load_stl};
 
 /// `tests/cases/`, the ladder's cases, from the repository's root: the one
-/// place this file names the folder (AN.1's verifier's minor note 5, fixed
-/// at rung AN.2).
+/// place this file names the folder (2.0.0: one path constant for each
+/// reader of the cases, not a literal join at each use).
 const CASES_DIR: &str = "tests/cases";
 
 fn fixture(name: &str) -> String {
@@ -98,7 +98,7 @@ fn stl_as_trimesh_loads_it() {
                 .all(|(a, b)| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
         assert!(
             same,
-            "{name}: vertices\n rust {:?}\n trimesh {:?}",
+            "{name}: vertices\n rust {:?}\n oracle {:?}",
             m.vertices, wv
         );
     }
@@ -126,11 +126,11 @@ fn small_scenes_written_as_python_writes_them() {
             "{name}"
         );
     }
-    // The Python oracle's v2_tendons fixture carries an unlisted node key
-    // (`z_extra`) that Python kept and wrote back.  Since rung M.6 the
-    // tendons section refuses such a key by name (the stranger's walk 1:
-    // a misspelled `slak` was read as no slack), so the fixture is refused
-    // naming it, and without it the scene is written as Python wrote the
+    // The oracle's v2_tendons fixture carries an unlisted node key
+    // (`z_extra`) that the first engine kept and wrote back.  Since 1.2.0
+    // the tendons section refuses such a key by name (a misspelled `slak`
+    // had been read as no slack), so the fixture is refused naming it,
+    // and without it the scene is written as the oracle wrote the
     // rest.  The committed fixture files stay as the oracle made them.
     let input = fixture("scene_v2_tendons.json");
     let e = Scene::parse(&input, None).unwrap_err();
@@ -171,11 +171,12 @@ fn small_scenes_written_as_python_writes_them() {
 fn a_python_scene_round_trips_and_reads_typed() {
     let text = fixture("stop_scene.json");
     let mut s = Scene::parse(&text, None).unwrap();
-    // rung AN.6: `involve migrate` rewrote the file as version 19, which the version-19 writer
-    // writes back byte for byte; Python's own file (version 3, as `Scene.save` wrote it, the
-    // file's text before the rewrite) is the old writer's text of the scene's old form, byte for
-    // byte, held by its SHA-256 (`git show 44a2e752:crates/scene/tests/fixtures/stop_scene.json
-    // | sha256sum`), the text itself being in no file of the tree any more
+    // 2.0.0: `involve migrate` rewrote the file as version 19, which the version-19 writer
+    // writes back byte for byte; the first engine's own file (version 3, as that engine saved
+    // it, the file's text before the rewrite) is the old writer's text of the scene's old form,
+    // byte for byte, held by its SHA-256
+    // (`git show 44a2e752:crates/scene/tests/fixtures/stop_scene.json | sha256sum`), the text
+    // itself being in no file of the tree any more
     assert_eq!(s.read_version, involve_scene::FORMAT_VERSION);
     assert_eq!(
         s.to_json(),
@@ -185,7 +186,7 @@ fn a_python_scene_round_trips_and_reads_typed() {
     assert_eq!(
         common::sha256(s.old_json().as_bytes()),
         "623a7eede6c5804b3cb16f2ef4069d60d3719a674118853a34ec08150e65fadc",
-        "Python's own file writes back byte for byte"
+        "the first engine's own file writes back byte for byte"
     );
     // ints stay ints: the node points are written [0, 0, 0.2]
     assert!(text.contains("  0,\n") && s.old_json().contains("  0,\n"));
@@ -206,8 +207,8 @@ fn a_python_scene_round_trips_and_reads_typed() {
     let dir = std::env::temp_dir().join(format!("involve-scene-test-{}", std::process::id()));
     let p = dir.join("sub/scene.json");
     s.save(&p).unwrap();
-    // rung AN.5: saved in version 19's layout (rung AN.6: the file's own bytes), the old
-    // writer's text Python's file's
+    // 2.0.0: saved in version 19's layout (the file's own bytes), the old
+    // writer's text the first engine's file's
     assert_eq!(std::fs::read_to_string(&p).unwrap(), s.to_json());
     assert_eq!(s.to_json(), text);
     assert!(s.to_json().contains("\"involve_scene\": 19") && s.to_json().contains("\"cords\""));
@@ -258,7 +259,7 @@ fn j(text: &str) -> Json {
 }
 
 /// The fixture scene with `edit` applied must be refused, the refusal's
-/// field path containing `field` and its text `says`.  Since rung AN.6 the
+/// field path containing `field` and its text `says`.  Since 2.0.0 the
 /// fixture is version 19 (`involve migrate` rewrote it), so an edit is made
 /// in the new layout (`cords`, `stops`, `solver`...) and the path refused
 /// is the new layout's.
@@ -266,7 +267,7 @@ fn refused(edit: impl FnOnce(&mut Json), field: &str, says: &str) {
     refused_in(j(&fixture("stop_scene.json")), edit, field, says);
 }
 
-/// [`refused`] on the fixture's old written form (rung AN.6:
+/// [`refused`] on the fixture's old written form (2.0.0:
 /// `Scene::legacy_doc` of the version-19 file, at version 3 as the file
 /// was before the rewrite), for a refusal only the reader of versions 1 to
 /// 18 makes (its `solver.mode`, its `tendons` section), which every run's
@@ -296,6 +297,24 @@ fn refused_in(mut d: Json, edit: impl FnOnce(&mut Json), field: &str, says: &str
     }
 }
 
+/// A null in a field that has a default is refused with the rule itself
+/// (2.0.2): what is expected, a value or the field left out, and why null
+/// is neither.  The text is pinned whole, so a reworded refusal is a
+/// named change.
+#[test]
+fn a_null_field_is_refused_saying_the_rule() {
+    let mut d = j(&fixture("stop_scene.json"));
+    *at(&mut d, &["solver", "step"]) = Json::Null;
+    let text = json::dumps(&d, &DumpOptions::scene());
+    let e = Scene::parse(&text, None).unwrap_err();
+    assert_eq!(e.field, "solver.step", "{e}");
+    assert_eq!(
+        e.expected, "a value, or the field left out for its default: null is not a value",
+        "{e}"
+    );
+    assert!(!e.to_string().contains("Python"), "{e}");
+}
+
 #[test]
 fn malformed_documents() {
     let e = Scene::parse("{\"involve_scene\": 3,\n \"bodies\": [}", None).unwrap_err();
@@ -315,12 +334,12 @@ fn malformed_documents() {
     let dir = std::env::temp_dir().join(format!("involve-scene-bad-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("bad.json");
-    // (the version past the newest read: 7 until rung K.2 made 7 the runner's, 8 until rung U.2
-    // made 8 the coupling's, 9 until rung W.2 made 9 the loop's, 10 until rung X.2 made 10 the
-    // screw's, 11 until rung Y.2 made 11 the contact's, 12 until rung Z.2 made 12 the law's, 13
-    // until rung AA.2 made 13 the joint pin's, 14 until rung AB.2 made 14 the belt's, 15 until rung
-    // AC.2 made 15 the joint of more than one coordinate's, 16 until rung AD.2 made 16 the force
-    // law's, 17 until rung AH.3 made 17 the display fields', 18 until rung AI.3 made 18 the
+    // (the version past the newest read: 7 until 1.10.0 made 7 the runner's, 8 until 1.12.0
+    // made 8 the coupling's, 9 until 1.13.0 made 9 the loop's, 10 until 1.14.0 made 10 the
+    // screw's, 11 until 1.15.0 made 11 the contact's, 12 until 1.16.0 made 12 the law's, 13
+    // until 1.17.0 made 13 the joint pin's, 14 until 1.18.0 made 14 the belt's, 15 until
+    // 1.19.0 made 15 the joint of more than one coordinate's, 16 until 1.20.0 made 16 the force
+    // law's, 17 until 1.23.0 made 17 the display fields', 18 until 1.24.0 made 18 the
     // strict setting's)
     let past = involve_scene::FORMAT_VERSION + 1;
     std::fs::write(&p, format!("{{\"involve_scene\": {past}}}")).unwrap();
@@ -333,7 +352,7 @@ fn malformed_documents() {
 
 #[test]
 fn malformed_versions_and_sections() {
-    // the version just past the newest read (rung E.3's 4: 5)
+    // the version just past the newest read (1.6.0's 4: 5)
     let newer = involve_scene::FORMAT_VERSION + 1;
     refused(
         |d| *at(d, &["involve_scene"]) = Json::Int(newer),
@@ -430,7 +449,7 @@ fn malformed_bodies() {
         "bodies[1](B).inertia",
         "3x3 inertia",
     );
-    // rung AC.2 (1.19.0): the tendon mode reads a free body (refused here at its kind until then,
+    // 1.19.0: the tendon mode reads a free body (refused here at its kind until then,
     // "a tier-1 joint in the tendon mode"), with its mass and its inertia, which B does not give
     refused(
         |d| *at(d, &["bodies", "1", "kind"]) = j("\"free\""),
@@ -606,7 +625,7 @@ fn malformed_tendons() {
         let v = j(v);
         move |d: &mut Json| *at(d, &p.iter().map(String::as_str).collect::<Vec<_>>()) = v
     };
-    // rung AN.6: version 19 has no mode (`migrate.rs` holds its refusal of `solver.mode`), so
+    // 2.0.0: version 19 has no mode (`migrate.rs` holds its refusal of `solver.mode`), so
     // the old reader's refusals of the mode, and of the mode with no section, are held on the
     // fixture's old form
     refused_old(
@@ -619,9 +638,9 @@ fn malformed_tendons() {
         "solver.mode",
         "one of dynamic, quasistatic, tendon",
     );
-    // rung AN.4 (2.0.0's item 3): no cord reads (the fixture's stops are elements), and a scene
-    // of bodies alone, its cords, stops and loads taken off and nothing driving it, is refused
-    // by name (rung AN.6: at `cords`, the version-19 file's list); rung AN.7 moved that refusal
+    // 2.0.0: no cord reads (the fixture's stops are elements), and a scene of bodies alone, its
+    // cords, stops and loads taken off and nothing driving it, is refused by name (at `cords`,
+    // the version-19 file's list); the release moved that refusal
     // from the reader to the input commands (`Scene::parse_input`, `Scene::runnable`): the
     // reader takes bodies alone, as `involve guides`' own scene is; the mode with no section is
     // refused as before, in words that ask for no cable
@@ -768,8 +787,9 @@ fn malformed_tendons() {
         "solver.newton_max",
         "an integer",
     );
-    // a field Python reads as d.get(key, default) and converts: null is not the default
-    // there (float(None) raises), so it is refused, naming the field
+    // a field left out takes its default, but null is not the default (null is no number, as
+    // the format's first reader held), so it is refused, naming the field; the whole text is
+    // `a_null_field_is_refused_saying_the_rule`'s
     let null = "a value, or the field left out for its default";
     refused(
         |d| *at(d, &["solver", "step"]) = Json::Null,
@@ -802,9 +822,9 @@ fn malformed_tendons() {
     );
 }
 
-/// Rung M.6 (the stranger's walk 1): a field the format does not list in
-/// the tendons section is refused by name, as a body's is, at every level:
-/// the section, a cable, a node, a joint, the settings.  Before, `slak`
+/// 1.2.0: a field the format does not list in the tendons section is
+/// refused by name, as a body's is, at every level: the section, a cable, a
+/// node, a joint, the settings.  Before, `slak`
 /// and `brake_load` were kept unread and the cord was laid taut and never
 /// judged, and a node's `tpye` passed beside its `type`.
 #[test]
@@ -849,7 +869,7 @@ fn misspelled_tendon_fields_are_refused_by_name() {
         "solver.stepp",
         "one of solver settings' fields: step, newton_tol",
     );
-    // rung AN.6: the section's lists stand at the top level, so a misspelled list is a key of
+    // 2.0.0: the section's lists stand at the top level, so a misspelled list is a key of
     // the scene's (the old reader's `tendons.cable`, its section's misspelled list, is refused on
     // the fixture's old form, as every old scene a run wrote is still read)
     refused(
@@ -930,7 +950,7 @@ fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-// Rung AN.6 rewrote every scene of the repository as version 19, so a walk's "each file in
+// 2.0.0 rewrote every scene of the repository as version 19, so a walk's "each file in
 // Involve's written form is written back to its own bytes" (the golden runs') holds the version-19
 // writer on the repository's files, and the old writer on an old file (the reference set's, in the
 // full tier), through `common::own_text`; the old writer is held on each repository scene's old
@@ -938,8 +958,8 @@ fn scenes_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 // old written form (`Scene::legacy_doc`, the scene's own document for one the old reader read),
 // where the old layout's `tendons` and the scenario's lists stand.
 
-/// A scene with a twisted segment (rung J.1's field; rung J.2's ladder
-/// cases the first committed ones).
+/// A scene with a twisted segment (1.9.0's field; its ladder cases the
+/// first committed ones).
 fn twisted(s: &Scene) -> bool {
     s.tendons
         .iter()
@@ -948,8 +968,8 @@ fn twisted(s: &Scene) -> bool {
         .any(|x| x.twist.is_some())
 }
 
-/// A scene with a runner or a `bears_on` (rung K.2's fields; rung K.1's
-/// ladder cases the first committed ones).
+/// A scene with a runner or a `bears_on` (1.10.0's fields; its ladder
+/// cases the first committed ones).
 fn runners(s: &Scene) -> bool {
     s.tendons
         .iter()
@@ -958,7 +978,7 @@ fn runners(s: &Scene) -> bool {
         .any(|x| x.runner.is_some() || x.twist.as_ref().is_some_and(|w| !w.bears_on.is_empty()))
 }
 
-/// A scene with a coupling (rung U.2's field; rung U.1's ladder cases the
+/// A scene with a coupling (1.12.0's field; its ladder cases the
 /// first committed ones): its `tendons` gives `couplings`, not null (an
 /// empty list raises the version as one coupling does).
 fn coupled(s: &Scene) -> bool {
@@ -968,7 +988,7 @@ fn coupled(s: &Scene) -> bool {
         .is_some_and(|c| !matches!(c, Json::Null))
 }
 
-/// Rung U.2's skip in the walks of the rungs before it: a scene with a
+/// 1.12.0's skip in the walks of the releases before it: a scene with a
 /// coupling is written as the coupling's version (its own walk,
 /// `couplings_leave_every_scene_before_them_byte_identical`, holds the rest);
 /// true when `s` is one, so the walk goes on to the next.
@@ -985,7 +1005,7 @@ fn coupled_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a pin or a slot (rung W.2's fields; rung Q.3's ladder cases
+/// A scene with a pin or a slot (1.13.0's fields; 1.11.0's ladder cases
 /// the first committed ones): its `tendons` gives `pins` or `slots`, not
 /// null (an empty list raises the version as one loop does).
 fn looped(s: &Scene) -> bool {
@@ -996,8 +1016,8 @@ fn looped(s: &Scene) -> bool {
     })
 }
 
-/// Rung W.2's skip in the walks of the rungs before it, as
-/// [`coupled_skipped`] is rung U.2's: a scene with a pin or a slot is
+/// 1.13.0's skip in the walks of the releases before it, as
+/// [`coupled_skipped`] is 1.12.0's: a scene with a pin or a slot is
 /// written as the loop's version (its own walk,
 /// `loops_leave_every_scene_before_them_byte_identical`, holds the rest).
 fn looped_skipped(s: &Scene, p: &std::path::Path) -> bool {
@@ -1013,8 +1033,8 @@ fn looped_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a screw or a joint spring (rung X.2's fields; rung X.1's
-/// ladder cases the first committed ones): a body of kind `screw`, or a
+/// A scene with a screw or a joint spring (1.14.0's fields; its ladder
+/// cases the first committed ones): a body of kind `screw`, or a
 /// spring on a joint.
 fn screwed(s: &Scene) -> bool {
     s.bodies
@@ -1025,8 +1045,8 @@ fn screwed(s: &Scene) -> bool {
             .is_some_and(|t| !t.joint_springs.is_empty())
 }
 
-/// Rung X.2's skip in the walks of the rungs before it, as
-/// [`looped_skipped`] is rung W.2's: a scene with a screw or a joint spring
+/// 1.14.0's skip in the walks of the releases before it, as
+/// [`looped_skipped`] is 1.13.0's: a scene with a screw or a joint spring
 /// is written as the screw's version (its own walk,
 /// `screws_leave_every_scene_before_them_byte_identical`, holds the rest).
 fn screwed_skipped(s: &Scene, p: &std::path::Path) -> bool {
@@ -1042,7 +1062,7 @@ fn screwed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a contact (rung Y.2's field; rung Y.1's ladder cases the
+/// A scene with a contact (1.15.0's field; its ladder cases the
 /// first committed ones): its scenario gives `contacts`, not null (an empty
 /// list raises the version as one contact does).
 fn contacted(s: &Scene) -> bool {
@@ -1052,8 +1072,8 @@ fn contacted(s: &Scene) -> bool {
         .is_some_and(|c| !matches!(c, Json::Null))
 }
 
-/// Rung Y.2's skip in the walks of the rungs before it, as
-/// [`screwed_skipped`] is rung X.2's: a scene with a contact is written as
+/// 1.15.0's skip in the walks of the releases before it, as
+/// [`screwed_skipped`] is 1.14.0's: a scene with a contact is written as
 /// the contact's version (its own walk,
 /// `contacts_leave_every_scene_before_them_byte_identical`, holds the rest).
 fn contacted_skipped(s: &Scene, p: &std::path::Path) -> bool {
@@ -1069,7 +1089,7 @@ fn contacted_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a law (rung Z.2's field; rung Z.1's ladder cases the first
+/// A scene with a law (1.16.0's field; its ladder cases the first
 /// committed in its fields): its `tendons` gives `laws`, not null (an empty
 /// list raises the version as one law does).
 fn lawed(s: &Scene) -> bool {
@@ -1079,11 +1099,11 @@ fn lawed(s: &Scene) -> bool {
         .is_some_and(|c| !matches!(c, Json::Null))
 }
 
-/// Rung Z.2's skip in the walks of the rungs before it, as
-/// [`contacted_skipped`] is rung Y.2's: a scene with a law is written as the
+/// 1.16.0's skip in the walks of the releases before it, as
+/// [`contacted_skipped`] is 1.15.0's: a scene with a law is written as the
 /// law's version (its own walk,
 /// `laws_leave_every_scene_before_them_byte_identical`, holds the rest).
-/// Until rung Z.2 the reader refused such a scene, and each walk skipped it
+/// Until 1.16.0 the reader refused such a scene, and each walk skipped it
 /// at its parse; this skip keeps the walks over the same scenes.
 fn lawed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     if !lawed(s) {
@@ -1098,8 +1118,8 @@ fn lawed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a joint's pin (rung AA.2's fields: a `tendons.joints[]`
-/// entry giving `pin_radius` or `pin`, not null; rung AA.1's
+/// A scene with a joint's pin (1.17.0's fields: a `tendons.joints[]`
+/// entry giving `pin_radius` or `pin`, not null; its
 /// `chain_pendulum` the first committed in them).
 fn pinned(s: &Scene) -> bool {
     matches!(
@@ -1112,25 +1132,25 @@ fn pinned(s: &Scene) -> bool {
     )
 }
 
-/// The skips of the rungs after X.2 (Y.2's contacts, Z.2's laws, AA.2's
-/// pins, AB.2's belts, AC.2's joints of more than one coordinate, AD.2's
-/// force laws), each
-/// written as its own version and held by its own walk.
+/// The skips of the releases after 1.14.0 (1.15.0's contacts, 1.16.0's laws,
+/// 1.17.0's pins, 1.18.0's belts, 1.19.0's joints of more than one
+/// coordinate, 1.20.0's force laws), each written as its own version and held
+/// by its own walk.
 fn newer_skipped(s: &Scene, p: &std::path::Path) -> bool {
     since_pin_skipped(s, p) || lawed_skipped(s, p) || contacted_skipped(s, p)
 }
 
-/// The skips of rung AA.2 and after (AA.2's pins, AB.2's belts, AC.2's
-/// joints of more than one coordinate, AD.2's force laws) in the walks of
-/// the rungs before them, each written as its own version.
+/// The skips of 1.17.0 and after (1.17.0's pins, 1.18.0's belts, 1.19.0's
+/// joints of more than one coordinate, 1.20.0's force laws) in the walks of
+/// the releases before them, each written as its own version.
 fn since_pin_skipped(s: &Scene, p: &std::path::Path) -> bool {
     forced_skipped(s, p) || jointed_skipped(s, p) || belted_skipped(s, p) || pinned_skipped(s, p)
 }
 
-/// A scene with a joint of more than one coordinate (rung AC.2's kinds and
+/// A scene with a joint of more than one coordinate (1.19.0's kinds and
 /// fields: a `ball`, `cylindrical` or `universal` body, a body's `point`,
 /// `axis_a` or `axis_b`, a drive's `on`, a `free` body beside `tendons`;
-/// rung AC.1's cases, and Q.7's `conical_pendulum` and `free_drop`, the
+/// its cases, and 1.11.0's `conical_pendulum` and `free_drop`, the
 /// first committed in them).
 fn jointed(s: &Scene) -> bool {
     use involve_scene::Kind;
@@ -1143,11 +1163,11 @@ fn jointed(s: &Scene) -> bool {
     }) || s.drives.iter().any(|d| d.on.is_some())
 }
 
-/// Rung AC.2's skip in the walks of the rungs before it, as
-/// [`belted_skipped`] is rung AB.2's: a scene with a joint of more than one
+/// 1.19.0's skip in the walks of the releases before it, as
+/// [`belted_skipped`] is 1.18.0's: a scene with a joint of more than one
 /// coordinate is written as that version (its own walk,
 /// `joints_leave_every_scene_before_them_byte_identical`, holds the rest).
-/// Until rung AC.2 the reader refused such a scene, and each walk skipped it
+/// Until 1.19.0 the reader refused such a scene, and each walk skipped it
 /// at its parse; this skip keeps the walks over the same scenes.
 fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     if !jointed(s) {
@@ -1162,14 +1182,14 @@ fn jointed_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene that gives a body's `shape` (rung AH.8's display field; rung
-/// AH.9's `docs/examples/23-shapes` the first committed one).
+/// A scene that gives a body's `shape` (1.23.0's display field; its
+/// `docs/examples/23-shapes` the first committed one).
 fn shaped(s: &Scene) -> bool {
     s.bodies.iter().any(|b| b.shape.is_some())
 }
 
-/// Rung AH.9's skip in the walks of the rungs before it, as
-/// [`forced_skipped`] is rung AD.2's: a scene with a shape is written as
+/// 1.23.0's skip in the walks of the releases before it, as
+/// [`forced_skipped`] is 1.20.0's: a scene with a shape is written as
 /// the display version, and `shapes.rs`'s
 /// `the_committed_shapes_example_is_written_at_the_display_version` holds
 /// it to that, a fixed point; the walks before it keep the same scenes.
@@ -1186,9 +1206,9 @@ fn shaped_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a force law (rung AD.2's field: its `tendons` gives
+/// A scene with a force law (1.20.0's field: its `tendons` gives
 /// `forces`, not null; an empty list raises the version as one law does;
-/// rung AD.1's three cases the first committed in its fields).
+/// its three cases the first committed in its fields).
 fn forced(s: &Scene) -> bool {
     s.legacy_doc()
         .get("tendons")
@@ -1196,14 +1216,14 @@ fn forced(s: &Scene) -> bool {
         .is_some_and(|c| !matches!(c, Json::Null))
 }
 
-/// Rung AD.2's skip in the walks of the rungs before it, as
-/// [`jointed_skipped`] is rung AC.2's: a scene with a force law is written
+/// 1.20.0's skip in the walks of the releases before it, as
+/// [`jointed_skipped`] is 1.19.0's: a scene with a force law is written
 /// as the force law's version (its own walk,
 /// `forces_leave_every_scene_before_them_byte_identical`, holds the rest).
-/// Until rung AD.2 the reader refused such a scene, and each walk skipped
+/// Until 1.20.0 the reader refused such a scene, and each walk skipped
 /// it at its parse; this skip keeps the walks over the same scenes.
 fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
-    // rung AH.9: every walk's chain of skips ends here, so a scene that
+    // 1.23.0: every walk's chain of skips ends here, so a scene that
     // gives a body's shape (`docs/examples/23-shapes`, the one committed)
     // leaves every walk at this point, held by its own (`shapes.rs`)
     if shaped_skipped(s, p) {
@@ -1221,8 +1241,8 @@ fn forced_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// A scene with a belt (rung AB.2's fields: a cord's `closed` or a node's
-/// `teeth`, not null; rung AB.1's three belt cases the first committed in
+/// A scene with a belt (1.18.0's fields: a cord's `closed` or a node's
+/// `teeth`, not null; its three belt cases the first committed in
 /// them).
 fn belted(s: &Scene) -> bool {
     let given = |x: &Json, k: &str| x.get(k).is_some_and(|v| !matches!(v, Json::Null));
@@ -1235,11 +1255,11 @@ fn belted(s: &Scene) -> bool {
     )
 }
 
-/// Rung AB.2's skip in the walks of the rungs before it, as
-/// [`pinned_skipped`] is rung AA.2's: a scene with a belt is written as the
+/// 1.18.0's skip in the walks of the releases before it, as
+/// [`pinned_skipped`] is 1.17.0's: a scene with a belt is written as the
 /// belt's version (its own walk,
 /// `belts_leave_every_scene_before_them_byte_identical`, holds the rest).
-/// Until rung AB.2 the reader refused such a scene, and each walk skipped it
+/// Until 1.18.0 the reader refused such a scene, and each walk skipped it
 /// at its parse; this skip keeps the walks over the same scenes.
 fn belted_skipped(s: &Scene, p: &std::path::Path) -> bool {
     if !belted(s) {
@@ -1254,11 +1274,11 @@ fn belted_skipped(s: &Scene, p: &std::path::Path) -> bool {
     true
 }
 
-/// Rung AA.2's skip in the walks of the rungs before it, as
-/// [`lawed_skipped`] is rung Z.2's: a scene with a joint's pin is written as
+/// 1.17.0's skip in the walks of the releases before it, as
+/// [`lawed_skipped`] is 1.16.0's: a scene with a joint's pin is written as
 /// the pin's version (its own walk,
 /// `pins_leave_every_scene_before_them_byte_identical`, holds the rest).
-/// Until rung AA.2 the reader refused such a scene, and each walk skipped it
+/// Until 1.17.0 the reader refused such a scene, and each walk skipped it
 /// at its parse; this skip keeps the walks over the same scenes.
 fn pinned_skipped(s: &Scene, p: &std::path::Path) -> bool {
     if !pinned(s) {
@@ -1274,7 +1294,7 @@ fn pinned_skipped(s: &Scene, p: &std::path::Path) -> bool {
 }
 
 /// The version a twisted scene is written as: the runner's with a runner
-/// or a `bears_on` (rung K.2), else the twist's (rung J.1).
+/// or a `bears_on` (1.10.0), else the twist's (1.9.0).
 fn twisted_version(s: &Scene) -> i64 {
     if runners(s) {
         involve_scene::RUNNER_SCENE_VERSION
@@ -1283,15 +1303,15 @@ fn twisted_version(s: &Scene) -> i64 {
     }
 }
 
-/// Rung E.2's field leaves every scene before it as it was: each scene
+/// 1.6.0's field leaves every scene before it as it was: each scene
 /// the golden runs run (Involve's written form, `tests/golden/`) reads and
 /// writes back to its own bytes, as it did before `tendons.springs[]` existed (the writer writes
 /// the document as read, so a scene without springs gains no key); and a
 /// scene with springs (the ladder's five cases) writes a form that reads
-/// back to itself, its springs as written, key for key (rung Q.1: the
+/// back to itself, its springs as written, key for key (1.11.0: the
 /// spring's five cases and `drawer_slide`, named, so the next case to bring
 /// a spring is named in the failure).  The smoke subset's spring run reads
-/// `docs/examples/10-spring` since rung AN.3, so it is held here to its
+/// `docs/examples/10-spring` since 2.0.0, so it is held here to its
 /// spring and to a written form that reads back to itself.
 #[test]
 fn springs_leave_every_scene_before_them_byte_identical() {
@@ -1300,21 +1320,21 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     for p in scenes_under(&root.join("tests/golden")) {
         let text = std::fs::read_to_string(&p).unwrap();
         let s = Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-        // no golden scene has a spring; the smoke subset's spring run (rung
-        // E.5, 1.6.0) kept a written-form copy of docs/examples/10-spring
-        // here until rung AN.3, and reads the docs example since (below)
+        // no golden scene has a spring; the smoke subset's spring run
+        // (1.6.0) kept a written-form copy of docs/examples/10-spring
+        // here until 2.0.0, and reads the docs example since (below)
         let sprung = s.tendons.as_ref().is_some_and(|t| !t.springs.is_empty());
         assert!(
             !sprung,
             "{}: no scene under tests/golden has a spring (the smoke subset's spring run \
-             reads docs/examples/10-spring since rung AN.3)",
+             reads docs/examples/10-spring since 2.0.0)",
             p.display()
         );
         assert_eq!(own_text(&s), text, "{}: read and written", p.display());
         written += 1;
     }
     assert!(written >= 58, "the golden runs: {written} scenes");
-    // the smoke subset's spring run's scene (rung AN.3: the docs example):
+    // the smoke subset's spring run's scene (2.0.0: the docs example):
     // it has its spring, and its written form reads back to itself
     let scene_file = involve_testkit::smoke_scene("T1/spring");
     let s = Scene::load(&scene_file).unwrap_or_else(|e| panic!("{}: {e}", scene_file.display()));
@@ -1332,9 +1352,9 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         "{}: written and read",
         scene_file.display()
     );
-    // rung Q.2: a case on ladders.rs's RED is written in a capability's proposed fields, which the
+    // 1.11.0: a case on ladders.rs's RED is written in a capability's proposed fields, which the
     // reader refuses by name (the harness holds that it does), so it is skipped by name here, not
-    // by its read failing: a live scene the reader refuses still fails below.  Rung AB.2: the
+    // by its read failing: a live scene the reader refuses still fails below.  1.18.0: the
     // RED cases the reader takes (RED_READ, the belt's three, which the model refuses) are walked
     let red = red_ladder_cases();
     let ladders: Vec<_> = scenes_under(&root.join(CASES_DIR))
@@ -1343,8 +1363,8 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         .collect();
     let mut sprung = std::collections::BTreeSet::new();
     for p in &ladders {
-        // rung K.1's skip of its three red cases, which the reader refused by a field's name,
-        // is lifted: rung K.2's reader reads every ladder scene but RED's (above)
+        // 1.10.0's three red cases, which the reader first refused by a field's name, are no
+        // longer skipped: since 1.10.0 the reader reads every ladder scene but RED's (above)
         let s = Scene::load(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         let n = s.tendons.as_ref().map_or(0, |t| t.springs.len());
         if n == 0 {
@@ -1355,7 +1375,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
         let again = Scene::parse(&once, None).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
         assert_eq!(again.old_json(), once, "{}: a fixed point", p.display());
         assert_eq!(again.tendons, s.tendons, "{}: its tendons", p.display());
-        // rung AN.6: the file is version 19, its springs a list of the top level, the old
+        // 2.0.0: the file is version 19, its springs a list of the top level, the old
         // written form's `tendons.springs`
         let src = json::loads(&std::fs::read_to_string(p).unwrap()).unwrap();
         let springs = |d: &Json| d.get("tendons").and_then(|t| t.get("springs")).cloned();
@@ -1366,14 +1386,14 @@ fn springs_leave_every_scene_before_them_byte_identical() {
             p.display()
         );
     }
-    // the ladder scenes that read with a spring (rung Q.1, 1.11.0): the spring's cases (rung
-    // E.2), the folders named spring_*, and drawer_slide; a case that brings a spring later is
-    // added here in the commit that turns it green: rung Y.4's contact_detent, its plunger's
+    // the ladder scenes that read with a spring (1.11.0): the spring's cases
+    // (1.6.0), the folders named spring_*, and drawer_slide; a case that brings a spring later is
+    // added here in the commit that turns it green: 1.15.0's contact_detent, its plunger's
     // spring between points (contact_snap's springs are on joints, typed apart from these as
-    // the torsion cases' are); rung Z.3's cam_lift, its follower's return spring; rung Z.4's
-    // cam_liftoff, its two followers' (off RED); rung AI.7's contact_latch_trip (#15's blade
-    // spring, between a point and the world); rung AM.4's law_seated_drift and
-    // law_open_reach_halved (#38's bow, between the hand and the plug); rung AM.8's
+    // the torsion cases' are); 1.16.0's cam_lift, its follower's return spring, and
+    // cam_liftoff, its two followers' (off RED); 1.24.0's contact_latch_trip (#15's blade
+    // spring, between a point and the world); 1.27.0's law_seated_drift and
+    // law_open_reach_halved (#38's bow, between the hand and the plug), and
     // determined_pair_at_bound (#37's centring spring, between the shuttle and the world)
     let want: std::collections::BTreeSet<String> = ladders
         .iter()
@@ -1393,7 +1413,7 @@ fn springs_leave_every_scene_before_them_byte_identical() {
     assert_eq!(sprung, want, "the ladder scenes with a spring");
 }
 
-/// The cases on `crates/involve/tests/ladders.rs`'s `RED` (rung Q.2): its
+/// The cases on `crates/involve/tests/ladders.rs`'s `RED` (1.11.0): its
 /// rows, one a line, each `("case", "capability", "field"),`, the first
 /// string of each.  `files.rs`'s `red_ladder_cases` reads the same list the
 /// same way and holds each row to its three columns; this walk needs the
@@ -1428,8 +1448,8 @@ fn case_of(p: &std::path::Path) -> String {
     )
 }
 
-/// A spring scene to edit (rung E.3): the ladder's preloaded spring, its
-/// travel given, as a document (rung AN.6: version 19, its springs at the
+/// A spring scene to edit (1.6.0): the ladder's preloaded spring, its
+/// travel given, as a document (2.0.0: version 19, its springs at the
 /// top level).  `involve migrate` dropped the case's stay, the cord
 /// `frame` between its two fixed bodies `Top` and `Frame`, and the two
 /// bodies only it named; they are restored here as 1.27.0's file had
@@ -1468,14 +1488,14 @@ fn spring_doc() -> Json {
     d
 }
 
-/// Rung E.3 raised the version with the field: a scene with a spring is
+/// 1.6.0 raised the version with the field: a scene with a spring is
 /// written as `SPRING_SCENE_VERSION` (4), whatever version it states (the
 /// ladder's scenes say 3), and one whose springs list is empty, or that has
 /// none, as `TENDON_SCENE_VERSION` (3), as before; the version just past
 /// the reader's is refused by its number.
 #[test]
 fn a_spring_raises_the_version_written() {
-    // rung AN.6: the old writer's versions are held on the old written form of the version-19
+    // 2.0.0: the old writer's versions are held on the old written form of the version-19
     // case (`common::old_doc`), stating 3 as the case's file did before `involve migrate`
     // rewrote it (the old form states the version it is written as, 4 here)
     let mut d = common::old_doc(&spring_doc());
@@ -1504,7 +1524,7 @@ fn a_spring_raises_the_version_written() {
     );
 }
 
-/// A spring's travel (rung E.3): read as written, each end refused by name
+/// A spring's travel (1.6.0): read as written, each end refused by name
 /// when it is not a length > 0, and the pair refused by the validator when
 /// the shortest is not under the longest.
 #[test]
@@ -1559,8 +1579,8 @@ fn a_springs_travel_is_read_and_refused_by_name() {
     refusal(&set("preload", "1e9"), "springs[0](spring).preload", "N");
 }
 
-/// A spring's stiffness and damping bounds (rung E.5, 1.6.0, closing rung
-/// E.3's limit that they had none): each read within its bound and
+/// A spring's stiffness and damping bounds (1.6.0, closing the limit that
+/// the spring as first read had none): each read within its bound and
 /// refused by name past it, the words the bound's own.
 #[test]
 fn a_springs_stiffness_and_damping_are_bounded_by_name() {
@@ -1592,10 +1612,10 @@ fn a_springs_stiffness_and_damping_are_bounded_by_name() {
     }
 }
 
-// -- rung F.3 (1.7.0): a spring's sizes and the colours ------------------------
+// -- 1.7.0: a spring's sizes and the colours ------------------------
 
-/// The ladder's preloaded spring with rung F.3's fields: its sizes and a
-/// colour, a colour on its tendon cable and on its first body (rung AN.6:
+/// The ladder's preloaded spring with 1.7.0's fields: its sizes and a
+/// colour, a colour on its tendon cable and on its first body (2.0.0:
 /// version 19, the cord and the spring at the top level).
 fn sized_doc() -> Json {
     let mut d = spring_doc();
@@ -1620,7 +1640,7 @@ fn read_valid(doc: &Json) -> Result<Scene, involve_scene::SceneError> {
     Ok(s)
 }
 
-/// Rung F.3: a spring's `diameter`, `wire_diameter` and `turns` and the
+/// 1.7.0: a spring's `diameter`, `wire_diameter` and `turns` and the
 /// `color` of a body, a tendon cable and a spring are read as written (the
 /// colour's text as given, either case), and each is refused by name: a
 /// size not > 0 by the reader, past its bound by the validator in the
@@ -1710,7 +1730,7 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
     *at(&mut nulled, &["bodies", "0", "color"]) = Json::Null;
     assert_eq!(read_valid(&nulled).unwrap().bodies[0].color, None);
     // a field of that name nowhere else: a particle cable has none, and a node only a wrap's or a
-    // drum's since rung AH.3 (1.23.0), refused on an end by name
+    // drum's since 1.23.0, refused on an end by name
     refusal(
         &["cords", "0", "nodes", "0", "color"],
         "\"#ffffff\"",
@@ -1719,19 +1739,19 @@ fn sizes_and_colours_are_read_and_refused_by_name() {
     );
 }
 
-/// Rung F.3 raised the version with the fields, as rung E.3 did for a
+/// 1.7.0 raised the version with the fields, as 1.6.0 did for a
 /// spring: a scene that gives a spring's size, a body's colour, a tendon
 /// cable's or a spring's is written as `APPEARANCE_SCENE_VERSION` (5),
 /// and reads back as itself; one that gives none, or a body's colour as
 /// null, is written as before, with no `color` key; 5 is read (and the
-/// version after it refused by its number until rung J.1 made it the
+/// version after it refused by its number until 1.9.0 made it the
 /// twist's).
 #[test]
 fn a_size_or_a_colour_raises_the_version_written() {
     use involve_scene::{APPEARANCE_FIELDS, APPEARANCE_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(APPEARANCE_SCENE_VERSION, 5);
-    // the newest read was this one until rung J.1 added the twist's, the one after it (and
-    // rung K.2 the runner's after that, rung U.2 the coupling's after that, rung W.2 the loop's
+    // the newest read was this one until 1.9.0 added the twist's, the one after it (and
+    // 1.10.0 the runner's after that, 1.12.0 the coupling's after that, 1.13.0 the loop's
     // after that)
     assert!(READ_VERSIONS.contains(&(APPEARANCE_SCENE_VERSION + 1)));
     assert!(
@@ -1752,7 +1772,7 @@ fn a_size_or_a_colour_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // rung AN.6: the old writer's versions on the old written form of the version-19 case
+    // 2.0.0: the old writer's versions on the old written form of the version-19 case
     // (`common::old_doc`), where `APPEARANCE_FIELDS`' lists (`tendons.cables`, ...) stand
     let base = common::old_doc(&spring_doc());
     assert_eq!(version(&base), involve_scene::SPRING_SCENE_VERSION);
@@ -1797,21 +1817,21 @@ fn a_size_or_a_colour_raises_the_version_written() {
     assert_eq!(s.read_version, APPEARANCE_SCENE_VERSION);
     // (no new field: written as the scene's own content says, 4)
     assert_eq!(version(&five), involve_scene::SPRING_SCENE_VERSION);
-    // (since rung J.1 the version after 5 is read, and the one past the newest refused,
+    // (since 1.9.0 the version after 5 is read, and the one past the newest refused,
     // `a_twist_raises_the_version_written`)
     let mut six = base.clone();
     *at(&mut six, &["involve_scene"]) = Json::Int(APPEARANCE_SCENE_VERSION + 1);
     assert_eq!(version(&six), involve_scene::SPRING_SCENE_VERSION);
 }
 
-/// Rung F.3's fields leave every scene before them as it was (ground rule
+/// 1.7.0's fields leave every scene before them as it was (ground rule
 /// 2): every scene the repository runs or ships, and in the full tier
 /// every scene of the reference set, reads and is written as a fixed point
 /// with no `color` key it did not have and the version 1.6.0 wrote it as
 /// (4 with a spring, 3 with tendons, else 2); and each one whose file is
 /// Involve's written form (the golden runs, the smoke subset) is written
-/// back to its own bytes.  The before-and-after digests of every written
-/// form are rung F.3's record.
+/// back to its own bytes.  The digests of every written form were compared
+/// before and after 1.7.0's fields.
 #[test]
 fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -1844,8 +1864,8 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
         {
             continue;
         }
-        // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
-        // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
+        // 1.9.0's twisted ladder cases come after this rule: written as the twist's version,
+        // held by their own (`a_twist_raises_the_version_written`); 1.10.0's, with a runner or
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
@@ -1891,9 +1911,9 @@ fn sizes_and_colours_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-// -- the twisted segment (rung J.1, 1.9.0) ----------------------------------------------
+// -- the twisted segment (1.9.0) ----------------------------------------------
 
-/// The twisted scene to edit (rung J.1): a sleeve from a ring on a hinge to
+/// The twisted scene to edit (1.9.0): a sleeve from a ring on a hinge to
 /// a tip on a slide, twisted 10.8 turns at the scene's pose, its
 /// `max_stretch` given and its `point` left out.
 fn twist_doc() -> Json {
@@ -1919,7 +1939,7 @@ fn twist_refused(doc: &Json, edit: impl FnOnce(&mut Json), field: &str, says: &s
     assert!(!err.expected.is_empty() && !err.found.is_empty(), "{msg}");
 }
 
-/// Rung J.1: a node's `twist` is read with the cylinder guide's names -
+/// 1.9.0: a node's `twist` is read with the cylinder guide's names -
 /// `radius`, `axis`, `point` (the body's origin when left out) - and its
 /// own `turns` (0 when left out, a fraction kept) and `max_stretch`
 /// (none when left out); a scene without one reads none.  Each is refused
@@ -1967,7 +1987,7 @@ fn a_twist_is_read_with_the_cylinder_guides_names_and_bounds() {
     );
 }
 
-/// Rung J.1: each of a twist's fields refused by name (the documentation of
+/// 1.9.0: each of a twist's fields refused by name (the documentation of
 /// [`a_twist_is_read_with_the_cylinder_guides_names_and_bounds`] lists how).
 #[test]
 fn a_twists_fields_are_refused_by_name() {
@@ -2060,7 +2080,7 @@ fn a_twists_fields_are_refused_by_name() {
     }
 }
 
-/// Rung J.1: the first release twists a segment between two `end` nodes, so
+/// 1.9.0: the first release twists a segment between two `end` nodes, so
 /// a twist is refused by name, at the node's `twist`, on a via, a wrap, a
 /// drum and the route's last end, and on a first end whose route is not of
 /// two ends (three nodes, or an end to a drum).
@@ -2068,7 +2088,7 @@ fn a_twists_fields_are_refused_by_name() {
 fn a_twist_is_refused_by_name_off_a_routes_first_end() {
     let d = twist_doc();
     let tw = || at(&mut twist_doc(), &twist_at(None)).clone();
-    // (rung K.2 widened the place to a segment beside a runner: with no runner, still this)
+    // (1.10.0 widened the place to a segment beside a runner: with no runner, still this)
     let place = "a twist on a segment whose two nodes are each an 'end' or a 'runner' (the \
                  twisted node and the next: the first node of a route of two 'end' nodes";
     // on the last end: the twist moved to node 1
@@ -2146,7 +2166,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
     );
 }
 
-/// Rung J.1 raised the version with the field, as rungs E.3 and F.3 did: a
+/// 1.9.0 raised the version with the field, as 1.6.0 and 1.7.0 did: a
 /// scene with a twist is written as `TWIST_SCENE_VERSION`, the one after
 /// `APPEARANCE_SCENE_VERSION`, whatever version it states and whatever else
 /// it gives (a spring's size or a colour beside it included), and reads
@@ -2156,7 +2176,7 @@ fn a_twist_is_refused_by_name_off_a_routes_first_end() {
 fn a_twist_raises_the_version_written() {
     use involve_scene::{APPEARANCE_SCENE_VERSION, READ_VERSIONS, TWIST_SCENE_VERSION};
     assert_eq!(TWIST_SCENE_VERSION, APPEARANCE_SCENE_VERSION + 1);
-    // the newest read until rung K.2 added the runner's, the one after it
+    // the newest read until 1.10.0 added the runner's, the one after it
     assert!(READ_VERSIONS.contains(&TWIST_SCENE_VERSION));
     let written = |doc: &Json| {
         let s = read_valid(doc).unwrap();
@@ -2180,7 +2200,7 @@ fn a_twist_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // rung AN.6: the old writer's version on the old written form of the version-19 fixture
+    // 2.0.0: the old writer's version on the old written form of the version-19 fixture
     // (`common::old_doc`), where the twist stands in `tendons.cables`
     let d = common::old_doc(&twist_doc());
     assert_eq!(written(&d), TWIST_SCENE_VERSION);
@@ -2203,13 +2223,13 @@ fn a_twist_raises_the_version_written() {
         Some(&Json::Int(involve_scene::TENDON_SCENE_VERSION))
     );
     assert!(!s.old_json().contains("\"twist\""));
-    // the version past the newest read (the twist's until rung K.2 added the runner's) is
+    // the version past the newest read (the twist's until 1.10.0 added the runner's) is
     // refused by its number, naming the versions read
-    // (past the newest read: the coupling's since rung U.2, the loop's since rung W.2, the screw's
-    // since rung X.2, the contact's since rung Y.2, the law's since rung Z.2, the joint pin's since
-    // rung AA.2, the belt's since rung AB.2, the joint of more than one coordinate's since rung
-    // AC.2, the force law's since rung AD.2, the display fields' since rung AH.3, the strict
-    // setting's since rung AI.3)
+    // (past the newest read: the coupling's since 1.12.0, the loop's since 1.13.0, the screw's
+    // since 1.14.0, the contact's since 1.15.0, the law's since 1.16.0, the joint pin's since
+    // 1.17.0, the belt's since 1.18.0, the joint of more than one coordinate's since 1.19.0,
+    // the force law's since 1.20.0, the display fields' since 1.23.0, the strict setting's
+    // since 1.24.0)
     let past = involve_scene::FORMAT_VERSION + 1;
     let mut next = d.clone();
     *at(&mut next, &["involve_scene"]) = Json::Int(past);
@@ -2246,14 +2266,14 @@ fn version_before_twists(s: &Scene) -> i64 {
     }
 }
 
-/// Rung J.1's field leaves every scene before it as it was (ground rule 2):
+/// 1.9.0's field leaves every scene before it as it was (ground rule 2):
 /// every smoke, golden, ladder and docs scene, and in the full tier every
 /// scene of the reference set, reads with no node twisted, is written as a
 /// fixed point with no `twist` key and the version 1.8.0 wrote it as, and
 /// each one whose file is Involve's written form (the golden runs, the
 /// smoke subset, the docs examples' runs) is written back to its own bytes.
-/// The digest of every written form, printed, is the rung's before-and-after
-/// record (the same at the rung's parent).
+/// The digest of every written form is printed, to compare before and after
+/// the change (it was the same at the change's parent commit).
 #[test]
 fn twists_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -2287,8 +2307,8 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         {
             continue;
         }
-        // rung J.2's twisted ladder cases come after this rule: written as the twist's version,
-        // held by their own (`a_twist_raises_the_version_written`); rung K.1's, with a runner or
+        // 1.9.0's twisted ladder cases come after this rule: written as the twist's version,
+        // held by their own (`a_twist_raises_the_version_written`); 1.10.0's, with a runner or
         // a bears_on, as the runner's (`a_runner_raises_the_version_written`)
         if twisted(&s) {
             assert_eq!(
@@ -2305,7 +2325,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
                 .flat_map(|t| &t.cables)
                 .flat_map(|c| &c.nodes)
                 .all(|x| x.twist.is_none()),
-            "{}: a twist before rung J.1",
+            "{}: a twist before 1.9.0",
             p.display()
         );
         let written = s.old_json();
@@ -2318,7 +2338,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
             "{}: the version 1.8.0 wrote",
             p.display()
         );
-        // rung AN.6: every file of the repository is `involve migrate`'s version-19 text, the
+        // 2.0.0: every file of the repository is `involve migrate`'s version-19 text, the
         // version-19 writer's, so each is written back to its own bytes (`own_text`); a file
         // of an earlier version (the reference set's) need not be, but a golden one is
         if own_text(&s) == text {
@@ -2344,7 +2364,7 @@ fn twists_leave_every_scene_before_them_byte_identical() {
         "{n} scenes written as before, {own} of them to their own bytes; the written forms' digest {}",
         all.hex()
     );
-    // (rung AN.6: `n > own` held that some scene was not in the written form, the hand-written
+    // (2.0.0: `n > own` held that some scene was not in the written form, the hand-written
     // ladder and docs scenes; since the rewrite every repository scene is, so the fast tier has
     // `own == n`, and the full tier's reference scenes `n > own`)
     assert!(
@@ -2353,21 +2373,21 @@ fn twists_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-// -- the runner and the bears_on (rung K.2, 1.10.0) ---------------------------------------------
+// -- the runner and the bears_on (1.10.0) ---------------------------------------------
 
-/// Ladder case `name`'s scene, read (rung AI.2: an exhibit's case's features).
+/// Ladder case `name`'s scene, read (1.24.0: an exhibit's case's features).
 fn ladder_scene(name: &str) -> Scene {
     let p = involve_testkit::repo_root().join(format!("{CASES_DIR}/{name}/scene.json"));
     Scene::load(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
-/// A ladder case of rung K.1 as a document (`tests/cases/<name>/scene.json`).
+/// A ladder case of 1.10.0 as a document (`tests/cases/<name>/scene.json`).
 fn ladder_doc(name: &str) -> Json {
     let p = involve_testkit::repo_root().join(format!("{CASES_DIR}/{name}/scene.json"));
     j(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
 }
 
-/// A ladder case's old written form (rung AN.6): [`ladder_doc`], version 19
+/// A ladder case's old written form (2.0.0): [`ladder_doc`], version 19
 /// since `involve migrate` rewrote the case, as `common::old_doc` gives it,
 /// its elements back in `tendons` and the scenario's lists in the scenario,
 /// stating the least version the old writer writes it as.  The tests of the
@@ -2378,15 +2398,15 @@ fn old_ladder_doc(name: &str) -> Json {
     common::old_doc(&ladder_doc(name))
 }
 
-/// An old written form given the stay a scene needed before 2.0.0 (rung
-/// AN.6), when it has no cord: two bare fixed bodies, `StayTop` and
-/// `StayFoot`, and a cord `stay` between them.  `involve migrate` dropped
-/// each case's stay and the bare bodies only it named, so a case whose
-/// element a test takes off ("without its couplings, the version of
-/// before") would be bodies alone, which the reader refuses as having
-/// nothing to run, where at 1.27.0 its stay kept it a scene; this stands
-/// in for that stay.  It raises no version: a cord and bodies with none of
-/// a later rung's fields are the tendon scene's (`TENDON_SCENE_VERSION`).
+/// An old written form given the stay a scene needed before 2.0.0, when
+/// it has no cord: two bare fixed bodies, `StayTop` and `StayFoot`, and a
+/// cord `stay` between them.  `involve migrate` dropped each case's stay
+/// and the bare bodies only it named, so a case whose element a test takes
+/// off ("without its couplings, the version of before") would be bodies
+/// alone, which the reader refuses as having nothing to run, where at
+/// 1.27.0 its stay kept it a scene; this stands in for that stay.  It
+/// raises no version: a cord and bodies with none of a later release's
+/// fields are the tendon scene's (`TENDON_SCENE_VERSION`).
 fn with_stay(d: &mut Json) {
     let cords = d.get("tendons").and_then(|t| t.get("cables"));
     if matches!(cords, Some(Json::Array(a)) if !a.is_empty()) {
@@ -2404,8 +2424,8 @@ fn with_stay(d: &mut Json) {
                                  {"type": "end", "body": "StayFoot", "point": [0, 0, 0]}]}]"#);
 }
 
-/// Rung K.2 raised the version with its fields, as rungs E.3, F.3 and J.1
-/// did: a scene with a runner (rung K.1's `sleeve_friction` and
+/// 1.10.0 raised the version with its fields, as 1.6.0 and 1.7.0 and 1.9.0
+/// did: a scene with a runner (1.10.0's `sleeve_friction` and
 /// `sleeve_bunch`) or a `bears_on` alone (`sleeve_strings`, a twist's; an
 /// empty list included, which 1.9.0's reader would refuse as a field) is
 /// written as `RUNNER_SCENE_VERSION`, the one after `TWIST_SCENE_VERSION`,
@@ -2415,12 +2435,11 @@ fn with_stay(d: &mut Json) {
 fn a_runner_raises_the_version_written() {
     use involve_scene::{READ_VERSIONS, RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION};
     assert_eq!(RUNNER_SCENE_VERSION, TWIST_SCENE_VERSION + 1);
-    // the newest read was this one until rung U.2 added the coupling's, the one after it (and
-    // rung W.2 the loop's after that)
+    // the newest read was this one until 1.12.0 added the coupling's, the one after it (and
+    // 1.13.0 the loop's after that)
     assert!(READ_VERSIONS.contains(&RUNNER_SCENE_VERSION));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the law's since 1.16.0, the joint pin's since 1.17.0, the belt's since
+    // 1.18.0, the joint of more than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -2438,13 +2457,13 @@ fn a_runner_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // rung AN.6: the cases are version 19 since `involve migrate` rewrote them, so the old
+    // 2.0.0: the cases are version 19 since `involve migrate` rewrote them, so the old
     // writer's versions are held on their old written form (`common::old_doc`, stating the
     // version it is written as, which each stated version below replaces)
     let old = |name: &str| common::old_doc(&ladder_doc(name));
     for name in ["sleeve_friction", "sleeve_bunch", "sleeve_strings"] {
-        // rung K.1 wrote them as the twist's version, before this one was the runner's; rung
-        // AN.6 rewrote them as version 19
+        // 1.10.0 wrote them as the twist's version, before this one was the runner's; 2.0.0
+        // rewrote them as version 19
         assert_eq!(
             ladder_doc(name).get("involve_scene"),
             Some(&Json::Int(involve_scene::FORMAT_VERSION))
@@ -2467,7 +2486,7 @@ fn a_runner_raises_the_version_written() {
     assert_eq!(written(&none), TWIST_SCENE_VERSION);
     let s = read_valid(&none).unwrap();
     assert!(!s.old_json().contains("\"bears_on\""));
-    // a runner's own bears_on alone, on a scene whose only rung K.2 field it is not (the
+    // a runner's own bears_on alone, on a scene whose only 1.10.0 field it is not (the
     // runner is there already): read, and the same version
     let mut friction = old("sleeve_friction");
     *at(
@@ -2475,7 +2494,7 @@ fn a_runner_raises_the_version_written() {
         &["tendons", "cables", "0", "nodes", "1", "bears_on"],
     ) = j("[]");
     assert_eq!(written(&friction), RUNNER_SCENE_VERSION);
-    // the typed read of K.1's case: three runners on the core's guide `sleeve`, each twist the
+    // the typed read of 1.10.0's case: three runners on the core's guide `sleeve`, each twist the
     // guide's cylinder, and the strings' via borne on
     let s = read_valid(&ladder_doc("sleeve_friction")).unwrap();
     let c = &s.tendons.as_ref().unwrap().cables[0];
@@ -2508,18 +2527,18 @@ fn a_runner_raises_the_version_written() {
     );
 }
 
-/// Rung K.2's fields leave every scene before them as it was (ground rule
+/// 1.10.0's fields leave every scene before them as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no runner and no `bears_on`
 /// is written as a fixed point with no `runner`, `guide` on a node or
 /// `bears_on`, and as the version 1.9.0 wrote it (the twist's with a
 /// twist, else 1.8.0's); each one whose file is Involve's written form (the
 /// golden runs, the smoke subset) is written back to its own bytes.  The
-/// scenes with one are rung K.1's three ladder cases, written as the
-/// runner's version.  The digest of every written form, printed, is the
-/// rung's before-and-after record (`twists_leave_every_scene_before_them_
-/// byte_identical`'s digest, the same at the rung's parent and after it,
-/// covers the untwisted ones).
+/// scenes with one are 1.10.0's three ladder cases, written as the
+/// runner's version.  The digest of every written form is printed, to
+/// compare before and after the change (`twists_leave_every_scene_before_
+/// them_byte_identical`'s digest, the same at the change's parent commit and
+/// after it, covers the untwisted ones).
 #[test]
 fn runners_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -2614,7 +2633,7 @@ fn runners_leave_every_scene_before_them_byte_identical() {
             "sleeve_friction",
             "sleeve_strings"
         ],
-        "the scenes with a runner or a bears_on: rung K.1's three and K.9's docs example, the \
+        "the scenes with a runner or a bears_on: 1.10.0's three and its docs example, the \
          sheath on its core"
     );
     assert!(
@@ -2623,62 +2642,65 @@ fn runners_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-// -- the coupling (rung U.2, 1.12.0) ------------------------------------------------------------
+// -- the coupling (1.12.0) ------------------------------------------------------------
 
-/// The ladder cases unpacked from 1.21.0's issue exhibits (rung AF.1,
-/// 1.21.1; `crates/involve/tests/ladders.rs`'s section "the fixes'
-/// cases"), each written by Involve at the version its features need
-/// beside its family's (a joint's friction with the coupling, a drag with
-/// the pin), where each family's version walk below holds a scene of its
-/// own rung's fields alone written as that rung's version: those walks
-/// leave these out, while every walk of the scenes with a feature takes
-/// them, and [`RED_READ`]'s and the byte-identity walks read them as every
-/// scene.  On `RED` or off it, they stay out of the version walks.  Rung
-/// AI.2 (1.24.0) adds the regularized fallback's two, unpacked from the
-/// triage of 2026-12-12's exhibits: `soft_cup` (#21, a free body with
-/// contacts) and `soft_dead_point` (#22, a pin with a contact).  Rung AI.6
-/// adds bin (a)'s two, the same way: `coupling_idle_band` (#17, couplings
-/// with a motor's current and a cord) and `law_pin_lay` (#25, a law with a
-/// pin, a joint spring and a rack).  Rung AI.7 renames `soft_dead_point` to `dead_point_rub`
-/// (the determined-row rule settles it rigidly) and adds bin (b)'s two, the same way:
-/// `contact_drag_held` (#20, a contact with a coupling, a joint damper and a load) and
-/// `contact_latch_trip` (#15, contacts with a stop, a cord on a drum, springs and a bumper);
-/// its third attempt adds `coupling_brake_rest` (#14's Coulomb side, a contact with two
-/// couplings, three drags and a damped joint spring), the same way.  Rung AI.8 adds bin (b)'s
-/// coplanar pair, the same way: `contact_coplanar_four` (#23, a free body on four contacts
-/// under an angle table) and `contact_coplanar_handover` (#29, a free body on two contacts and
-/// a cord between two fixed bodies); its second attempt adds two more, the same way, its
-/// verifier's probes written fresh rather than an exhibit's: `contact_coplanar_mixed_mu` (#23's
-/// tote on pads of unequal mu) and `contact_coplanar_twist` (a free body on four contacts on a
-/// fixed body under two loads); its third attempt adds one more, the same way:
-/// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned).  Rung AI.9 adds
-/// the borders family's one, the same way: `contact_border_drop` (#18, a point contact on a
-/// velocity-driven slide's face, a joint spring and a cord between two fixed bodies).  Rung AM.2
-/// (1.27.0) adds the laws' #33, the same way, on `RED` ([`RED_READ`]): `law_gear_steady` (a
-/// law with contacts, a closed belt, a coupling, a screw, bumpers and a joint spring), off it
-/// since rung AM.3b.
-/// Rung AM.2, attempt 3: and #32's, the same way, on `RED`: `law_pawl_recatch` (a law with a
-/// contact, a cord on a drum, joint springs, a damper and bumpers), off it since rung AM.3c.
-/// Rung AM.4 adds #38's two, the same way: `law_seated_drift` and `law_open_reach_halved` (a
-/// law with friction beside a contact, a driven hinge, a spring between bodies, a joint spring
-/// and a cord between two points of the frame; the second at half the first's step).  Rung AM.7
-/// adds #34's, the same way: `determined_rest_fine_step` (a contact on a table-held slide, a
-/// joint spring and a cord between two fixed bodies, at a step of 2e-5 s).  Rung AM.8 adds
-/// #37's, the same way: `determined_pair_at_bound` (two contacts on a part riding a slide on a
-/// sprung slide, two slots, a joint damper, a bumper and a cord between two fixed bodies).  Rung
-/// AM.9 adds #36's, the same way: `contact_driven_slip` (a contact between a velocity-driven
-/// slide and a slide across it, and a cord between two fixed bodies).  Rung AM.10 adds #35's,
-/// the same way: `screw_contact_heavy` (a contact at a motor-turned screw's tip on a loaded
-/// slide, and a cord between two fixed bodies).  Rung AM.11 adds #10's, its full scene re-cut
-/// (its meshes and magnet dropped, 0.3 s), on `RED` ([`RED_READ`]): `coupling_lossy_drag_reversal`
-/// (a lossy coupling at backlash, a motor with a duty table, a joint drag, a `fixed` body on a
-/// hinge and a cord between two fixed bodies).  Rung AM.12 adds #29's full scene re-cut with its
-/// trap on its hinge, the same way, on `RED` until its fix in the same rung:
-/// `contact_handover_hinged` (a free body on two contacts, a hinge held by a magnet, a bumper
-/// and a joint spring, and a cord between two fixed bodies).  Rung AM.13 adds #42's, the same
-/// way: `contact_touch_no_load` (a contact between a slide's cylinder pad and a slide's face, a
-/// motor with a duty table and a current line on a hinge, two couplings with backlash, and a
-/// cord between two fixed bodies).
+/// The ladder cases unpacked from 1.21.0's issue exhibits (1.21.1;
+/// `crates/involve/tests/ladders.rs`'s section "the fixes' cases"), each
+/// written by Involve at the version its features need beside its family's
+/// (a joint's friction with the coupling, a drag with the pin), where each
+/// family's version walk below holds a scene of its own release's fields
+/// alone written as that release's version: those walks leave these out,
+/// while every walk of the scenes with a feature takes them, and
+/// [`RED_READ`]'s and the byte-identity walks read them as every scene.  On
+/// `RED` or off it, they stay out of the version walks.
+///
+/// 1.24.0 adds, the same way, from the triage of 2026-12-12's exhibits: the
+/// regularized fallback's two, `soft_cup` (#21, a free body with contacts)
+/// and `soft_dead_point` (#22, a pin with a contact), the latter renamed
+/// `dead_point_rub` (the determined-row rule settles it rigidly);
+/// `coupling_idle_band` (#17, couplings with a motor's current and a cord)
+/// and `law_pin_lay` (#25, a law with a pin, a joint spring and a rack);
+/// `contact_drag_held` (#20, a contact with a coupling, a joint damper and a
+/// load), `contact_latch_trip` (#15, contacts with a stop, a cord on a drum,
+/// springs and a bumper) and `coupling_brake_rest` (#14's Coulomb side, a
+/// contact with two couplings, three drags and a damped joint spring); the
+/// coplanar pair, `contact_coplanar_four` (#23, a free body on four contacts
+/// under an angle table) and `contact_coplanar_handover` (#29, a free body on
+/// two contacts and a cord between two fixed bodies), with three probes
+/// written fresh rather than from an exhibit, `contact_coplanar_mixed_mu`
+/// (#23's tote on pads of unequal mu), `contact_coplanar_twist` (a free body
+/// on four contacts on a fixed body under two loads) and
+/// `contact_coplanar_frames` (the mixed-mu tote with one pad's frame turned);
+/// and the borders family's one, `contact_border_drop` (#18, a point contact
+/// on a velocity-driven slide's face, a joint spring and a cord between two
+/// fixed bodies).
+///
+/// 1.27.0 adds, the same way: the laws' #33, `law_gear_steady` (a law with
+/// contacts, a closed belt, a coupling, a screw, bumpers and a joint
+/// spring), and #32's `law_pawl_recatch` (a law with a contact, a cord on a
+/// drum, joint springs, a damper and bumpers), each on `RED` ([`RED_READ`])
+/// until its fix in the same release; #38's two, `law_seated_drift` and
+/// `law_open_reach_halved` (a law with friction beside a contact, a driven
+/// hinge, a spring between bodies, a joint spring and a cord between two
+/// points of the frame; the second at half the first's step); #34's
+/// `determined_rest_fine_step` (a contact on a table-held slide, a joint
+/// spring and a cord between two fixed bodies, at a step of 2e-5 s); #37's
+/// `determined_pair_at_bound` (two contacts on a part riding a slide on a
+/// sprung slide, two slots, a joint damper, a bumper and a cord between two
+/// fixed bodies); #36's `contact_driven_slip` (a contact between a
+/// velocity-driven slide and a slide across it, and a cord between two fixed
+/// bodies); #35's `screw_contact_heavy` (a contact at a motor-turned screw's
+/// tip on a loaded slide, and a cord between two fixed bodies); #10's, its
+/// full scene re-cut (its meshes and magnet dropped, 0.3 s), on `RED`
+/// ([`RED_READ`]), `coupling_lossy_drag_reversal` (a lossy coupling at
+/// backlash, a motor with a duty table, a joint drag, a `fixed` body on a
+/// hinge and a cord between two fixed bodies); #29's full scene re-cut with
+/// its trap on its hinge, on `RED` until its fix in the same release,
+/// `contact_handover_hinged` (a free body on two contacts, a hinge held by a
+/// magnet, a bumper and a joint spring, and a cord between two fixed bodies);
+/// and #42's `contact_touch_no_load` (a contact between a slide's cylinder pad
+/// and a slide's face, a motor with a duty table and a current line on a
+/// hinge, two couplings with backlash, and a cord between two fixed bodies).
 const EXHIBIT_CASES: [&str; 28] = [
     "belt_hold_slip",
     "contact_border_drop",
@@ -2710,8 +2732,9 @@ const EXHIBIT_CASES: [&str; 28] = [
     "soft_cup",
 ];
 
-/// The scenes the couplings' walk leaves to a later family's (rung W.2's loops, X.2's screws,
-/// Y.2's contacts, Z.2's laws and AA.2's on): each written as its own version, held by its walk.
+/// The scenes the couplings' walk leaves to a later family's (1.13.0's loops,
+/// 1.14.0's screws, 1.15.0's contacts, 1.16.0's laws and 1.17.0's on): each
+/// written as its own version, held by its walk.
 fn coupling_walk_skips(s: &Scene, p: &std::path::Path) -> bool {
     since_pin_skipped(s, p)
         || lawed_skipped(s, p)
@@ -2721,15 +2744,15 @@ fn coupling_walk_skips(s: &Scene, p: &std::path::Path) -> bool {
 }
 
 /// Whether ladder case `name` is one of [`EXHIBIT_CASES`] that a walk's skip (`skipped`, the
-/// walk's own predicate) leaves out (rung AI.6): an exhibit's case is written as its latest
+/// walk's own predicate) leaves out (1.24.0): an exhibit's case is written as its latest
 /// family's version, and that family's walk takes it.
 fn exhibit_skipped(name: &str, skipped: impl Fn(&Scene, &std::path::Path) -> bool) -> bool {
     let p = involve_testkit::repo_root().join(format!("{CASES_DIR}/{name}/scene.json"));
     EXHIBIT_CASES.contains(&name) && skipped(&ladder_scene(name), &p)
 }
 
-/// `cases` less [`EXHIBIT_CASES`] (rung AF.1): the family's cases written
-/// in its own rung's fields.
+/// `cases` less [`EXHIBIT_CASES`] (1.21.1): the family's cases written
+/// in its own release's fields.
 fn own_fields(cases: Vec<String>) -> Vec<String> {
     cases
         .into_iter()
@@ -2737,7 +2760,7 @@ fn own_fields(cases: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// Rung U.1's coupling cases, the scenes committed with a coupling before
+/// 1.12.0's coupling cases, the scenes committed with a coupling before
 /// the reader took one: each a folder under `tests/cases/` named
 /// `coupling_*`, read here from the folders, not typed.
 fn coupling_cases() -> Vec<String> {
@@ -2752,8 +2775,8 @@ fn coupling_cases() -> Vec<String> {
     out
 }
 
-/// Rung U.2 raised the version with its field, as rungs E.3, F.3, J.1 and
-/// K.2 did: a scene with a coupling (rung U.1's seven ladder cases, which
+/// 1.12.0 raised the version with its field, as 1.6.0 and 1.7.0 and 1.9.0 and
+/// 1.10.0 did: a scene with a coupling (its seven ladder cases, which
 /// state 3) is written as `COUPLING_SCENE_VERSION`, the one after
 /// `RUNNER_SCENE_VERSION`, whatever version it states, and reads back as
 /// itself, its couplings as written key for key; an empty `couplings` list
@@ -2765,11 +2788,10 @@ fn a_coupling_raises_the_version_written() {
     use involve_scene::tendons::CouplingRatio;
     use involve_scene::{COUPLING_SCENE_VERSION, READ_VERSIONS, RUNNER_SCENE_VERSION};
     assert_eq!(COUPLING_SCENE_VERSION, RUNNER_SCENE_VERSION + 1);
-    // the newest read until rung W.2 added the loop's, the one after it (and rung X.2 the
+    // the newest read until 1.13.0 added the loop's, the one after it (and 1.14.0 the
     // screw's after that)
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the law's since 1.16.0, the joint pin's since 1.17.0, the belt's since
+    // 1.18.0, the joint of more than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -2792,7 +2814,7 @@ fn a_coupling_raises_the_version_written() {
         }
     };
     let cases = own_fields(coupling_cases());
-    assert_eq!(cases.len(), 7, "rung U.1's seven: {cases:?}");
+    assert_eq!(cases.len(), 7, "1.12.0's seven ladder cases: {cases:?}");
     for name in &cases {
         let d = old_ladder_doc(name);
         assert!(couplings(&d).is_some(), "{name}: a coupling");
@@ -2871,18 +2893,19 @@ fn a_coupling_raises_the_version_written() {
     assert_eq!((c.efficiency, c.backlash), (1.0, 0.0));
 }
 
-/// Rung U.2's field leaves every scene before it as it was (ground rule 2):
+/// 1.12.0's field leaves every scene before it as it was (ground rule 2):
 /// every smoke, golden, ladder and docs scene, and in the full tier every
 /// scene of the reference set, that has no coupling is written as a fixed
 /// point with no `couplings` key and as the version 1.11.0 wrote it (the
 /// runner's with a runner or a `bears_on`, the twist's with a twist, else
 /// 1.8.0's); each one whose file is Involve's written form (the golden
 /// runs, the smoke subset) is written back to its own bytes.  The scenes
-/// with one are rung U.1's seven ladder cases and rung U.8's docs example
-/// `14-gearbox`, written as the coupling's version.  The digest of every written form, printed, is the rung's
-/// before-and-after record (`runners_leave_every_scene_before_them_
-/// byte_identical`'s digest, the same at the rung's parent and after it,
-/// covers the same scenes).
+/// with one are 1.12.0's seven ladder cases and its docs example
+/// `14-gearbox`, written as the coupling's version.  The digest of every written form is
+/// printed, to compare before and after the change
+/// (`runners_leave_every_scene_before_them_byte_identical`'s digest, the
+/// same at the change's parent commit and after it, covers the same
+/// scenes).
 #[test]
 fn couplings_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -2909,7 +2932,7 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
             continue;
         };
         let written = s.old_json();
-        // rung W.2: a scene with a pin or a slot (the closed loop's five ladder cases, read since
+        // 1.13.0: a scene with a pin or a slot (the closed loop's five ladder cases, read since
         // then) is written as the loop's version, held by its own walk
         if coupling_walk_skips(&s, &p) {
             continue;
@@ -2964,16 +2987,16 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // rung U.8: the docs example 14-gearbox is the eighth, a scene written for 1.12.0
+    // 1.12.0: the docs example 14-gearbox is the eighth, a scene written for the coupling
     let mut want = coupling_cases();
     want.push("14-gearbox".to_string());
-    // (rung AI.6) an exhibit's case with a later family's fields (`coupling_idle_band`'s motor
+    // (1.24.0) an exhibit's case with a later family's fields (`coupling_idle_band`'s motor
     // current and cord, written as their version) is skipped above; its family's walk takes it
     want.retain(|n| !exhibit_skipped(n, coupling_walk_skips));
     want.sort();
     assert_eq!(
         with, want,
-        "the scenes with a coupling: rung U.1's seven ladder cases and U.8's docs example"
+        "the scenes with a coupling: 1.12.0's seven ladder cases and its docs example"
     );
     assert!(
         own >= 58 && n > own,
@@ -2981,11 +3004,11 @@ fn couplings_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-// -- the pin and the slot (rung W.2, 1.13.0) ----------------------------------------------------
+// -- the pin and the slot (1.13.0) ----------------------------------------------------
 
-/// The closed loop's ladder cases (rung Q.3, rewritten by rung W.1), the
+/// The closed loop's ladder cases (1.11.0, rewritten by 1.13.0), the
 /// scenes committed with a pin before the reader took one: each a folder
-/// under `tests/cases/` whose scene gives `tendons.pins` (rung AN.6: the
+/// under `tests/cases/` whose scene gives `tendons.pins` (2.0.0: the
 /// version-19 file's top-level `pins`), read here from the folders, not
 /// typed.
 fn loop_cases() -> Vec<String> {
@@ -3006,7 +3029,7 @@ fn loop_cases() -> Vec<String> {
 }
 
 /// The docs examples whose scene gives `tendons.pins` or `tendons.slots`
-/// (rung W.8, 1.13.0: the linkage; rung AN.6: the version-19 file's
+/// (1.13.0: the linkage; 2.0.0: the version-19 file's
 /// top-level `pins` or `slots`), each a folder under `docs/examples/`,
 /// read here from the folders, not typed.
 fn docs_loop_examples() -> Vec<String> {
@@ -3026,8 +3049,8 @@ fn docs_loop_examples() -> Vec<String> {
     out
 }
 
-/// Rung W.2 raised the version with its fields, as rungs E.3, F.3, J.1, K.2
-/// and U.2 did: a scene with a pin (the closed loop's five ladder cases,
+/// 1.13.0 raised the version with its fields, as 1.6.0 and 1.7.0 and 1.9.0 and 1.10.0
+/// and 1.12.0 did: a scene with a pin (the closed loop's five ladder cases,
 /// which state 3) is written as `LOOP_SCENE_VERSION`, the one after
 /// `COUPLING_SCENE_VERSION`, whatever version it states, and reads back as
 /// itself, its pins as written key for key; a slot raises it alike, and an
@@ -3042,12 +3065,11 @@ fn docs_loop_examples() -> Vec<String> {
 fn a_loop_raises_the_version_written() {
     use involve_scene::{COUPLING_SCENE_VERSION, LOOP_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(LOOP_SCENE_VERSION, COUPLING_SCENE_VERSION + 1);
-    // the newest read until rung X.2 added the screw's, the one after it (and rung Y.2 the
+    // the newest read until 1.14.0 added the screw's, the one after it (and 1.15.0 the
     // contact's after that)
     assert!(READ_VERSIONS.contains(&(LOOP_SCENE_VERSION + 1)));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the law's since 1.16.0, the joint pin's since 1.17.0, the belt's since
+    // 1.18.0, the joint of more than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -3163,7 +3185,7 @@ fn a_loop_raises_the_version_written() {
     assert_eq!((p.point_a, p.point_b), (nums("point_a"), nums("point_b")));
 }
 
-/// Rung W.2's fields leave every scene before them as they were (ground
+/// 1.13.0's fields leave every scene before them as they were (ground
 /// rule 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no pin and no slot is written
 /// as a fixed point with neither key and as the version 1.12.0 wrote it (the
@@ -3174,7 +3196,7 @@ fn a_loop_raises_the_version_written() {
 /// ladder cases, written as the loop's version.  The digest of every
 /// written form is printed: the same scenes' digest the coupling's walk
 /// (`couplings_leave_every_scene_before_them_byte_identical`) printed at
-/// the rung's parent, so the two are the before and the after.
+/// the change's parent commit, so the two are the before and the after.
 #[test]
 fn loops_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -3200,8 +3222,8 @@ fn loops_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung X.2's screws and joint springs: written as their own version, held by their walk
-        // (and rung Y.2's contacts, Z.2's laws and AA.2's pins, by theirs)
+        // 1.14.0's screws and joint springs: written as their own version, held by their walk
+        // (and 1.15.0's contacts, 1.16.0's laws and 1.17.0's pins, by theirs)
         if newer_skipped(&s, &p) || screwed_skipped(&s, &p) {
             continue;
         }
@@ -3269,14 +3291,14 @@ fn loops_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // the ladder's loop cases and, from rung W.8 (1.13.0), the docs examples with a pin
+    // the ladder's loop cases and, from 1.13.0, the docs examples with a pin
     // (`docs/examples/15-linkage`), each read from its folder
     let mut looped_scenes = loop_cases();
     looped_scenes.extend(docs_loop_examples());
-    // (rung AI.2) an exhibit's case with a contact (`dead_point_rub`'s pad) is written as the
+    // (1.24.0) an exhibit's case with a contact (`dead_point_rub`'s pad) is written as the
     // contact's later version and skipped above (`newer_skipped`); the contacts' walk takes it
     looped_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && contacted(&ladder_scene(n))));
-    // (rung AI.6) and one with a law (`law_pin_lay`'s escapement) is written as the law's version
+    // (1.24.0) and one with a law (`law_pin_lay`'s escapement) is written as the law's version
     // and skipped above (`newer_skipped`); the laws' walk takes it
     looped_scenes
         .retain(|n| !exhibit_skipped(n, |s, p| newer_skipped(s, p) || screwed_skipped(s, p)));
@@ -3288,25 +3310,26 @@ fn loops_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-// -- the screw and the joint spring (rung X.2, 1.14.0) ------------------------------------------
+// -- the screw and the joint spring (1.14.0) ------------------------------------------
 
 /// The ladder cases committed with a screw or a joint spring before the
-/// reader took one (rung X.1's five, on `RED` until X.3 and X.4): each a
-/// folder under `tests/cases/` whose scene has a body of kind `screw` or a
-/// spring naming `joint`, read here from the folders, not typed.  Rung Y.1:
-/// but a case on `RED` ([`red_ladder_cases`]), written in fields the reader
-/// refuses (the snap-fit, `contact_snap`, its beams joint springs and its
-/// contacts awaited), which the walk below skips as unreadable.  Rung Y.4
-/// took the snap-fit off `RED`: a scene with a contact is written as the
-/// contact's version, so it is not one of these but one of
-/// [`contact_cases`], held by `a_contact_raises_the_version_written`.
+/// reader took one (1.14.0's five, on `RED` until the step solved them in
+/// the same release): each a folder under `tests/cases/` whose scene has a
+/// body of kind `screw` or a spring naming `joint`, read here from the
+/// folders, not typed.  1.15.0: but a case on `RED` ([`red_ladder_cases`]),
+/// written in fields the reader refuses (the snap-fit, `contact_snap`, its
+/// beams joint springs and its contacts awaited), which the walk below
+/// skips as unreadable; the same release took the snap-fit off `RED`: a
+/// scene with a contact is written as the contact's version, so it is not
+/// one of these but one of [`contact_cases`], held by
+/// `a_contact_raises_the_version_written`.
 fn screw_cases() -> Vec<String> {
     let red = red_ladder_cases();
     let contacts = contact_cases();
-    // (rung Z.4) a law case with a joint spring is the laws' (ratchet_clicks' pawl spring,
+    // (1.16.0) a law case with a joint spring is the laws' (ratchet_clicks' pawl spring,
     // written at the law's version), as a contact case's is the contacts'
     let laws = law_cases();
-    // (rung AN.4) a cordless case with a joint spring is the cordless family's
+    // (2.0.0) a cordless case with a joint spring is the cordless family's
     screwed_folders(CASES_DIR)
         .into_iter()
         .filter(|n| {
@@ -3318,18 +3341,18 @@ fn screw_cases() -> Vec<String> {
         .collect()
 }
 
-/// Rung AN.4's cases (2.0.0's item 3), scenes with no cord: a driven arm
+/// 2.0.0's cases, scenes with no cord: a driven arm
 /// whose `tendons.cables` is empty and a spring pendulum whose section
-/// leaves `cables` out.  (Rung AN.6: as 1.27.0's files had them; version 19
+/// leaves `cables` out.  (2.0.0: as 1.27.0's files had them; version 19
 /// gives neither a `cords` key.)
 const CORDLESS_CASES: [&str; 2] = ["cordless_driven_arm", "cordless_spring_pendulum"];
 
-/// Rung AN.4: each cordless case reads with no cord (the empty list and the
+/// 2.0.0: each cordless case reads with no cord (the empty list and the
 /// list left out alike), is written as the version its other fields ask
 /// (the arm's the tendon mode's, the pendulum's its joint spring's), as a
 /// fixed point that keeps the file's empty list or its absence, and its
 /// folder is one of `tests/cases/`'s `cordless_*`, read from the folders.
-/// Rung AN.6 rewrote both as version 19, which leaves the empty list out:
+/// 2.0.0 rewrote both as version 19, which leaves the empty list out:
 /// the old writer's versions and its keeping of either form are held on
 /// the old written form, and version 19's two forms read and write alike.
 #[test]
@@ -3362,7 +3385,7 @@ fn a_cordless_case_reads_with_no_cord() {
         );
         let wd = j(&w);
         assert_eq!(wd.get("involve_scene"), Some(&Json::Int(version)), "{name}");
-        // rung AN.6: the file is version 19, which leaves an empty list out, so neither case
+        // 2.0.0: the file is version 19, which leaves an empty list out, so neither case
         // gives `cords` (the arm gave `tendons.cables: []` at 1.27.0, the pendulum no key), and
         // the version-19 writer writes the file back to its bytes
         assert_eq!(d.get("cords"), None, "{name}: no cords' list");
@@ -3372,7 +3395,7 @@ fn a_cordless_case_reads_with_no_cord() {
             "{name}: read and written"
         );
     }
-    // the two forms of no cord, one each (rung AN.6: no file holds the empty list since the
+    // the two forms of no cord, one each (2.0.0: no file holds the empty list since the
     // rewrite, so both are made here): version 19's `cords: []` and no `cords` read alike, and
     // are written alike, the empty list left out; the old reader's `tendons.cables: []` and no
     // `cables`, on the arm's old written form, read alike and the old writer keeps each as given
@@ -3400,15 +3423,15 @@ fn a_cordless_case_reads_with_no_cord() {
     }
 }
 
-/// The docs examples with a screw or a joint spring (rung X.8, 1.14.0:
+/// The docs examples with a screw or a joint spring (1.14.0:
 /// `docs/examples/16-lead-screw`), read from their folders as the ladder's
 /// are, as `docs_loop_examples` reads the ones with a pin; one with a
-/// contact too is the contacts' (rung Y.9: `docs/examples/17-latch`, its
+/// contact too is the contacts' (1.15.0: `docs/examples/17-latch`, its
 /// hook's and lid's joint springs beside its contact), as [`screw_cases`]
 /// leaves the ladder's snap-fit to them.
 fn docs_screw_examples() -> Vec<String> {
     let contacts = contact_folders("docs/examples");
-    // rung AD.8: and none with a force law (`22-lid`'s torsion spring), which
+    // 1.20.0: and none with a force law (`22-lid`'s torsion spring), which
     // `since_pin_skipped` leaves to the force laws' walk
     let forced = forced_examples();
     screwed_folders("docs/examples")
@@ -3418,7 +3441,7 @@ fn docs_screw_examples() -> Vec<String> {
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// has a body of kind `screw` or a spring naming `joint` (rung AN.6: in
+/// has a body of kind `screw` or a spring naming `joint` (2.0.0: in
 /// the version-19 file's top-level `springs`).
 fn screwed_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
@@ -3448,8 +3471,8 @@ fn screwed_folders(dir: &str) -> Vec<String> {
     out
 }
 
-/// Rung X.2 raised the version with its fields, as rungs E.3, F.3, J.1,
-/// K.2, U.2 and W.2 did: a scene with a screw or a joint spring (rung X.1's
+/// 1.14.0 raised the version with its fields, as 1.6.0 and 1.7.0 and 1.9.0,
+/// 1.10.0, 1.12.0 and 1.13.0 did: a scene with a screw or a joint spring (its
 /// five ladder cases, which state 3) is written as `SCREW_SCENE_VERSION`,
 /// the one after `LOOP_SCENE_VERSION`, whatever version it states, and
 /// reads back as itself, its bodies and springs as written key for key;
@@ -3463,11 +3486,10 @@ fn screwed_folders(dir: &str) -> Vec<String> {
 fn a_screw_or_a_joint_spring_raises_the_version_written() {
     use involve_scene::{LOOP_SCENE_VERSION, READ_VERSIONS, SCREW_SCENE_VERSION};
     assert_eq!(SCREW_SCENE_VERSION, LOOP_SCENE_VERSION + 1);
-    // the newest read until rung Y.2 added the contact's, the one after it
+    // the newest read until 1.15.0 added the contact's, the one after it
     assert!(READ_VERSIONS.contains(&SCREW_SCENE_VERSION));
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the law's since 1.16.0, the joint pin's since 1.17.0, the belt's since
+    // 1.18.0, the joint of more than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -3500,7 +3522,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
             "torsion_lid",
             "torsion_swing"
         ],
-        "rung X.1's five"
+        "1.14.0's five"
     );
     for name in &cases {
         let d = old_ladder_doc(name);
@@ -3582,7 +3604,7 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
     );
 }
 
-/// Rung X.2's fields leave every scene before them as they were (ground
+/// 1.14.0's fields leave every scene before them as they were (ground
 /// rule 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no screw and no joint spring
 /// is written as a fixed point with no `pitch` or `hand` on a body and no
@@ -3590,12 +3612,13 @@ fn a_screw_or_a_joint_spring_raises_the_version_written() {
 /// a pin or a slot, the coupling's with a coupling, the runner's with a
 /// runner or a `bears_on`, the twist's with a twist, else 1.8.0's); each one
 /// whose file is Involve's written form (the golden runs, the smoke subset)
-/// is written back to its own bytes.  The scenes with one are rung X.1's
+/// is written back to its own bytes.  The scenes with one are 1.14.0's
 /// five ladder cases, written as the screw's version.  The digest of every
 /// written form but the coupled ones is printed; this walk's loop run at
-/// the rung's parent (where the reader refused the five, so they were
-/// skipped there too) printed the same digest, so the two are the before
-/// and the after (rung X.2's report: b2afa54a over 115 scenes at both).
+/// the change's parent commit (where the reader refused the five, so they
+/// were skipped there too) printed the same digest, so the two are the
+/// before and the after (measured in 1.14.0: b2afa54a over 115 scenes at
+/// both).
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -3625,7 +3648,7 @@ fn screws_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung Y.2's contacts: written as their own version, held by their walk
+        // 1.15.0's contacts: written as their own version, held by their walk
         if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) || contacted_skipped(&s, &p) {
             continue;
         }
@@ -3701,10 +3724,10 @@ fn screws_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // the ladder's five and, from rung X.8, the docs examples with a screw or a joint spring
+    // the ladder's five and, from 1.14.0, the docs examples with a screw or a joint spring
     let mut screwed_scenes = screw_cases();
     screwed_scenes.extend(docs_screw_examples());
-    // (rung AN.4) and the cordless pendulum, on its joint spring
+    // (2.0.0) and the cordless pendulum, on its joint spring
     screwed_scenes.push("cordless_spring_pendulum".into());
     screwed_scenes.sort();
     assert_eq!(
@@ -3717,16 +3740,16 @@ fn screws_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-/// The ladder folders whose `scene.json` gives `scenario.contacts` (rung
-/// Y.1's six contact cases, the pin's journal split into a seventh at rung
-/// Y.3), read from the folders, not typed.
+/// The ladder folders whose `scene.json` gives `scenario.contacts`
+/// (1.15.0's six contact cases, the pin's journal split into a seventh in
+/// the same release), read from the folders, not typed.
 fn contact_cases() -> Vec<String> {
     contact_folders(CASES_DIR)
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// gives `scenario.contacts` (rung Y.9: the ladder's and the docs examples';
-/// rung AN.6: the version-19 file's top-level `contacts`).
+/// gives `scenario.contacts` (1.15.0: the ladder's and the docs examples';
+/// 2.0.0: the version-19 file's top-level `contacts`).
 fn contact_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -3744,8 +3767,8 @@ fn contact_folders(dir: &str) -> Vec<String> {
     out
 }
 
-/// Rung Y.2 raised the version with its field, as rungs E.3 to X.2 did: a
-/// scene with a contact (rung Y.1's six ladder cases, which state 3) is
+/// 1.15.0 raised the version with its field, as 1.6.0 and 1.14.0 did: a
+/// scene with a contact (its six ladder cases, which state 3) is
 /// written as `CONTACT_SCENE_VERSION`, the one after `SCREW_SCENE_VERSION`,
 /// whatever version it states, and reads back as itself, its contacts as
 /// written key for key and typed as written; an empty `contacts` list
@@ -3756,9 +3779,8 @@ fn contact_folders(dir: &str) -> Vec<String> {
 fn a_contact_raises_the_version_written() {
     use involve_scene::{CONTACT_SCENE_VERSION, READ_VERSIONS, SCREW_SCENE_VERSION};
     assert_eq!(CONTACT_SCENE_VERSION, SCREW_SCENE_VERSION + 1);
-    // (the newest read the law's since rung Z.2, the joint pin's since rung AA.2, the belt's since
-    // rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the law's since 1.16.0, the joint pin's since 1.17.0, the belt's since
+    // 1.18.0, the joint of more than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -3775,7 +3797,7 @@ fn a_contact_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // (rung AI.2) the exhibits' cases left out, as every version walk leaves them
+    // (1.24.0) the exhibits' cases left out, as every version walk leaves them
     let cases = own_fields(contact_cases());
     assert_eq!(
         cases,
@@ -3791,9 +3813,9 @@ fn a_contact_raises_the_version_written() {
             "slide_pressed",
             "thread_pushed"
         ],
-        "rung Y.1's six, the pin's journal a case of its own since rung Y.3, and (rung AJ.11, \
-         1.23.1) #27's pair, a contact pressing a world slide and a screw, and (rung AI.11b) #28's \
-         dog clutch's catch, in the contact's fields"
+        "1.15.0's six and the pin's journal, split from them into a case of its own in the same \
+         release, and (1.23.1) #27's pair, a contact pressing a world slide and a screw, and \
+         (1.24.0) #28's dog clutch's catch, in the contact's fields"
     );
     for name in &cases {
         let d = old_ladder_doc(name);
@@ -3864,11 +3886,11 @@ fn a_contact_raises_the_version_written() {
 }
 
 /// A contact's `mu` left out is the friction table's for its two bodies'
-/// materials, either way round, and 0 when the table has none (Y.0's
-/// derivation, section 11; the slide's rule).
+/// materials, either way round, and 0 when the table has none (the slide's
+/// rule, derived in 1.15.0).
 #[test]
 fn a_contacts_mu_left_out_is_the_tables() {
-    // rung AN.6: the case is version 19, its contacts at the top level, and its stay's `Anchor`
+    // 2.0.0: the case is version 19, its contacts at the top level, and its stay's `Anchor`
     // (bodies[1] at 1.27.0) is gone with the stay, so the contact's two bodies, the bar and the
     // hook (bodies[3] and [2] before), are found by name
     let mut d = ladder_doc("contact_latch");
@@ -3892,7 +3914,7 @@ fn a_contacts_mu_left_out_is_the_tables() {
     );
 }
 
-/// Rung Y.2's field leaves every scene before it as it was (ground rule
+/// 1.15.0's field leaves every scene before it as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no contact is written as a
 /// fixed point with no `contacts` in its scenario, and as the version
@@ -3900,12 +3922,12 @@ fn a_contacts_mu_left_out_is_the_tables() {
 /// with a pin or a slot, the coupling's with a coupling, the runner's with
 /// a runner or a `bears_on`, the twist's with a twist, else 1.8.0's); each
 /// one whose file is Involve's written form (the golden runs, the smoke
-/// subset) is written back to its own bytes.  The scenes with one are rung
-/// Y.1's six ladder cases (seven since Y.3's journal) and rung Y.9's docs
-/// example, `docs/examples/17-latch`, written as the contact's version.  The screws'
-/// walk above prints the digest of its scenes (every one without a screw,
-/// a joint spring, a coupling or a contact): the same at this rung's
-/// parent, where the reader refused the six (rung Y.2's report).
+/// subset) is written back to its own bytes.  The scenes with one are
+/// 1.15.0's six ladder cases (seven since the pin's journal became its own)
+/// and its docs example, `docs/examples/17-latch`, written as the contact's
+/// version.  The screws' walk above prints the digest of its scenes (every
+/// one without a screw, a joint spring, a coupling or a contact): the same
+/// at the change's parent commit, where the reader refused the six.
 #[test]
 fn contacts_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -3930,7 +3952,7 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung Z.2's laws: written as their own version, held by their walk
+        // 1.16.0's laws: written as their own version, held by their walk
         if since_pin_skipped(&s, &p) || lawed_skipped(&s, &p) {
             continue;
         }
@@ -3984,18 +4006,18 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
         "{n} scenes without a contact written as 1.14.0 wrote them, {own} of them to their own bytes"
     );
     with.sort();
-    // the ladder's seven and, from rung Y.9, the docs examples with a contact
+    // the ladder's seven and, from 1.15.0, the docs examples with a contact
     let mut contact_scenes = contact_cases();
     contact_scenes.extend(contact_folders("docs/examples"));
-    // (rung AI.2) an exhibit's case with a joint of more than one coordinate (`soft_cup`'s free
+    // (1.24.0) an exhibit's case with a joint of more than one coordinate (`soft_cup`'s free
     // disc) is written as that later version and skipped above (`newer_skipped`), as every walk
-    // of a rung before its feature skips it; the joints' walk takes it
+    // of a release before its feature skips it; the joints' walk takes it
     contact_scenes.retain(|n| !(EXHIBIT_CASES.contains(&n.as_str()) && jointed(&ladder_scene(n))));
-    // (rung AM.2) and one with a law or a force law (#33's gear) is written as the later version
+    // (1.27.0) and one with a law or a force law (#33's gear) is written as the later version
     // and skipped above; the forces' walk takes it
     contact_scenes
         .retain(|n| !exhibit_skipped(n, |s, p| since_pin_skipped(s, p) || lawed_skipped(s, p)));
-    // (rung AN.15) and a docs example with a force law beside its contacts (the trigger group,
+    // (2.0.0) and a docs example with a force law beside its contacts (the trigger group,
     // `docs/examples/24-trigger`, its pin on the primer's bumper): written as the force law's
     // version and skipped above (`forced_skipped`); the forces' walk takes it
     let forced_docs = forced_examples();
@@ -4008,23 +4030,22 @@ fn contacts_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-/// The law cases' folders (rung Z.1's five; rung Z.3's `law_wedge_smooth`,
-/// `law_wedge`'s mu = 0 quantity; rung Z.4's `ratchet_clicks_tenth`, the
-/// clicks at a tenth of the output rate, `ratchet_clicks_mu`, the clicks
-/// with friction, and `law_wedge_lock`, the wedges left to themselves; rung
-/// Z.8's `escapement_catch`, a pallet letting its wheel go a tooth a lift;
-/// rung AE.1's `escapement_strike`, issue 0003's, its pallet still coming
-/// down at the strike; rung AI.2's `soft_jam`, GitHub #19's ratchet jammed
-/// at its face, the regularized fallback's case, its fields all the law's
-/// and before; rung AI.6's `law_pin_lay`, GitHub #25's law held at gap 0
-/// beside a pin laid open, an exhibit's case, [`EXHIBIT_CASES`]; rung AM.2's
-/// `law_gear_steady`, GitHub #33's, an exhibit's case on `RED`, off it since rung AM.3b), in
-/// the folders' order.
-/// Rung AM.2, attempt 3: and `law_pawl_recatch`, GitHub #32's, on `RED`
-/// (off it since rung AM.3c).  Rung AM.4: `law_seated_drift` and `law_open_reach_halved`,
-/// GitHub #38's lock held still at its step and at half of it, exhibits' cases.  Rung AM.6:
-/// `law_fine_step`, issue 0006's escapement at a step under its law row's crossover, its
-/// fields `escapement_strike`'s.
+/// The law cases' folders, in the folders' order: 1.16.0's five, and its
+/// `law_wedge_smooth`, `law_wedge`'s mu = 0 quantity, `ratchet_clicks_tenth`,
+/// the clicks at a tenth of the output rate, `ratchet_clicks_mu`, the clicks
+/// with friction, `law_wedge_lock`, the wedges left to themselves, and
+/// `escapement_catch`, a pallet letting its wheel go a tooth a lift;
+/// 1.21.0's `escapement_strike`, issue 0003's, its pallet still coming down
+/// at the strike; 1.24.0's `soft_jam`, GitHub #19's ratchet jammed at its
+/// face, the regularized fallback's case, its fields all the law's and
+/// before, and `law_pin_lay`, GitHub #25's law held at gap 0 beside a pin
+/// laid open, an exhibit's case, [`EXHIBIT_CASES`]; 1.27.0's exhibits'
+/// cases `law_gear_steady`, GitHub #33's, and `law_pawl_recatch`,
+/// GitHub #32's, each on `RED` until its fix in the same release, and
+/// `law_seated_drift` and `law_open_reach_halved`, GitHub #38's lock held
+/// still at its step and at half of it; and 1.27.0's `law_fine_step`, issue
+/// 0006's escapement at a step under its law row's crossover, its fields
+/// `escapement_strike`'s.
 const LAW_CASES: [&str; 18] = [
     "cam_lift",
     "cam_liftoff",
@@ -4046,14 +4067,14 @@ const LAW_CASES: [&str; 18] = [
     "soft_jam",
 ];
 
-/// The ladder folders whose `scene.json` gives `tendons.laws` (rung Z.1's
+/// The ladder folders whose `scene.json` gives `tendons.laws` (1.16.0's
 /// five law cases), read from the folders, not typed.
 fn law_cases() -> Vec<String> {
     law_folders(CASES_DIR)
 }
 
 /// The folders under `dir` (from the repository's root) whose `scene.json`
-/// gives `tendons.laws` (rung Z.2; rung AN.6: the version-19 file's
+/// gives `tendons.laws` (1.16.0; 2.0.0: the version-19 file's
 /// top-level `laws`).
 fn law_folders(dir: &str) -> Vec<String> {
     let root = involve_testkit::repo_root().join(dir);
@@ -4072,22 +4093,22 @@ fn law_folders(dir: &str) -> Vec<String> {
     out
 }
 
-/// Rung Z.2 raised the version with its field, as rungs E.3 to Y.2 did: a
-/// scene with a law (rung Z.1's five ladder cases, which state 3) is written
+/// 1.16.0 raised the version with its field, as 1.6.0 and 1.15.0 did: a
+/// scene with a law (its five ladder cases, which state 3) is written
 /// as `LAW_SCENE_VERSION`, the one after `CONTACT_SCENE_VERSION`, whatever
 /// version it states, and reads back as itself, its laws as written key for
 /// key and typed as written; an empty `laws` list raises it as one law
 /// does; without the key, the version of before (the screw's for the
 /// clicks, whose pawl's spring is a joint spring; the spring's or the
-/// tendon section's for the other four; rung AM.4: the contact's for an
+/// tendon section's for the other four; 1.27.0: the contact's for an
 /// exhibit's case with a contact beside its law, #38's lock).
 #[test]
 fn a_law_raises_the_version_written() {
     use involve_scene::tendons::{LawInterp, LawSense};
     use involve_scene::{CONTACT_SCENE_VERSION, LAW_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(LAW_SCENE_VERSION, CONTACT_SCENE_VERSION + 1);
-    // (the newest read the joint pin's since rung AA.2, the belt's since rung AB.2, the joint of more than one
-    // coordinate's since rung AC.2, the force law's since rung AD.2)
+    // (the newest read the joint pin's since 1.17.0, the belt's since 1.18.0, the joint of more
+    // than one coordinate's since 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -4107,9 +4128,9 @@ fn a_law_raises_the_version_written() {
     let cases = law_cases();
     assert_eq!(
         cases, LAW_CASES,
-        "rung Z.1's five, Z.3's one, Z.4's three, Z.8's one, AE.1's one and AI.2's one"
+        "1.16.0's ten, 1.21.0's one, 1.24.0's two and 1.27.0's five"
     );
-    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws) is
+    // (1.27.0) an exhibit's case with a later family's fields (#33's gear, its force laws) is
     // written as that family's version and raised by its walk
     for name in cases
         .iter()
@@ -4192,11 +4213,11 @@ fn a_law_raises_the_version_written() {
 
 /// A law's `mu` left out is the friction table's for its two bodies'
 /// materials, as a contact's is, when it has a `point`; without a `point`
-/// it has no friction, whatever the table says (the owner's ruling 4 (a):
-/// friction acts at the point).
+/// it has no friction, whatever the table says (friction acts at the law's
+/// `point`, as decided in 1.16.0).
 #[test]
 fn a_laws_mu_left_out_is_the_tables_at_its_point() {
-    // rung AN.6: the case is version 19, its laws at the top level
+    // 2.0.0: the case is version 19, its laws at the top level
     let mut d = ladder_doc("law_wedge");
     remove(&mut d, &["laws", "0", "mu"]);
     let mu = |d: &Json| {
@@ -4226,7 +4247,7 @@ fn a_laws_mu_left_out_is_the_tables_at_its_point() {
     assert!(mu(&d).abs() <= 0.0, "no point, no friction");
 }
 
-/// Rung Z.2's field leaves every scene before it as it was (ground rule
+/// 1.16.0's field leaves every scene before it as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no law is written as a fixed
 /// point with no `laws` in its tendons, and as the version 1.15.0 wrote it
@@ -4235,10 +4256,10 @@ fn a_laws_mu_left_out_is_the_tables_at_its_point() {
 /// the runner's with a runner or a `bears_on`, the twist's with a twist,
 /// else 1.8.0's); each one whose file is Involve's written form (the golden
 /// runs, the smoke subset) is written back to its own bytes.  The scenes
-/// with one are rung Z.1's five ladder cases, written as the law's version.
-/// The digest of every written form without a law is printed: the same at
-/// this rung's parent, where the reader refused the five and the walk
-/// skipped them at their parse (this rung's report).
+/// with one are 1.16.0's five ladder cases, written as the law's version.
+/// The digest of every written form without a law is printed: it was the
+/// same at the change's parent commit, where the reader refused the five
+/// and the walk skipped them at their parse.
 #[test]
 fn laws_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -4333,7 +4354,7 @@ fn laws_leave_every_scene_before_them_byte_identical() {
     with.sort();
     let mut law_scenes = law_cases();
     law_scenes.extend(law_folders("docs/examples"));
-    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws
+    // (1.27.0) an exhibit's case with a later family's fields (#33's gear, its force laws
     // written as their version) is skipped above; the forces' walk takes it
     law_scenes.retain(|n| !exhibit_skipped(n, since_pin_skipped));
     law_scenes.sort();
@@ -4344,12 +4365,12 @@ fn laws_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-/// The ladder folders whose `scene.json` gives a joint a pin (rung AA.2's
-/// fields: rung AA.1's `chain_pendulum`, rung AA.3's `world_reactions`,
-/// whose Lever's `pin` makes its run write the reactions, and since rung
-/// AA.4 `pin_friction`, its hinge's `mu` at a `pin_radius` where its `pin`
-/// held a `mu` the pin's reader refused by name while it was on `RED`),
-/// read from the folders, not typed: the ones that read.
+/// The ladder folders whose `scene.json` gives a joint a pin (1.17.0's
+/// fields: its `chain_pendulum`, its `world_reactions`, whose Lever's `pin`
+/// makes its run write the reactions, and its `pin_friction`, its hinge's
+/// `mu` at a `pin_radius` where its `pin` held a `mu` the pin's reader
+/// refused by name while it was on `RED`), read from the folders, not
+/// typed: the ones that read.
 fn pin_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join(CASES_DIR);
     let mut out: Vec<String> = std::fs::read_dir(&root)
@@ -4366,8 +4387,8 @@ fn pin_cases() -> Vec<String> {
     out
 }
 
-/// The `docs/examples` folders whose `scene.json` gives a joint a pin (rung
-/// AA.8: `19-arm`, the printed arm), read from the folders as `pin_cases`
+/// The `docs/examples` folders whose `scene.json` gives a joint a pin
+/// (1.17.0: `19-arm`, the printed arm), read from the folders as `pin_cases`
 /// reads the ladder's; at least one, so the walk above is held to read them.
 fn pinned_examples() -> Vec<String> {
     let root = involve_testkit::repo_root().join("docs/examples");
@@ -4386,21 +4407,21 @@ fn pinned_examples() -> Vec<String> {
     out
 }
 
-/// Rung AA.2 raised the version with its fields, as rungs E.3 to Z.2 did: a
-/// scene with a joint's `pin_radius` or `pin` (rung AA.1's `chain_pendulum`,
-/// which states 3, rung AA.3's `world_reactions` and rung AA.4's
-/// `pin_friction`) is written as
-/// `PIN_SCENE_VERSION`, the one after `LAW_SCENE_VERSION`, whatever version it states, and reads back as
-/// itself, its joints as written key for key and typed as written; a `pin`
-/// alone raises it as `pin_radius` does; without either, the version of
-/// before (the tendon section's for the pendulum), with no pin key written.
+/// 1.17.0 raised the version with its fields, as 1.6.0 and 1.16.0 did: a
+/// scene with a joint's `pin_radius` or `pin` (its `chain_pendulum`, which
+/// states 3, its `world_reactions` and its `pin_friction`) is written as
+/// `PIN_SCENE_VERSION`, the one after `LAW_SCENE_VERSION`, whatever version
+/// it states, and reads back as itself, its joints as written key for key
+/// and typed as written; a `pin` alone raises it as `pin_radius` does;
+/// without either, the version of before (the tendon section's for the
+/// pendulum), with no pin key written.
 #[test]
 fn a_joint_pin_raises_the_version_written() {
     use involve_scene::tendons::JointPin;
     use involve_scene::{LAW_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(PIN_SCENE_VERSION, LAW_SCENE_VERSION + 1);
-    // (the newest read the belt's since rung AB.2, the joint of more than one coordinate's since
-    // rung AC.2, the force law's since rung AD.2)
+    // (the newest read the belt's since 1.18.0, the joint of more than one coordinate's since
+    // 1.19.0, the force law's since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -4418,13 +4439,13 @@ fn a_joint_pin_raises_the_version_written() {
         }
     };
     let cases = pin_cases();
-    // rung AA.1's pendulum, (rung AA.3) world_reactions, whose Lever declares a design check's
-    // pin so its run writes the reaction arrays under ruling 5 (a), and (rung AA.4) pin_friction,
-    // rewritten in the batch's fields, a mu at its hinge's pin_radius
+    // 1.17.0's pendulum, world_reactions, whose Lever declares a design check's pin so its
+    // run writes the reaction arrays (written only for a scene with a chained body or a pin),
+    // and pin_friction, rewritten in the release's fields, a mu at its hinge's pin_radius
     assert_eq!(
         cases,
         ["chain_pendulum", "pin_friction", "world_reactions"],
-        "rung AA.1's pendulum, AA.3's world_reactions and AA.4's pin_friction"
+        "1.17.0's pendulum, world_reactions and pin_friction"
     );
     for name in &cases {
         let d = old_ladder_doc(name);
@@ -4506,22 +4527,23 @@ fn a_joint_pin_raises_the_version_written() {
     );
 }
 
-/// Rung AA.2's fields leave every scene before them as it was (ground rule
+/// 1.17.0's fields leave every scene before them as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no joint's pin is written as
 /// a fixed point with no `pin_radius` or `pin` in its joints, and as the
 /// version 1.16.0 wrote it (the law's with a law, the contact's with a
 /// contact, ... else 1.8.0's); each one whose file is Involve's written form
 /// (the golden runs, the smoke subset) is written back to its own bytes.
-/// The scenes with one are the ladder's that read with a pin (rung AA.1's
-/// `chain_pendulum`, rung AA.3's `world_reactions`, rung AA.4's
-/// `pin_friction`), written as the pin's version.  The digest of every written form without a pin is printed: the
-/// same as the law walk's at rung AA.2's parent, where the reader refused the
-/// pendulum and that walk skipped it at its parse (AA.2's report).
+/// The scenes with one are the ladder's that read with a pin (1.17.0's
+/// `chain_pendulum`, `world_reactions` and `pin_friction`), written as the
+/// pin's version.  The digest of every written form without a pin is
+/// printed: the same as the law walk's at the parent commit of 1.17.0's
+/// change, where the reader refused the pendulum and that walk skipped it
+/// at its parse.
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one walk, read down; rung AB.2's skip of the belts took it past the limit"
+    reason = "one walk, read down; 1.18.0's skip of the belts took it past the limit"
 )]
 fn pins_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -4547,7 +4569,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung AB.2's belts, written as the belt's version and held by their own walk
+        // 1.18.0's belts, written as the belt's version and held by their own walk
         if forced_skipped(&s, &p) || jointed_skipped(&s, &p) || belted_skipped(&s, &p) {
             continue;
         }
@@ -4619,7 +4641,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // the ladder's pinned cases, and since rung AA.8 the docs' examples that give a joint
+    // the ladder's pinned cases, and since 1.17.0 the docs' examples that give a joint
     // a pin (`docs/examples/19-arm`, whose shoulder and elbow turn on printed pins)
     let mut want = pin_cases();
     want.extend(pinned_examples());
@@ -4633,7 +4655,7 @@ fn pins_leave_every_scene_before_them_byte_identical() {
 
 /// The version 1.17.0 wrote a scene as: the newest whose field it gives,
 /// the joint pin's down to the twist's, else [`version_before_twists`]
-/// (rung AB.2: the chain `pins_leave_every_scene_before_them_byte_identical`
+/// (1.18.0: the chain `pins_leave_every_scene_before_them_byte_identical`
 /// ends in, with the pin's at its head).
 fn version_before_belts(s: &Scene) -> i64 {
     if pinned(s) {
@@ -4657,8 +4679,8 @@ fn version_before_belts(s: &Scene) -> i64 {
     }
 }
 
-/// The ladder folders whose `scene.json` gives a belt (rung AB.2's fields:
-/// rung AB.1's three belt cases, each a `closed` cord), read from the
+/// The ladder folders whose `scene.json` gives a belt (1.18.0's fields:
+/// its three belt cases, each a `closed` cord), read from the
 /// folders, not typed: the ones that read.
 fn belt_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join(CASES_DIR);
@@ -4676,7 +4698,7 @@ fn belt_cases() -> Vec<String> {
     out
 }
 
-/// The `docs/examples` folders whose `scene.json` has a belt (rung AB.8:
+/// The `docs/examples` folders whose `scene.json` has a belt (1.18.0:
 /// `20-belt`, the turntable), read from the folders as [`belt_cases`] reads
 /// the ladder's; at least one, so the walk below is held to read them.
 fn belted_examples() -> Vec<String> {
@@ -4696,12 +4718,12 @@ fn belted_examples() -> Vec<String> {
     out
 }
 
-/// Rung AB.2 raised the version with its fields, as rungs E.3 to AA.2 did:
-/// a scene with a cord's `closed` or a wrap's `teeth` (rung AB.1's three
-/// belt cases, which state 3) is written as `BELT_SCENE_VERSION`, the one
+/// 1.18.0 raised the version with its fields, as 1.6.0 and 1.17.0 did:
+/// a scene with a cord's `closed` or a wrap's `teeth` (its three belt
+/// cases, which state 3) is written as `BELT_SCENE_VERSION`, the one
 /// after `PIN_SCENE_VERSION`, whatever version it states, and reads back as
 /// itself, its cords as written key for key and typed as written; `teeth`
-/// alone (on an open cord's wrap, ruling 3 (a)) raises it as `closed`
+/// alone (allowed on any wrap, an open cord's too) raises it as `closed`
 /// does, and either given `false` raises it too (1.17.0's reader refuses
 /// the key itself); without either, the version of before, with neither
 /// key written.
@@ -4713,8 +4735,8 @@ fn belted_examples() -> Vec<String> {
 fn a_belt_raises_the_version_written() {
     use involve_scene::{BELT_SCENE_VERSION, PIN_SCENE_VERSION, READ_VERSIONS};
     assert_eq!(BELT_SCENE_VERSION, PIN_SCENE_VERSION + 1);
-    // (the newest read the joint of more than one coordinate's since rung AC.2, the force law's
-    // since rung AD.2)
+    // (the newest read the joint of more than one coordinate's since 1.19.0, the force law's
+    // since 1.20.0)
     assert_eq!(
         READ_VERSIONS.iter().max(),
         Some(&involve_scene::STRICT_SCENE_VERSION)
@@ -4735,7 +4757,7 @@ fn a_belt_raises_the_version_written() {
     assert_eq!(
         cases,
         ["belt_ratio", "belt_slip", "belt_tensioner"],
-        "rung AB.1's three belt cases"
+        "1.18.0's three belt cases"
     );
     for name in &cases {
         let d = old_ladder_doc(name);
@@ -4836,80 +4858,80 @@ fn a_belt_raises_the_version_written() {
     );
 }
 
-/// The ladder cases on `RED` whose scene the reader reads (rung AB.2): the
+/// The ladder cases on `RED` whose scene the reader reads (1.18.0): the
 /// belt's three, refused by `Model::new` at their `closed` until the closed
-/// route is solved.  The springs walk took no `RED` case (rung Q.2), each
+/// route is solved.  The springs walk took no `RED` case (1.11.0), each
 /// one's scene being refused by the reader; these are walked since the
-/// reader took them (AB.1's skip lifted), and each must be on `RED` and
-/// read.  Rung AB.4 (1.18.0): the belt's three left `RED` (the step solves
-/// a closed cord), so none is left here, and the walk takes them as it
-/// takes every live case.
+/// reader took them (1.18.0's skip lifted), and each must be on `RED` and
+/// read.  Later in 1.18.0 the belt's three left `RED` (the step solves a
+/// closed cord), so none is left here, and the walk takes them as it takes
+/// every live case.
 ///
-/// Rung AC.2 (1.19.0): the reader takes three cases of the joints of more
-/// than one coordinate (Q.7's `free_drop`, AC.1's `gimbal` and
-/// `dropped_part`), which `Model::new` refuses at their `kind` until the
-/// step has their coordinates.  Q.7's `conical_pendulum` is still refused
-/// by the reader, at its ball's `tendons.joints[]` entry's `damping` (a
-/// field Q.7 proposed and rung AC.2's pass line does not name).
+/// 1.19.0: the reader takes three cases of the joints of more than one
+/// coordinate (1.11.0's `free_drop`, 1.19.0's `gimbal` and `dropped_part`),
+/// which `Model::new` refuses at their `kind` until the step has their
+/// coordinates.  1.11.0's `conical_pendulum` is still refused by the
+/// reader, at its ball's `tendons.joints[]` entry's `damping` (a field
+/// 1.11.0 proposed, not among those 1.19.0 first set out to read).
 ///
-/// Rung AC.4 (1.19.0): the step has their coordinates and the three left
+/// Later in 1.19.0 the step has their coordinates and the three left
 /// `RED`, so none is left here again, and the walk takes them as it takes
 /// every live case.
 ///
-/// Rung AD.2 (1.20.0): the reader takes rung AD.1's three force-law cases
+/// 1.20.0: the reader takes its three force-law cases
 /// (`tendons.forces[]`), which `Model::new` refuses at `tendons.forces`
 /// until the step has their laws; each leaves this list in the commit that
 /// takes it off `RED`.
 ///
-/// Rung AD.3 (1.20.0): the step has the magnet's and the damper's laws, and
+/// Then the step has the magnet's and the damper's laws, and
 /// `magnet_latch` and `damper_terminal` left `RED` and this list; the walk
 /// takes them as it takes every live case.  `bumper_settle` waited for the
 /// bumper's law.
 ///
-/// Rung AD.4 (1.20.0): the step has the bumper's law and `bumper_settle`
-/// left `RED` and this list, which is empty: every ladder case is live.
+/// Then the step has the bumper's law and `bumper_settle` left `RED` and
+/// this list, which is empty: every ladder case is live.
 ///
-/// Rung AE.1 (1.21.0): `escapement_strike`, issue 0003's escapement, is on
-/// `RED` and runs (the owner's ruling (a): a fix's case red by its own
-/// number, the wheel's turn missed), so its scene reads and is walked; it
-/// leaves this list in the commit that takes it off `RED`.
+/// 1.21.0: `escapement_strike`, issue 0003's escapement, is on `RED` and
+/// runs (a fix's case may sit on `RED` red by its own number, here the
+/// wheel's turn missed), so its scene reads and is walked; it leaves this
+/// list in the commit that takes it off `RED`.
 ///
-/// Rung AE.2 (1.21.0): the step holds the strike and `escapement_strike`
-/// left `RED` and this list, which is empty again: every ladder case is
-/// live.
+/// Later in 1.21.0 the step holds the strike and `escapement_strike` left
+/// `RED` and this list, which is empty again: every ladder case is live.
 ///
-/// Rung AF.1 (1.21.1): the four cases unpacked from 1.21.0's issue exhibits
+/// 1.21.1: the four cases unpacked from 1.21.0's issue exhibits
 /// ([`EXHIBIT_CASES`]) are on `RED` and run (each a fix's case red by its
 /// own number, as the escapement was), so their scenes read and are
 /// walked; each leaves this list in the commit that takes it off `RED`.
-/// Rung AF.3: `drive_drag` left (the given coordinate's friction booked).
-/// Rung AF.4: `coupling_catch_loss` left (a catch step books the mesh's
-/// slip at its load, the catch's impulse left in the balance).  Rung AF.5:
-/// `belt_hold_slip` left (a slipping belt's wrap keeps its marker's place
-/// on the arc, its material remapped after each step).  Rung AF.6:
-/// `fourbar_drag` left (a joint's friction whose rate a loop's rows fix
-/// takes the slip at that rate's sign), and the list is empty again.
-/// Rung AJ.11 (1.23.1): #27's pair, `slide_pressed` and `thread_pushed`, on
-/// `RED` and run until the bounds of a world slide and a thread read a
-/// contact's push, and off it in the same rung: the list is empty again.
-/// Rung AM.2 (1.27.0): #33's gear ([`EXHIBIT_CASES`]) is on `RED` and
-/// reads (its run misses its count), so its scene is walked; it leaves
-/// this list in the commit that takes it off `RED` (rung AM.3b).
-/// Rung AM.2, attempt 3: and #32's pawl, which reads and stops (AM.3).
-/// Rung AM.3c: `law_pawl_recatch` left (a law's friction row at a catch
-/// past its jam takes its stick branch where the slip is inconsistent).
-/// Rung AM.3b: `law_gear_steady` left (a closed law's follower's stuck
-/// tangent kept first, a tangent at its bound clamped, a law in a cycle of
-/// stuck rows holding its gap), and the list is empty again.
-/// Rung AM.11 (1.27.0): #10's worm turntable ([`EXHIBIT_CASES`]) is on `RED` and reads (its run
-/// stops on its mesh's loss row), so its scene is walked; it leaves this list in the commit that
-/// takes it off `RED`.
-/// Rung AM.12 (1.27.0): #29's hinged trap ([`EXHIBIT_CASES`]) is on `RED` and reads (its run stops
-/// at the plate's back border), so its scene is walked; it leaves this list in the commit that
-/// takes it off `RED`, which the same rung's fix does.
+/// Then `drive_drag` left (the given coordinate's friction booked);
+/// `coupling_catch_loss` left (a catch step books the mesh's slip at its
+/// load, the catch's impulse left in the balance); `belt_hold_slip` left (a
+/// slipping belt's wrap keeps its marker's place on the arc, its material
+/// remapped after each step); and `fourbar_drag` left (a joint's friction
+/// whose rate a loop's rows fix takes the slip at that rate's sign), and the
+/// list is empty again.
+///
+/// 1.23.1: #27's pair, `slide_pressed` and `thread_pushed`, on `RED` and
+/// run until the bounds of a world slide and a thread read a contact's
+/// push, and off it in the same release: the list is empty again.
+///
+/// 1.27.0: #33's gear ([`EXHIBIT_CASES`]) is on `RED` and reads (its run
+/// misses its count), and so does #32's pawl, which reads and stops, so
+/// their scenes are walked; each leaves this list in the commit that takes
+/// it off `RED`.  Then `law_pawl_recatch` left (a law's friction row at a
+/// catch past its jam takes its stick branch where the slip is
+/// inconsistent), and `law_gear_steady` left (a closed law's follower's
+/// stuck tangent kept first, a tangent at its bound clamped, a law in a
+/// cycle of stuck rows holding its gap), and the list is empty again.
+/// Then #10's worm turntable ([`EXHIBIT_CASES`]) is on `RED` and reads
+/// (its run stops on its mesh's loss row), so its scene is walked; it
+/// leaves this list in the commit that takes it off `RED`.  And #29's
+/// hinged trap ([`EXHIBIT_CASES`]) is on `RED` and reads (its run stops at
+/// the plate's back border), so its scene is walked; it left this list
+/// when its fix, in the same release, took it off `RED`.
 const RED_READ: [&str; 1] = ["coupling_lossy_drag_reversal"];
 
-/// AB.1's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
+/// 1.18.0's skip lifted: each [`RED_READ`] case is on `RED`, reads, and is
 /// written as a fixed point; every other `RED` case is still refused by
 /// the reader (so the springs walk skips no scene that reads).
 #[test]
@@ -4937,18 +4959,18 @@ fn the_red_cases_the_reader_takes_are_walked() {
     }
 }
 
-/// Rung AB.2's fields leave every scene before them as it was (ground rule
+/// 1.18.0's fields leave every scene before them as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no belt is written as a fixed
 /// point with no `closed` or `teeth`, and as the version 1.17.0 wrote it
 /// ([`version_before_belts`]); each one whose file is Involve's written form
 /// (the golden runs, the smoke subset) is written back to its own bytes.
-/// The scenes with one are the ladder's that read with a belt (rung AB.1's
-/// three) and the docs' (rung AB.8's `20-belt`), written as the belt's
-/// version and read back from it as a fixed point.  The digest of every written form
-/// without a belt is printed: the same as this walk's at rung AB.2's
-/// parent, where the reader refused the three belt cases and the walk
-/// skipped them at their parse (AB.2's report).
+/// The scenes with one are the ladder's that read with a belt (1.18.0's
+/// three) and the docs' (its `20-belt`), written as the belt's version and
+/// read back from it as a fixed point.  The digest of every written form
+/// without a belt is printed: the same as this walk's at the parent commit
+/// of 1.18.0's change, where the reader refused the three belt cases and
+/// the walk skipped them at their parse.
 #[test]
 fn belts_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -4974,10 +4996,10 @@ fn belts_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung AC.2: a scene with a joint of more than one coordinate is written as its version,
+        // 1.19.0: a scene with a joint of more than one coordinate is written as its version,
         // held by its own walk (the reader refused each until then, and this walk skipped it at
         // its parse)
-        // rung AD.2: and a scene with a force law
+        // 1.20.0: and a scene with a force law
         if forced_skipped(&s, &p) || jointed_skipped(&s, &p) {
             continue;
         }
@@ -5032,7 +5054,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
     with.sort();
     let mut want = belt_cases();
     want.extend(belted_examples());
-    // (rung AM.2) an exhibit's case with a later family's fields (#33's gear, its force laws
+    // (1.27.0) an exhibit's case with a later family's fields (#33's gear, its force laws
     // written as their version) is skipped above; the forces' walk takes it
     want.retain(|n| !exhibit_skipped(n, |s, p| forced_skipped(s, p) || jointed_skipped(s, p)));
     want.sort();
@@ -5044,7 +5066,7 @@ fn belts_leave_every_scene_before_them_byte_identical() {
 }
 
 /// The version 1.18.0 wrote a scene as: the belt's with a belt, else
-/// [`version_before_belts`] (rung AC.2: the chain
+/// [`version_before_belts`] (1.19.0: the chain
 /// `belts_leave_every_scene_before_them_byte_identical` ends in, with the
 /// belt's at its head).
 fn version_before_joints(s: &Scene) -> i64 {
@@ -5056,9 +5078,9 @@ fn version_before_joints(s: &Scene) -> i64 {
 }
 
 /// The ladder folders whose `scene.json` has a joint of more than one
-/// coordinate (rung AC.2's kinds and fields), read from the folders, not
+/// coordinate (1.19.0's kinds and fields), read from the folders, not
 /// typed: the ones that read.  A scene with a force law besides is the
-/// force law's walk's (rung AM.12: `contact_handover_hinged`, a free body
+/// force law's walk's (1.27.0: `contact_handover_hinged`, a free body
 /// beside a magnet and a bumper, the first case with both), as the joints'
 /// walk leaves it at [`forced_skipped`].
 fn joint_cases() -> Vec<String> {
@@ -5078,7 +5100,7 @@ fn joint_cases() -> Vec<String> {
 }
 
 /// The `docs/examples` folders whose `scene.json` has a joint of more than
-/// one coordinate (rung AC.10: `21-gimbal`, the camera on a two-axis
+/// one coordinate (1.19.0: `21-gimbal`, the camera on a two-axis
 /// gimbal), read from the folders as [`joint_cases`] reads the ladder's; at
 /// least one, so the walk below is held to read them.
 fn jointed_examples() -> Vec<String> {
@@ -5101,22 +5123,22 @@ fn jointed_examples() -> Vec<String> {
     out
 }
 
-/// Rung AC.2 raised the version with its kinds and fields, as rungs E.3 to
-/// AB.2 did: a scene with a ball, a cylindrical joint, a universal, a body's
+/// 1.19.0 raised the version with its kinds and fields, as 1.6.0 to
+/// 1.18.0 did: a scene with a ball, a cylindrical joint, a universal, a body's
 /// `point`, `axis_a` or `axis_b`, a drive's `on`, or a free body beside
-/// `tendons` (rung AC.1's two cases and Q.7's `free_drop` and
-/// `conical_pendulum`, which state 3; the pendulum read whole since rung AC.4
+/// `tendons` (its two cases and 1.11.0's `free_drop` and
+/// `conical_pendulum`, which state 3; the pendulum read whole since 1.19.0
 /// reads its ball's `tendons.joints[].damping`) is written as
 /// `BALL_SCENE_VERSION`, the one after `BELT_SCENE_VERSION`, whatever
 /// version it states, and reads back as itself, its bodies and drives as
 /// written key for key and typed as written; the particle solver's free body,
 /// in a scene without `tendons`, is written as it was.  (The newest version
-/// read is the force law's since rung AD.2.)
+/// read is the force law's since 1.20.0.)
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "the joint's cases read down, kind by kind (rung AD.2's newest version took it one \
-              line past the lint's 100)"
+    reason = "the joint's cases read down, kind by kind (1.20.0's newest version took it one line \
+              past the lint's 100)"
 )]
 fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     use involve_scene::{BALL_SCENE_VERSION, BELT_SCENE_VERSION, Kind, READ_VERSIONS};
@@ -5135,7 +5157,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // (rung AI.2) the exhibits' cases left out, as every version walk leaves them
+    // (1.24.0) the exhibits' cases left out, as every version walk leaves them
     let cases = own_fields(joint_cases());
     let want = [
         "conical_pendulum",
@@ -5146,9 +5168,9 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     ];
     assert_eq!(
         cases, want,
-        "rung AC.1's two cases, Q.7's free_drop and conical_pendulum, rung AC.10's spun_shaft"
+        "1.19.0's two cases and its spun_shaft, and 1.11.0's free_drop and conical_pendulum"
     );
-    // the conical pendulum whole, its ball's `tendons.joints[].damping` read since rung AC.4
+    // the conical pendulum whole, its ball's `tendons.joints[].damping` read since 1.19.0
     let pendulum = || old_ladder_doc("conical_pendulum");
     let list = |d: &Json, k: &str| d.get(k).cloned();
     for name in cases.iter().map(String::as_str) {
@@ -5203,7 +5225,7 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
         (bob.kind, bob.point, bob.axis),
         (Kind::Ball, Some([0.0; 3]), None)
     );
-    // its ball's damping on its turn, typed as written (rung AC.4)
+    // its ball's damping on its turn, typed as written (1.19.0)
     let joints = &s.tendons.as_ref().unwrap().joints;
     assert_eq!(
         joints
@@ -5231,19 +5253,20 @@ fn a_joint_of_more_than_one_coordinate_raises_the_version_written() {
     }
 }
 
-/// Rung AC.2's kinds and fields leave every scene before them as it was
+/// 1.19.0's kinds and fields leave every scene before them as it was
 /// (ground rule 2): every smoke, golden, ladder and docs scene, and in the
 /// full tier every scene of the reference set, that has no joint of more
 /// than one coordinate is written as a fixed point with none of its fields,
 /// and as the version 1.18.0 wrote it ([`version_before_joints`]); each one
 /// whose file is Involve's written form (the golden runs, the smoke subset)
 /// is written back to its own bytes.  The scenes with one are the ladder's
-/// three that read ([`joint_cases`]) and the docs' (rung AC.10's
-/// `21-gimbal`, [`jointed_examples`]), written as their version and read
-/// back from it as a fixed point.  The digest of every written form without
-/// one is printed (AC.2's report); every earlier walk's, which now skips
-/// the three ([`jointed_skipped`]), is the same as at rung AC.2's parent,
-/// where the reader refused them and the walks skipped them at their parse.
+/// three that read ([`joint_cases`]) and the docs' (its `21-gimbal`,
+/// [`jointed_examples`]), written as their version and read back from it as
+/// a fixed point.  The digest of every written form without one is
+/// printed; every earlier walk's, which now skips the three
+/// ([`jointed_skipped`]), is the same as at the parent commit of 1.19.0's
+/// change, where the reader refused them and the walks skipped them at
+/// their parse.
 #[test]
 fn joints_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -5269,7 +5292,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung AD.2: a scene with a force law is written as its version, held by its own walk (the
+        // 1.20.0: a scene with a force law is written as its version, held by its own walk (the
         // reader refused each until then, and this walk skipped it at its parse)
         if forced_skipped(&s, &p) {
             continue;
@@ -5318,7 +5341,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // rung AC.10: and the docs' (`21-gimbal`, a universal on a universal)
+    // 1.19.0: and the docs' (`21-gimbal`, a universal on a universal)
     let mut want = joint_cases();
     want.extend(jointed_examples());
     want.sort();
@@ -5333,7 +5356,7 @@ fn joints_leave_every_scene_before_them_byte_identical() {
 }
 
 /// The version 1.19.0 wrote a scene as: the joint's with a joint of more
-/// than one coordinate, else [`version_before_joints`] (rung AD.2: the
+/// than one coordinate, else [`version_before_joints`] (1.20.0: the
 /// chain `joints_leave_every_scene_before_them_byte_identical` ends in,
 /// with the joint's at its head).
 fn version_before_forces(s: &Scene) -> i64 {
@@ -5344,7 +5367,7 @@ fn version_before_forces(s: &Scene) -> i64 {
     }
 }
 
-/// The ladder folders whose `scene.json` has a force law (rung AD.2's
+/// The ladder folders whose `scene.json` has a force law (1.20.0's
 /// field), read from the folders, not typed: the ones that read.
 fn force_cases() -> Vec<String> {
     let root = involve_testkit::repo_root().join(CASES_DIR);
@@ -5362,9 +5385,9 @@ fn force_cases() -> Vec<String> {
     out
 }
 
-/// The `docs/examples` folders whose `scene.json` has a force law (rung
-/// AD.8: `22-lid`, a lid held by a magnet and closing against a damper onto
-/// a bumper), read from the folders as [`force_cases`] reads the ladder's;
+/// The `docs/examples` folders whose `scene.json` has a force law (1.20.0:
+/// `22-lid`, a lid held by a magnet and closing against a damper onto a
+/// bumper), read from the folders as [`force_cases`] reads the ladder's;
 /// at least one, so the walk below is held to read them.
 fn forced_examples() -> Vec<String> {
     let root = involve_testkit::repo_root().join("docs/examples");
@@ -5383,8 +5406,8 @@ fn forced_examples() -> Vec<String> {
     out
 }
 
-/// Rung AD.2 raised the version with its field, as rungs E.3 to AC.2 did:
-/// a scene with a force law (rung AD.1's three cases, which state 3) is
+/// 1.20.0 raised the version with its field, as 1.6.0 and 1.19.0 did:
+/// a scene with a force law (its three cases, which state 3) is
 /// written as `FORCE_SCENE_VERSION`, the one after `BALL_SCENE_VERSION`,
 /// whatever version it states, and reads back as itself, its force laws as
 /// written key for key and typed as written; an empty `forces` raises it
@@ -5410,13 +5433,13 @@ fn a_force_law_raises_the_version_written() {
             x => panic!("{x:?}"),
         }
     };
-    // (rung AM.2) the exhibits' cases left out (#33's gear gives force laws beside its law), as
+    // (1.27.0) the exhibits' cases left out (#33's gear gives force laws beside its law), as
     // every version walk leaves them
     let cases = own_fields(force_cases());
     assert_eq!(
         cases,
         ["bumper_settle", "damper_terminal", "magnet_latch"],
-        "rung AD.1's three cases"
+        "1.20.0's three cases"
     );
     let forces = |d: &Json| d.get("tendons").and_then(|t| t.get("forces")).cloned();
     for name in cases.iter().map(String::as_str) {
@@ -5485,7 +5508,7 @@ fn a_force_law_raises_the_version_written() {
     );
 }
 
-/// Rung AD.2's field leaves every scene before it as it was (ground rule
+/// 1.20.0's field leaves every scene before it as it was (ground rule
 /// 2): every smoke, golden, ladder and docs scene, and in the full tier
 /// every scene of the reference set, that has no force law is written as a
 /// fixed point with no `forces`, and as the version 1.19.0 wrote it
@@ -5493,10 +5516,10 @@ fn a_force_law_raises_the_version_written() {
 /// form (the golden runs, the smoke subset) is written back to its own
 /// bytes.  The scenes with one are the ladder's three ([`force_cases`]),
 /// written as their version and read back from it as a fixed point.  The
-/// digest of every written form without one is printed (AD.2's report): the
-/// same as `joints_leave_every_scene_before_them_byte_identical`'s at rung
-/// AD.2's parent, where the reader refused the three and the walks skipped
-/// them at their parse.
+/// digest of every written form without one is printed: the same as
+/// `joints_leave_every_scene_before_them_byte_identical`'s at the parent
+/// commit of 1.20.0's change, where the reader refused the three and the
+/// walks skipped them at their parse.
 #[test]
 fn forces_leave_every_scene_before_them_byte_identical() {
     let root = involve_testkit::repo_root();
@@ -5522,7 +5545,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung AH.9: a scene with a shape is the shapes' walk's (shapes.rs)
+        // 1.23.0: a scene with a shape is the shapes' walk's (shapes.rs)
         if shaped_skipped(&s, &p) {
             continue;
         }
@@ -5568,7 +5591,7 @@ fn forces_leave_every_scene_before_them_byte_identical() {
         all.hex()
     );
     with.sort();
-    // rung AD.8: and the docs' (`22-lid`, a magnet, a damper and a bumper on a lid)
+    // 1.20.0: and the docs' (`22-lid`, a magnet, a damper and a bumper on a lid)
     let mut want = force_cases();
     want.extend(forced_examples());
     want.sort();

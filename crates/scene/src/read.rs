@@ -1,13 +1,12 @@
 //! Typed reads of the scene document's fields, each naming its path in
 //! the error it raises (crate-internal).
 //!
-//! Number fields take what Python's `float()` takes of a JSON value, with
-//! two exceptions refused here because a scene never means them: a bool
-//! (Python reads `true` as 1.0) and a number written as a string (Python
-//! reads `"0.5"` as 0.5).  An integer field (`turns`, `iterations`) takes
-//! an integer, or a float with no fraction, which Python's `int()` gives
-//! the same value; Python would also truncate 2.7 to 2, which here is
-//! refused as the slip it would be.
+//! A number field takes a JSON number, integer or float, as the double
+//! nearest it.  A bool and a number written as a string are refused
+//! though a looser reader would take `true` as 1.0 and `"0.5"` as 0.5: a
+//! scene never means them.  An integer field (`turns`, `iterations`)
+//! takes an integer, or a float with no fraction (2.0 is 2); a fraction
+//! (2.7) is refused as the slip it would be, not truncated.
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
@@ -58,8 +57,8 @@ impl<'a> Obj<'a> {
         self.kv.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
-    /// The raw value of `key`, `None` when absent or null (Python's
-    /// `d.get(key)` tested against None).
+    /// The raw value of `key`, `None` when absent or null (the two mean
+    /// the same to an optional field read here).
     pub fn some(&self, key: &str) -> Option<&'a Json> {
         self.get(key).filter(|v| !matches!(v, Json::Null))
     }
@@ -85,10 +84,9 @@ impl<'a> Obj<'a> {
         self.some(key).map(|v| num(v, &self.at(key))).transpose()
     }
 
-    /// A field Python reads as `d.get(key, default)` with a default that is
-    /// not None: absent is the default, and null is refused, as Python's
-    /// `float(None)` refuses it (null is not "the default" there; leaving
-    /// the field out is).
+    /// A field with a default: absent is the default, and null is refused
+    /// (null is not "the default"; leaving the field out is), as scenes
+    /// written before 1.0.0 were read.
     pub fn f64_or(&self, key: &str, default: f64) -> Result<f64, SceneError> {
         Ok(self
             .strict(key)?
@@ -97,16 +95,16 @@ impl<'a> Obj<'a> {
             .unwrap_or(default))
     }
 
-    /// An optional field Python reads as `d.get(key, default)` and then
-    /// converts (`float(...)`, `int(...)`, `np.asarray(...)`): absent is
-    /// `None` (the caller's default), present it is the value, and null is
-    /// refused, naming the field.
+    /// An optional field the reader converts (a number, an integer, a
+    /// vector): absent is `None` (the caller's default), present it is the
+    /// value, and null is refused, naming the field: null is not a value,
+    /// and the default is had by leaving the field out.
     pub fn strict(&self, key: &str) -> Result<Option<&'a Json>, SceneError> {
         match self.get(key) {
             Some(Json::Null) => Err(SceneError::value(
                 &self.at(key),
                 &Json::Null,
-                "a value, or the field left out for its default (Python converts it, and null does not convert)",
+                "a value, or the field left out for its default: null is not a value",
             )
             .adjusted(format!(
                 "remove `{key}` to take its default, or write a value in place of null"
@@ -139,7 +137,7 @@ impl<'a> Obj<'a> {
             .transpose()
     }
 
-    /// [`Obj::strict`] for a boolean field (rung AB.2, 1.18.0: a cord's
+    /// [`Obj::strict`] for a boolean field (1.18.0: a cord's
     /// `closed`, a wrap's `teeth`): absent is `default`, null is refused as
     /// [`Obj::strict`] refuses it, and anything but `true` or `false` is
     /// refused naming the field (a 1 or a `"yes"` is not read as true).
@@ -152,7 +150,7 @@ impl<'a> Obj<'a> {
     }
 
     /// `key` as `true` or `false`, absent `None`, null refused as every
-    /// optional field [`Obj::strict`] reads (rung AN.8: an element's `draw`).
+    /// optional field [`Obj::strict`] reads (2.0.0: an element's `draw`).
     pub fn bool_strict(&self, key: &str) -> Result<Option<bool>, SceneError> {
         match self.strict(key)? {
             None => Ok(None),
@@ -202,9 +200,9 @@ impl<'a> Obj<'a> {
 /// Refuses the first key of `kv` that is not one of `names`, naming it
 /// and the fields `what` has: `bodies[1](Weight).axs: expected one of
 /// body's fields: name, kind, ...; found "axs": [0, 0, 1], a field the
-/// format's body does not have`.  The dataclass sections refuse with it
-/// as Python's `Body(**b)` does; the `tendons` section with it since rung
-/// M.6 (the stranger's walk 1: a misspelled `slak` was read as no slack).
+/// format's body does not have`.  The sections of fixed fields (bodies,
+/// joints, ...) refuse an unknown key with it; the `tendons` section with
+/// it since 1.2.0, when a misspelled `slak` was found read as no slack.
 pub(crate) fn unlisted(
     kv: &[(String, Json)],
     path: &Path,
@@ -263,11 +261,11 @@ pub(crate) fn string(v: &Json, path: &Path) -> Result<String, SceneError> {
         .ok_or_else(|| SceneError::value(path, v, "a string"))
 }
 
-/// What a colour field expects, as a refusal says it (rung F.3, 1.7.0).
+/// What a colour field expects, as a refusal says it (1.7.0).
 pub(crate) const COLOR_EXPECTED: &str =
     "a colour \"#rrggbb\": a # and six hexadecimal digits (red, green, blue)";
 
-/// Whether `s` is a colour as the format writes it (rung F.3, 1.7.0):
+/// Whether `s` is a colour as the format writes it (1.7.0):
 /// `#` and six hexadecimal digits, either case (CSS reads both, and a
 /// maker copies `#FF8800` from a colour picker as often as `#ff8800`).  No
 /// alpha, no three-digit short form, no name: one spelling a colour, which
@@ -278,7 +276,7 @@ pub fn is_color(s: &str) -> bool {
         .is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// A colour field's value (rung F.3): a string [`is_color`] takes, else
+/// A colour field's value (1.7.0): a string [`is_color`] takes, else
 /// refused naming the field.
 pub(crate) fn color(v: &Json, path: &Path) -> Result<String, SceneError> {
     match v.as_str() {
@@ -338,7 +336,7 @@ pub(crate) fn table(
         .collect()
 }
 
-/// A unit vector's length: `np.linalg.norm` of a 3-vector, `sqrt(x.x)`.
+/// A vector's length, `sqrt(x.x)`, the squares summed in order.
 pub(crate) fn norm(v: [f64; 3]) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
