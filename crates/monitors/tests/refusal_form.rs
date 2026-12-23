@@ -115,6 +115,17 @@ fn each_start_check_refusal_names_its_field_and_an_adjustment() {
         };
         println!("{path}: {e}");
         holds_the_form(&e.0, path);
+        if *path == "mesh_deflection" {
+            // the rule itself (2.0.2): a missing field is no number, said
+            // in the format's own words
+            assert!(
+                e.0.contains(
+                    "guides_on_mesh: the scene has guides but no mesh_deflection, and a \
+                     missing field is no number to judge against"
+                ),
+                "{e}"
+            );
+        }
     }
 }
 

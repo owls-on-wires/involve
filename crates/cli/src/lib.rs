@@ -1517,9 +1517,9 @@ fn frames_within_cap(
 }
 
 /// Refuses a scene whose meshes would take more than
-/// [`involve_scene::stl::MESHES_MOST`] read and indexed (1.26.0: a
-/// fixed cap, no flag), naming the
-/// total, the cap, the largest mesh and what to do.  `meshes` is
+/// [`involve_scene::stl::MESHES_MOST`] read and indexed (1.26.0: a fixed
+/// cap, no flag), naming the total, the cap, the largest mesh and what to
+/// do.  `meshes` is
 /// [`involve_scene::Scene::mesh_bytes`]: sized from the files' headers (an
 /// ASCII STL's text), so a scene past the cap is refused before any of its
 /// meshes is read.
