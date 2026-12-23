@@ -13,7 +13,7 @@
 //!   written: `involve_cli::cpu` says how) dies here. A `Haswell` runs. qemu
 //!   is `INVOLVE_QEMU_X86_64` or `qemu-x86_64` on the PATH; without either
 //!   the test prints SKIPPED, unless `INVOLVE_REQUIRE_QEMU` is set (CI's
-//!   checks job and the rung's gate set it), when it fails.
+//!   checks job and the release gate set it), when it fails.
 
 #![cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #![allow(

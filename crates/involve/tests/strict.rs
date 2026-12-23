@@ -1,5 +1,5 @@
-//! The tendon settings' `strict` in a run (1.24.0's item 4, the
-//! decision "`strict` restores the stop"): the rigid verdict.
+//! The tendon settings' `strict` in a run (1.24.0: `strict`
+//! restores the stop): the rigid verdict.
 //!
 //! - `soft_cup` (#21's cup, whose run the regularized fallback finishes)
 //!   stops under `strict`, exit 1, the message naming the setting and the

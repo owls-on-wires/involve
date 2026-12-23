@@ -1,5 +1,5 @@
 //! The scene format's JSON Schema (1.25.0) on the packed
-//! examples: every `.iscene` of the release folder's `examples/` (since rung
+//! examples: every `.iscene` of the release folder's `examples/` (since
 //! 2.0.0 built here by `tools/pack_examples.sh` with this binary, from
 //! `docs/examples/` and `tests/cases/`; until then the committed
 //! `examples/` and its ladder runs), unpacked here, holds a scene the
@@ -9,7 +9,7 @@
 //! are the scene crate's `tests/schema.rs`.
 //!
 //! 2.0.0 regenerated the schema for version 19, so each member is held
-//! to it as packed (through 2.0.0 the schema described versions 1 to 18 and
+//! to it as packed (before, the schema described versions 1 to 18 and
 //! took each example's old written form, `Scene::legacy_doc`).
 
 #![allow(

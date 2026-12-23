@@ -12,7 +12,7 @@
 //!   `claims.json` as the page writes them;
 //! - each variant (the scene edited by text replacements, each a pair of
 //!   the text and its replacement, or none, made on the scene written on
-//!   one line, 2.0.0) gives the exit status and the
+//!   one line, since 2.0.0) gives the exit status and the
 //!   words `claims.json` says, and its own events and claims, if any, are
 //!   read from the outputs of its first command that writes them (`OUT`);
 //! - the page holds each claim's and variant's `says` word for word, with
@@ -77,7 +77,7 @@
 //! `q[Gimbal:a]` (`meta.dofs` repeats the body's name once a coordinate);
 //! and in every run `tilt[BODY]`, the angle between the body's z axis and
 //! the world's from its `Q` (rad), `2 asin(sqrt(x^2 + y^2))`.
-//! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (rung
+//! These combine with numbers, `+ - * /`, brackets and `sqrt(...)` (since
 //! 1.16.0: a speed read from a force that goes as its square, the cam's
 //! lift-off speed).
 
@@ -595,7 +595,7 @@ fn variants_hold(name: &str, dir: &Path, claims: &Json, scratch: &Path, said: &m
             let p = e.unwrap().path();
             std::fs::copy(&p, d.join(p.file_name().unwrap())).unwrap();
         }
-        // (2.0.0) the example's scene is version 19 in the writer's form, an item a line;
+        // since 2.0.0 the example's scene is version 19 in the writer's form, an item a line;
         // the replacements are made on it written on one line (`json.dumps`' defaults), where a
         // pair reads as the fields do, `"axis": [0, 1, 0], "radius": 0.02`
         let mut scene = involve_scene::json::dumps(
@@ -780,7 +780,7 @@ fn every_example_runs_and_holds_what_the_page_claims() {
     );
 }
 
-/// 1.22.0, rewritten at 2.0.0 (2.0.0's item 3): "What
+/// Since 1.22.0 (rewritten in 2.0.0), "What
 /// every scene needs" states the no-cord rule as it is.  A tendon scene
 /// with no cable and a drive is checked, run and packed (exit 0); one of
 /// bodies alone, its cables empty or left out, is refused by name with exit
@@ -996,8 +996,8 @@ fn layout_2(head: &str) -> Option<String> {
 }
 
 /// Fields with no default a scene needs all the same (a moving body's
-/// `mass`, a slide's `axis`, a drive's table), and the ones the fix round
-/// after 1.2.1's verification (F14) found missing: each named in "From a
+/// `mass`, a slide's `axis`, a drive's table), and the ones a review
+/// of 1.2.1 found missing: each named in "From a
 /// sketch to the fields".
 const MAKERS_FIELDS: [&str; 15] = [
     "mass",
@@ -1020,7 +1020,7 @@ const MAKERS_FIELDS: [&str; 15] = [
 /// "From a sketch to the fields" names every field the scene format
 /// requires in the sections a maker writes, the fields a scene needs with
 /// no default, and the design check's refusal of a pitch under the cord's
-/// diameter (F14).
+/// diameter.
 #[test]
 fn the_sketch_to_fields_names_every_field_a_maker_must_set() {
     let page = page();
@@ -1217,7 +1217,7 @@ fn the_twisted_strings_lift_and_torque_are_derived_from_its_scene() {
 /// duration, so u is t), so the helix's square P(u)^2 = (S0 + a u)^2 +
 /// r^2 (theta0 + b u)^2 is a quadratic A u^2 + B u + C: the slack window's
 /// edges are its roots against L0^2, its deepest point its vertex -B / 2 A,
-/// in closed form from the scene's numbers (goal-v1.9.0's sheath: r 13.67
+/// in closed form from the scene's numbers (the sheath as 1.9.0 designed it: r 13.67
 /// mm, slack from 0.196 to 0.674 of the stroke, 59.1 mm deep at 0.435).
 #[test]
 fn the_sheaths_slack_window_is_derived_from_its_scene() {
@@ -1271,7 +1271,7 @@ fn the_sheaths_slack_window_is_derived_from_its_scene() {
     rounds_to("the slackest share", us, &ex[4]);
     rounds_to("the depth", depth, &ex[5]);
     rounds_to("the end's tension", ea * (s1 / l0 - 1.0), &ex[6]);
-    // the batch's numbers, as the page states them, each from the scene
+    // the design's two stretches, as the page states them, each from the scene
     rounds_to("the stowed stretch", stretch0, "1.15");
     rounds_to("the extended stretch", s1 / l0, "1.28");
     let page = flat(&page());
@@ -1337,13 +1337,13 @@ fn table_mu(sc: &Json, a: &str, b: &str) -> f64 {
 
 /// docs/examples/13-sheath-core: each runner at rest presses on the stack
 /// by the half segment either side of it, `T0 r phi^2 / (2 P)` twice
-/// (1.10.0 section 4: a fibre of tension T at helix angle a presses by
+/// (derived in 1.10.0: a fibre of tension T at helix angle a presses by
 /// `T sin^2(a) / r` a unit length, `T r phi^2 / P` over a segment), so the
 /// bearing runner adds `mu N` to the strings' via, mu the via's own pair's;
 /// the bunch's middle is half runner 1's laid place (it never moves); and
 /// the README's runner count is the smallest M of its table whose centroid
-/// moves less than the place claim's tolerance from 2M's (the pass line's
-/// rule, draft question 4), M the scene's segment count.
+/// moves less than the place claim's tolerance from 2M's (the
+/// rule the example's README states), M the scene's segment count.
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -1604,8 +1604,8 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     let Some(Json::Array(cs)) = claims_json.get("claims") else {
         panic!("{name}: no claims")
     };
-    // the loss's window opens where its claim reads `slide` (1.12.0's verifier's note 7:
-    // read from claims.json, not typed)
+    // the loss's window opens where its claim reads `slide` (read from
+    // claims.json, not typed)
     let window: f64 = {
         let of = at(&cs[4], &["of"]).as_str().unwrap();
         let (_, rest) = of.split_once("@t=").unwrap();
@@ -1629,8 +1629,8 @@ fn the_gearboxs_operating_point_is_derived_from_its_scene() {
     }
     // the held variant: too weak to lift through the locking stage, and back-driven at 0.9 the
     // gearbox would bring the motor more than its stall
-    // the variant's two numbers as it writes them into the scene (1.12.0's verifier's
-    // note 7): the weak motor's stall torque and the locking stage's efficiency
+    // the variant's two numbers as it writes them into the scene, read from
+    // claims.json: the weak motor's stall torque and the locking stage's efficiency
     let Some(Json::Array(variants)) = claims_json.get("variants") else {
         panic!("{name}: no variants")
     };
@@ -2111,8 +2111,8 @@ fn the_linkages_sweep_and_peak_reaction_are_derived_from_its_scene() {
     assert_eq!(s0, 0.0, "the load is along the frame's line");
     let deg = |x: f64| x.to_degrees();
     // which way the crank points at the peak, from A's distance to O4 there: the words the claim
-    // and the README say it in are held to the pose, not written beside it (1.13.0, attempt 2's
-    // pages said "away from" where the crank points at the pivot)
+    // and the README say it in are held to the pose, not written beside it (the
+    // pages once said "away from" where the crank points at the pivot)
     let a_o4 = norm2(sub2(fb.o4, fb.kin(peak_at).0));
     let toward = if (a_o4 - (d - a)).abs() < (a_o4 - (d + a)).abs() {
         "at"
@@ -2211,7 +2211,7 @@ fn variant_expects(name: &str, k: usize) -> Vec<String> {
 
 /// A lead screw's numbers, from its body and its thread's entry (the
 /// square thread of Shigley's "the mechanics of power screws", the
-/// ladder's `Screw` in `ladders.rs`, 1.14.0-derive section d).
+/// ladder's `Screw` in `ladders.rs`).
 struct LeadScrew {
     /// The lead, m a turn.
     p: f64,
@@ -2737,11 +2737,11 @@ fn the_latchs_hold_release_and_open_lid_are_derived_from_its_scene() {
 
 /// The moments of the periodic cubic spline through `x`, `y` (rows, the
 /// last row's `y` the first's), `m[i]` its second derivative at row i and
-/// `m[n] = m[0]`, solved densely (1.16.0: the test's own arithmetic, not
+/// `m[n] = m[0]`, solved densely (the test's own arithmetic, not
 /// the solver's Sherman and Morrison, for the same unique spline).
 #[expect(
     clippy::many_single_char_names,
-    reason = "the spline's symbols as the README and Z.0-derive's section 5 name them"
+    reason = "the spline's symbols as the README names them"
 )]
 fn periodic_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
     let n = x.len() - 1;
@@ -2783,7 +2783,7 @@ fn periodic_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
 /// table's span): (f, f', f'').
 #[expect(
     clippy::many_single_char_names,
-    reason = "the spline's symbols as the README and Z.0-derive's section 5 name them"
+    reason = "the spline's symbols as the README names them"
 )]
 fn spline_at(x: &[f64], y: &[f64], m: &[f64], q: f64) -> (f64, f64, f64) {
     let span = x[x.len() - 1] - x[0];
@@ -2805,7 +2805,7 @@ fn law_rows(law: &Json) -> (Vec<f64>, Vec<f64>) {
     rows.iter().map(|r| (f(r, &["0"]), f(r, &["1"]))).unzip()
 }
 
-/// docs/examples/18-cam (1.16.0's item 6): a motor turns a shaft
+/// docs/examples/18-cam (1.16.0): a motor turns a shaft
 /// carrying an eccentric's table (`lift`, a spline, periodic in a turn)
 /// under a follower on a slide, pressed down by its compression spring and
 /// its weight, and a one-tooth ratchet (`hold`, a sawtooth whose face is on
@@ -2994,7 +2994,7 @@ fn the_cams_lift_lift_off_speed_and_hold_are_derived_from_its_scene() {
     let f_hold = return_at(lift_f);
     let t_hold = f_hold * slope_f;
     rounds_to("the hold's torque", t_hold, &ex[4]);
-    // 1.24.0: the reaction is read off the cam's own balance, a row solved to
+    // since 1.24.0 the reaction is read off the cam's own balance, a row solved to
     // newton_tol in its own unit (N m) since each row's gam is its own, so
     // the claim holds it within newton_tol, the default the scene keeps.
     assert!(
@@ -3251,7 +3251,7 @@ fn the_arms_pin_loads_friction_and_hold_are_derived_from_its_scene() {
         mu * r * md / ia
     };
     let (g_u, g_f) = (gain("Upper", mu_u, r_u), gain("Fore", mu_f, r_f));
-    // the limits the binary states, read rather than quoted (1.17.0 attempt 1's verify, note 4)
+    // the limits the binary states, read rather than quoted
     let limits = {
         let o = Command::new(BIN)
             .args(["limits", "--json"])
@@ -3342,8 +3342,8 @@ fn is_carried(sc: &Json, body: &str, joint: &str) -> bool {
 ///   belt slips on the motor's pulley (the smaller mu theta) at e = e^(mu
 ///   theta1);
 /// - the slack side is the spring's pull over two (the carriage's balance);
-/// - the grip is the design check's tensioner on the slack side (1.18.0's
-///   `belts.rs`), `dT = T0 (e - 1) / (1 + (e - 1) L_t / (L + kappa))`, T0
+/// - the grip is the design check's tensioner on the slack side
+///   (`belts.rs`), `dT = T0 (e - 1) / (1 + (e - 1) L_t / (L + kappa))`, T0
 ///   the spring's preload over c = 2, kappa = EA c^2 / k, `L_t` and L the
 ///   tight side's and the whole rest length from the lay (the spans and the
 ///   wraps' arcs, each segment holding half of each wrap's, over 1 + T0 /
@@ -3909,7 +3909,7 @@ fn lid_line(x: f64, depth: f64, phi: f64) -> (f64, f64) {
 ///   (`model.md`, "Force laws"), integrated by fourth-order Runge-Kutta at
 ///   a step a hundredth of the run's from the lay at rest; the run's
 ///   backward Euler is first order, its error at the strike measured at
-///   3.5e-5 s, under a tenth of the claim's tolerance (1.20.0's record);
+///   3.5e-5 s, under a tenth of the claim's tolerance (measured in 1.20.0);
 /// - the release force in closed form: at the seat every line is vertical
 ///   and the bumper's push has fallen to zero as the lid lifts off, so the
 ///   finger's pull P at the front edge r balances the weight's moment, the
@@ -4062,7 +4062,7 @@ fn the_lids_closing_time_and_release_force_are_derived_from_its_scene() {
     );
 }
 
-/// docs/examples/23-shapes (1.23.0's item 5): a car and a
+/// docs/examples/23-shapes (1.23.0): a car and a
 /// counterweight over a fixed sheave under a beam, every body drawn from
 /// its `shape` and none from a mesh file.  The pair is Atwood's machine:
 /// a = g (Mc - Mw) / (Mc + Mw), so in the run's duration t the car drops
@@ -4143,7 +4143,7 @@ fn fenced(lines: &[&str]) -> Vec<String> {
     out
 }
 
-/// `x` as Python's `f"{x:.3e}"` writes it: Rust's `{:.3e}` mantissa, the
+/// `x` as `make_post.py`'s `f"{x:.3e}"` writes it: Rust's `{:.3e}` mantissa, the
 /// exponent signed and at least two digits (`4.518e-06`).
 fn py_3e(x: f64) -> String {
     let s = format!("{x:.3e}");
@@ -4155,7 +4155,7 @@ fn py_3e(x: f64) -> String {
 /// The command step 8 runs to derive the post's guide (1.25.0).
 const STEP_8_GUIDES: &str = "involve guides docs/examples/8-mesh/post.stl";
 
-/// 1.25.0 (1.25.0, item 10): step 8 derives the post's guide with
+/// Since 1.25.0, step 8 derives the post's guide with
 /// `involve guides` rather than by hand.  The page shows the command, then
 /// its standard output and its standard error as two blocks, each the
 /// binary's bytes (the streams apart: their interleaving is a pipe's, not
@@ -4304,8 +4304,8 @@ fn step_8_derives_the_posts_guide_with_involve_guides() {
         ),
         format!("is `z0` {} to `z1` {}", at_dec(bz0), at_dec(bz1)),
         format!("{d:.3e} m, which is {} (1 - cos(pi / {sides}))", at_dec(r)),
-        // the script's own print of it, Python's `.3e` (1.25.0's verifier's
-        // note 5: the page said "what the script prints" beside Rust's form)
+        // the script's own print of it, its `.3e` (the page once said "what the
+        // script prints" beside Rust's form)
         format!(
             "the value the script prints for its {sides} sides in Python's form, `{}`",
             py_3e(d)
@@ -4319,7 +4319,7 @@ fn step_8_derives_the_posts_guide_with_involve_guides() {
     let script = std::fs::read_to_string(root().join("docs/examples/8-mesh/make_post.py")).unwrap();
     assert!(
         script.contains("{deflection:.3e} m inside the circle"),
-        "make_post.py prints its deflection in Python's .3e"
+        "make_post.py prints its deflection as `.3e`"
     );
     println!(
         "step 8: {STEP_8_GUIDES}: {} entries; {name} r {r} from z {z0} to {z1}; the scene's band {from}..{to}; deflection {d:.3e} (sagitta {sagitta:.3e}, {sides} sides)",

@@ -70,7 +70,7 @@ fn the_budgets_file_parses_whole() {
             b.line
         );
     }
-    // no wall-clock key anywhere (the owner, 2026-12-12; Q1 (a))
+    // no wall-clock key anywhere: every budget is a count (1.26.0)
     for (name, b) in &all {
         for k in b.keys.keys() {
             assert!(

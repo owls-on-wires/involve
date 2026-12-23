@@ -234,7 +234,7 @@ fn listing(d: &Path) -> Vec<String> {
     v
 }
 
-/// 1.5.0 (goal-v1.5.0 item 1): `involve run` on a loose scene file, or
+/// Since 1.5.0, `involve run` on a loose scene file, or
 /// a folder holding one, with no `--out` writes `<name>.isim` in the
 /// scene's folder, `<name>` as `pack --name` names it
 /// (`involve_container::default_name`: the file's name without `.json`,
@@ -327,7 +327,7 @@ fn a_loose_scene_runs_into_its_isim_in_its_folder() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.5.0: the words that state where a run without `--out` goes say
+/// The words that state where a run without `--out` goes say
 /// the new rule, each with the example a test runs or computes, and none
 /// still states 1.4.1's refusal of a loose scene.  The sentences, the
 /// files that hold them and what holds each:
@@ -409,7 +409,7 @@ fn the_words_say_where_a_run_goes() {
 /// the loose-scene test runs a scene in a folder of this name.
 const WHEEL: &str = "wheel";
 
-/// 1.5.0: the forms 1.4.1 wrote write what they wrote.  An `x.iscene`
+/// The forms 1.4.1 wrote write what they wrote.  An `x.iscene`
 /// with no `--out` still writes `x.isim` beside it, the same file as
 /// `--out y.isim` gives; the run inside an `.isim` (which still needs
 /// `--out`) writes what its `.iscene` writes; `--out y.isim` from a
@@ -738,8 +738,8 @@ fn serve_and_view_on_a_file_print_the_url_they_serve() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// `involve view` asks the desktop's opener to open the address and does not wait for it (rung
-/// 1.2.0, walk 4's finding 2: in a container `xdg-open` hung, and the command waited five seconds
+/// `involve view` asks the desktop's opener to open the address and does not wait for it
+/// (1.2.0: in a container `xdg-open` hung, and the command waited five seconds
 /// and then said "opened in the browser (xdg-open)").  A stand-in `xdg-open` first on the PATH:
 /// one that hangs is not waited for and the line says what was asked; one that fails says so on
 /// stderr with the address.
@@ -833,7 +833,7 @@ fn view_asks_the_opener_and_does_not_wait_for_it() {
 // one writer (`tools/run_examples.sh`) and their guards here (every run
 // what the binary writes, the README's rows, the release named, the
 // documented rerun, each run opened in the viewer).  Since 2.0.0
-// (2.0.0, item 1) the folder is gone: the release folder's `examples/` is
+// the folder is gone: the release folder's `examples/` is
 // built from the sources, `docs/examples/` and `tests/cases/`, by
 // `tools/pack_examples.sh`, and what guards it is its build here (twice,
 // byte-identical, under its cap) and its page's rows (`docs/examples.md`).
@@ -877,7 +877,7 @@ fn listed_pairs(rel: &str, start: &str, end: &str) -> Vec<(String, String)> {
     out
 }
 
-/// 2.0.0's verifier's minor note 11 (2.0.0): the eight scenes 1.27.0
+/// The eight scenes 1.27.0
 /// shipped are listed in four places, and this holds the copies to
 /// [`SHIPPED_SOURCES`]: `docs.rs`'s `EXAMPLES` (the five golden ones, by run)
 /// and `DOCS_EXAMPLES` (the three docs examples, by folder), the viewer's
@@ -946,7 +946,7 @@ fn shipped_scene(name: &str, dir: &Path) -> PathBuf {
 }
 
 /// `tests/cases/`, the ladder's cases: the one place this file names the
-/// folder (2.0.0's verifier's minor note, fixed at 2.0.0).
+/// folder.
 fn cases_dir() -> PathBuf {
     involve_testkit::repo_root().join("tests/cases")
 }
@@ -959,8 +959,8 @@ fn ladder_case_dir(case: &str) -> PathBuf {
 /// The ladder cases that ship: the folders under `tests/cases/`, sorted
 /// (the harness, `ladders.rs`'s `every_ladder_case_holds`, holds each
 /// folder to its case), but the cases committed red ([`red_ladder_cases`]):
-/// a red case's run stops (1.9.0's four, refused by the model until
-/// 1.9.0), so it has no run to ship, and it ships, with its README row,
+/// a red case's run stops (1.9.0 committed four so, each refused by name
+/// until the model took it), so it has no run to ship, and it ships, with its README row,
 /// in the change that takes it off `RED`.
 fn ladder_cases() -> Vec<String> {
     let red = red_ladder_cases();
@@ -1045,20 +1045,20 @@ fn ladder_flags(case: &str) -> Vec<String> {
         .collect()
 }
 
-/// 2.0.0: `docs/examples.md`, the page the release folder's `examples/` ships as its
-/// README (2.0.0's item 1 folds `examples/README.md` into `docs/`), has the
-/// section "The ladder cases" as `examples/README.md` had (1.7.0, item 8;
-/// question 1 ruled (a)): one row per case, in the folder's order, each
-/// saying in words what the mechanism is and pointing at where the harness
+/// `docs/examples.md`, the page the release folder's `examples/` ships as its
+/// README (since 2.0.0, which folded `examples/README.md` into `docs/`), has the
+/// section "The ladder cases" as `examples/README.md` had (since 1.7.0):
+/// one row per case, in the folder's order, each saying in words what
+/// the mechanism is and pointing at where the harness
 /// derives its answer: `Type::derive` for a case with a closed form, the
 /// type whose `impl Case` has `fn derive`; or, for a case held another way
 /// (the invariance tier's `Rigid`, the energy tier's `Books`), its entry in
 /// `CASES` as written, whose impl has none.  No row quotes an expected
-/// value (the ruling: a number there would be a copy of the derivation's).
+/// value (a number there would be a copy of the derivation's).
 /// Until 2.0.0 a row also gave the committed scene's and run's sizes and the
 /// run's frames and events; nothing packed is committed now, so a row gives
 /// what the case's folder says instead: the flags it runs with, its `flags`
-/// file's but `--quiet` (2.0.0), "no flags" for none.
+/// file's but `--quiet`, "no flags" for none.
 #[test]
 fn the_examples_page_has_a_row_per_ladder_case_held_to_its_folder() {
     let readme =
@@ -1194,9 +1194,8 @@ fn files_under(dir: &Path) -> Vec<String> {
 
 /// Each docs example packed in the folder `un/examples` (`<step>.iscene`)
 /// holds its folder's scene, as a JSON value, but the mesh paths pack
-/// rewrites to `meshes/<file>`, and each mesh is its source's bytes (2.0.0's
-/// verifier's minor note 12, 2.0.0: the cases were held so, the docs
-/// examples were not).
+/// rewrites to `meshes/<file>`, and each mesh is its source's bytes (until
+/// 2.0.0 the cases were held so, the docs examples were not).
 fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
     let value = |bytes: &[u8]| involve_scene::json::loads(&String::from_utf8_lossy(bytes)).unwrap();
     for step in listing_dirs(docs) {
@@ -1248,7 +1247,7 @@ fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
     }
 }
 
-/// 2.0.0 (2.0.0's item 1): the release's examples are built from the
+/// Since 2.0.0 the release's examples are built from the
 /// sources, nothing packed committed.  `tools/pack_examples.sh` packs each
 /// step of `docs/examples/` and each case of `tests/cases/` (but the RED
 /// ones) with this binary into the folder `examples/` (since 2.0.0
@@ -1258,7 +1257,7 @@ fn docs_examples_are_their_sources(un: &Path, docs: &Path) {
 /// example and one `cases/<case>.iscene` per case, nothing else; each
 /// case's scene is its folder's as a JSON value and its manifest names it.
 /// Two builds are the same files, and the script prints the folder's
-/// gzipped size and the SHA-256 the record compares.  The size cap is the
+/// gzipped size and its SHA-256, which two builds compare.  The size cap is the
 /// script's: a cap one byte under the gzipped size fails the build (65)
 /// and leaves no folder, and a cap at its size passes.
 #[test]
@@ -1351,7 +1350,7 @@ fn the_examples_asset_is_built_from_its_sources() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 2.0.0: `docs/examples.md`, the README of the release folder's `examples/`, says how to
+/// `docs/examples.md`, the README of the release folder's `examples/`, says how to
 /// run and view a scene of the folder, in these words, and its two commands
 /// name a scene the asset holds (a docs example's, and a case's run with its
 /// folder's `--no-check`).
@@ -1400,8 +1399,8 @@ fn listing_dirs(d: &Path) -> Vec<String> {
 
 /// T1/stop as a loose scene with a value the program keeps as read and
 /// does not read (`scenario.expect`, the particle solver's strokes, kept as
-/// read), packed as `d/x.iscene`: the scene item 4's tests run, its kept
-/// value one the record must keep.  Until 2.0.0 the value was a
+/// read), packed as `d/x.iscene`: the scene the `--duration` tests run, its
+/// kept value one the recorded scene must keep.  Until 2.0.0 the value was a
 /// top-level field the format does not have; version 19 refuses such a
 /// field by name, so the kept value is one the format keeps unread.
 fn stop_with_unknowns(d: &Path) -> PathBuf {
@@ -1474,7 +1473,7 @@ fn reproduced_digests(dir: &Path, scratch: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 1.22.0 (goal-v1.22.0 item 4): a run given `--duration D` other than
+/// Since 1.22.0, a run given `--duration D` other than
 /// the scene's own records the scene as run, `scenario.duration` D and
 /// every other field (unknown ones too) in its place, written as `pack`
 /// writes a scene; and running that `.isim` writes what the command line
@@ -1483,7 +1482,7 @@ fn reproduced_digests(dir: &Path, scratch: &Path) -> Vec<String> {
 #[test]
 #[expect(
     clippy::many_single_char_names,
-    reason = "the files named as item 4 names them: a.isim, b, c"
+    reason = "the files named as the doc comment's commands name them: a.isim, b, c"
 )]
 fn a_run_records_its_duration_and_its_isim_reruns_it() {
     let d = tmp("as-run");
@@ -1502,7 +1501,7 @@ fn a_run_records_its_duration_and_its_isim_reruns_it() {
     let o = run(&[&"run", &iscene, &"--duration", &shown, &"--out", &a, &"-q"]);
     assert!(o.status.success(), "{}", text(&o));
 
-    // the record: the packed scene with the duration set, nothing else moved
+    // the recorded scene: the packed one with the duration set, nothing else moved
     let mut want =
         involve_scene::json::loads(std::str::from_utf8(&scene_member(&iscene)).unwrap()).unwrap();
     let involve_scene::json::Json::Object(kv) = &mut want else {
@@ -1523,7 +1522,7 @@ fn a_run_records_its_duration_and_its_isim_reruns_it() {
     let back = involve_scene::Scene::load_valid(un.join("scene.json")).unwrap();
     assert_eq!(back.scenario.duration.to_bits(), dur.to_bits());
 
-    // the record reruns the run
+    // the .isim reruns the run
     let (b, c) = (d.join("b"), d.join("c"));
     let o = run(&[&"run", &a, &"--out", &b, &"-q"]);
     assert!(o.status.success(), "{}", text(&o));
@@ -1546,7 +1545,7 @@ fn a_run_records_its_duration_and_its_isim_reruns_it() {
     );
 }
 
-/// 1.22.0: a run with no override, an override equal to the scene's
+/// A run with no override, an override equal to the scene's
 /// own duration, or only a cap records the scene's bytes as they are (a
 /// container's member unchanged; a loose scene as `pack` packs it): the
 /// caps and `--jobs` describe the host and are not recorded.
@@ -1583,7 +1582,7 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
             "{name}: the recorded scene's bytes moved"
         );
     }
-    // a loose scene: the record is the scene `pack` makes of it
+    // a loose scene: the recorded scene is the one `pack` makes of it
     let loose = d.join("x").join("scene.json");
     let isim = d.join("loose.isim");
     let o = run(&[&"run", &loose, &"--out", &isim, &"-q"]);
@@ -1594,9 +1593,9 @@ fn a_run_without_an_override_records_the_scene_unchanged() {
     );
 }
 
-/// 1.26.0 (the owner's note of 2026-12-10, ruling Q8 (b)): `involve
-/// run X.iscene` copies the scene's deflated members into `X.isim` raw
-/// (`involve_container::write_run_entries`), and the file is byte for byte
+/// Since 1.26.0, `involve run X.iscene` copies the scene's deflated
+/// members into `X.isim` raw (`involve_container::write_run_entries`) when
+/// their headers are Involve's own, and the file is byte for byte
 /// the one the writer before the copy gave: `write_run`, every member
 /// deflated anew from its content, which a loose scene's run still uses.
 /// For every scene 1.27.0 shipped as `examples/*.iscene` (since 2.0.0
@@ -1691,7 +1690,7 @@ fn stored_deflate(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 1.26.0's verifier's note 3 (minor; fixed at 1.26.0): the binary's own run
+/// The binary's own run
 /// of an `.iscene` takes the raw copy, which
 /// `a_run_of_an_iscene_packs_what_the_deflating_writer_packs` cannot see
 /// (the copy and the deflating writer give the same bytes for a member
@@ -1783,8 +1782,8 @@ fn a_run_of_an_iscene_copies_its_members_as_they_are_compressed() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.22.0, attempt 2 (the verifier's defect 1): the checks judge the
-/// scene as run.  The ladder case `cam_liftoff` with `design_check: true`
+/// The checks judge the scene as run (1.22.0: they once judged the
+/// scene's own duration).  The ladder case `cam_liftoff` with `design_check: true`
 /// (enforced, its WARNs written into summary.md's notes) has a design
 /// finding at a time inside the scene's own duration and past a shorter
 /// `--duration`; the command-line run, which once judged the scene's own
@@ -1794,7 +1793,8 @@ fn a_run_of_an_iscene_copies_its_members_as_they_are_compressed() {
 #[test]
 #[expect(
     clippy::many_single_char_names,
-    reason = "the files named as item 4 names them: a.isim, b, c"
+    reason = "the files named as `a_run_records_its_duration_and_its_isim_reruns_it` names \
+              them: a.isim, b, c"
 )]
 fn a_design_checked_run_records_what_its_checks_judged() {
     use involve_scene::json::{DumpOptions, Json, dumps, loads};
@@ -1888,7 +1888,7 @@ fn unpacks_to(isim: &Path, dir: &Path, files: &[&str], scratch: &Path) {
 
 const RUN4: [&str; 4] = ["trajectory.npz", "tendon.npz", "events.csv", "summary.md"];
 
-/// 1.22.0, item 1: `involve run SCENE --out DIR` leaves the four files
+/// Since 1.22.0, `involve run SCENE --out DIR` leaves the four files
 /// and `DIR/NAME.isim` (NAME `default_name`'s, or an `.iscene`'s manifest
 /// name), which `involve unpack` opens into the same four files byte for
 /// byte; several scenes each their own; a refusal its two files and an
@@ -1907,7 +1907,7 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
     let root = involve_testkit::repo_root();
     let hang = root.join("docs/examples/1-hang/scene.json");
     let name = involve_container::default_name(&hang);
-    // the pass line's own command: --out d, from the folder above it
+    // the plain command: --out d, from the folder above it
     let o = bin()
         .current_dir(&d)
         .args(["run", hang.to_str().unwrap(), "--out", "d", "-q"])
@@ -1984,8 +1984,8 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
         "the forced run is the 0.1 s one"
     );
 
-    // --force --no-pack over that folder (1.22.0 attempt 3, the verifier's
-    // defect 1): the four files are this run's, NAME.isim is left (the
+    // --force --no-pack over that folder (a case 1.22.0 first got wrong):
+    // the four files are this run's, NAME.isim is left (the
     // run writes no .isim) and named in the claim's note, since it holds
     // the 0.1 s run and not this one
     let before = std::fs::read(&isim).unwrap();
@@ -2090,7 +2090,7 @@ fn a_folder_run_leaves_its_isim_beside_its_files() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.22.0, item 1: `involve pack SCENE -o x.isim --run DIR` packs a
+/// Since 1.22.0, `involve pack SCENE -o x.isim --run DIR` packs a
 /// run folder that is not beside the scene (the four files, or a
 /// refusal's two), the same members as the `.isim` `run --out DIR` left;
 /// refused (64) with an `.iscene` output, and (65, the file named) when
@@ -2158,12 +2158,12 @@ fn pack_takes_a_run_folder_from_anywhere() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.22.0 (the batch's item 5): `involve pack` prints on stderr the
+/// Since 1.22.0, `involve pack` prints on stderr the
 /// lines `involve check` prints for the start checks and the design
 /// check, from the same functions: on `docs/examples/7-design-check` (a
 /// NOTED finding, the check not enforced) pack's stderr is check's
 /// stderr and stdout, and so with `--design`; the file written, exit 0.
-/// A start-check event refuses the pack (2, question 5's ruling (b)),
+/// A start-check event refuses the pack (exit 2),
 /// check's lines then a last line naming `--no-check`, no file written;
 /// `--no-check` packs the scene and says nothing on stderr.
 #[test]
@@ -2235,7 +2235,7 @@ fn pack_prints_the_checks_lines_and_refuses_a_start_check_event() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 1.22.0: `involve export` reads an `.isim` and a run folder alike
+/// `involve export` reads an `.isim` and a run folder alike
 /// (the folder run's `DIR/NAME.isim` and `DIR` give the same bytes), the
 /// file is RFC 4180's with CRLF ends and the header `t (s),frame,NAME...`,
 /// a row a frame of the run, and every cell reads back to the npz's own
@@ -2368,7 +2368,7 @@ fn export_reads_an_isim_and_its_run_folder_alike() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 2.0.0 (2.0.0's item 1): `tests/README.md` has a row for each entry
+/// `tests/README.md` has a row for each entry
 /// of `tests/` and of the two folders that hold folders, `tests/golden/`
 /// and `tests/fixtures/` (a folder with its `/`), and names no entry that
 /// is not there.  Dot-entries (an editor's or an agent's leftovers, never
@@ -2410,7 +2410,7 @@ fn every_folder_under_tests_has_its_row() {
     );
 }
 
-/// 2.0.0 (2.0.0's item 1): the smoke runs whose scene is a docs
+/// Since 2.0.0, the smoke runs whose scene is a docs
 /// example (`involve_testkit::SMOKE_DOCS_SCENES`, the golden index's rows
 /// outside `tests/golden/`) keep no copy beside their outputs, have no
 /// golden twin, and their docs example's scene is a file; the fuzz crate,
@@ -2444,7 +2444,7 @@ fn the_smoke_runs_scenes_are_one_copy_each() {
                 .join(&run)
                 .join("scene.json")
                 .exists(),
-            "{run}: the smoke folder holds outputs only (rung AN.1, AN.3)"
+            "{run}: the smoke folder holds outputs only (since 2.0.0)"
         );
         if involve_testkit::smoke_docs_example(&run).is_none() {
             assert!(

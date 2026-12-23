@@ -10,7 +10,7 @@
 //! - each scene 1.27.0 shipped as `examples/*.iscene`, a smoke scene
 //!   packed by this binary (`involve pack`), runs, and gives the smoke
 //!   run's events; or (1.9.0) its docs example packed, which runs
-//!   and gives the events the example's `claims.json` lists (since rung
+//!   and gives the events the example's `claims.json` lists (since
 //!   2.0.0 packed here alone: the committed folder is gone);
 //! - (1.2.1) `docs/viewer.md` and `docs/protocol.md` are
 //!   `ui/README.md`'s "Using the viewer" and `ui/PROTOCOL.md` copied in,
@@ -25,7 +25,7 @@
 //!   folder's capstan (step 3).
 //! - (2.0.1) no public page (the README, the notes beside it, the
 //!   `docs/` folder, the viewer's README and protocol, the VS Code
-//!   extension's README) cites the development record: no rung's name and
+//!   extension's README) cites the development record: no step's name of its plans and
 //!   none of its words, the pages still to be scrubbed listed with why;
 //! - (2.0.2) nor does the source: `crates/`, `ui/src/`, `ui/e2e/`,
 //!   `fuzz/`, `tools/`, `.github/` and the prose under `tests/`, with the
@@ -60,7 +60,7 @@ const EXAMPLES: [(&str, &str); 5] = [
 /// folder under `docs/examples/`).  The twisted segment's two, a
 /// twisted-string actuator and a sheath's stroke, ship as runs a reader
 /// opens without running anything, as the five smoke scenes do; 1.23.0
-/// (1.23.0) adds a mechanism from shapes alone, no mesh file.
+/// added a mechanism from shapes alone, no mesh file.
 const DOCS_EXAMPLES: [(&str, &str); 3] = [
     ("shapes", "23-shapes"),
     ("sheath", "12-sheath"),
@@ -88,7 +88,7 @@ fn the_scene_format_reference_is_what_the_code_writes() {
     );
 }
 
-/// 2.0.0: `docs/migrating.md`, the one page that names the layout of
+/// `docs/migrating.md`, the one page that names the layout of
 /// versions 1 to 18, is what `involve_scene::migrate::page` writes from
 /// `involve migrate`'s own tables, byte for byte (`INVOLVE_WRITE_DOCS=1`
 /// rewrites it: `tools/gen_format_docs.sh`).
@@ -109,7 +109,7 @@ fn the_migration_page_is_what_the_code_writes() {
     );
 }
 
-/// 1.3.1 (1.3.1's item 7): the angle within which an axis takes y
+/// The angle within which an axis takes y
 /// as its default `ref` is printed from its rule, `REF_FALLBACK_X` (0.9, an
 /// axis's x part), as `acos` of it to one decimal: the scene format's page
 /// says it twice (a guide's angles, a node's `ref`) and the model page once
@@ -445,7 +445,7 @@ fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// `docs/README.md` is the folder's index (1.2.1): every file of the
 /// folder is a row of its table, every row is a file of the folder or a
-/// page still to come (its row says so and names its rung), and a row says
+/// page still to come (its row says so), and a row says
 /// "generated" exactly when its page carries the generator's line.  The
 /// folder holds pages (`*.md`), the scene format's JSON Schema
 /// (`scene.schema.json`, 1.25.0, its generator's line its `$comment`)
@@ -513,8 +513,8 @@ fn the_index_names_every_page_of_the_folder() {
     }
 }
 
-/// What the release's folder holds at its root (2.0.0's item
-/// 6b): the binary, the four files beside it, and the two folders.  The
+/// What the release's folder holds at its root (since
+/// 2.0.0): the binary, the four files beside it, and the two folders.  The
 /// list is the rule `tools/pack_release.sh` is held to, written here and
 /// not read from the script, so a file the script adds to the root fails
 /// `the_release_archive_is_one_folder` until this list (and the pages
@@ -594,8 +594,8 @@ fn members(archive: &Path) -> Vec<String> {
         .collect()
 }
 
-/// 2.0.0 (2.0.0's item 6b; until then 1.2.1's docs tarball): the
-/// release of a platform is one archive, `tools/pack_release.sh`'s, which
+/// Since 2.0.0 (from 1.2.1 until then the docs were a tarball of their
+/// own), the release of a platform is one archive, `tools/pack_release.sh`'s, which
 /// unpacks to one folder `involve-<version>/` holding the binary as
 /// `involve` (`involve.exe` on Windows), `README.md`, `CHANGELOG.md`,
 /// `LICENSE`, `NOTICE`, `docs/` (the folder's files, file for file, each
@@ -778,7 +778,8 @@ fn the_release_archive_is_one_folder() {
 const DOWNLOAD: &str = "https://github.com/owls-on-wires/involve/releases/latest/download/";
 
 /// `tools/pack_release.sh --names`: the four assets' names, the one place
-/// they live (decision 14 of 2.0.0).
+/// they live (since 2.0.0 the release is one archive a platform, no
+/// other asset).
 fn release_names() -> Vec<String> {
     let o = Command::new("bash")
         .arg(root().join("tools/pack_release.sh"))
@@ -862,7 +863,7 @@ fn version_numbers(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// 2.0.0 (2.0.0's item 6b, part 2): README's Download section is the
+/// Since 2.0.0, README's Download section is the
 /// four badges, each linking to its asset under `releases/latest/download/`,
 /// and three blocks (Linux, macOS, Windows) of three commands each (fetch,
 /// unpack, `involve version`) with no version number anywhere in the
@@ -1365,10 +1366,10 @@ fn shown(cmd: &str, printed: &str, code: i32) -> String {
 }
 
 /// The worked session on step 3's scene of `docs/building-scenes.md`,
-/// `docs/examples/3-capstan/scene.json` (the folder ships it; the fix
-/// round after 1.2.1's verification, F4), run by this test in a scratch
-/// folder holding a copy of it under `docs/examples/3-capstan/`.  Rung
-/// 1.22.0 put the path first and the loose folder after it: the folder,
+/// `docs/examples/3-capstan/scene.json` (the folder ships it, since
+/// 1.2.1), run by this test in a scratch folder holding a copy of it
+/// under `docs/examples/3-capstan/`.  Since 1.22.0 the session puts the
+/// path first and the loose folder after it: the folder,
 /// pack, run, view's address line, export; then check, run --out DIR,
 /// unpack, the summary; pack again, limits (`docs_workflow.rs` runs every
 /// line again from a copy of `docs/` and holds that order).  Wall times, the port and the build's commit and target are
@@ -1865,7 +1866,7 @@ fn every_environment_variable_read_is_on_the_cli_page() {
 }
 
 // ---------------------------------------------------------------------------
-// The exemplar (2.0.0's item 6): `docs/examples/24-trigger`, a
+// The exemplar (2.0.0): `docs/examples/24-trigger`, a
 // rifle's trigger group built as its parts, its meshes written by the
 // `make.py` in its folder and quoted by building-scenes.md ("A trigger
 // group, whole", and "The scene as the parts"'s housing).  docs_examples.rs
