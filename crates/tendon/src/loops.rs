@@ -1,34 +1,31 @@
-//! The closed loop (rung W.3, goal-v1.13.0's item 1 and item 2's start
-//! half): the scene's pins and slots compiled, their rows and Jacobian at a
-//! pose, and the checks made once at the start.
+//! The closed loop (1.13.0): the scene's pins and slots compiled, their
+//! rows and Jacobian at a pose, and the checks made once at the start.
 //!
 //! The bodies stay a tree: each keeps its one coordinate on its own chain,
 //! and a loop is closed by force, a multiplier a row whose `J^T lambda`
 //! enters the generalized force wherever Q is read (the loop joint of
 //! Featherstone's chapter 8, its cut joint the maker's: the pin they
 //! declare, never one the program picks).  [`crate::solver`]'s step holds
-//! each row at zero as the coupling's equality is held (rung U.3): `phi(q1)
-//! / gam`, `gam = h^2 / m_row` (rung AI.6: the largest mass among the free
+//! each row at zero as the coupling's equality is held (1.12.0): `phi(q1)
+//! / gam`, `gam = h^2 / m_row` (1.24.0: the largest mass among the free
 //! coordinates the row moves; `max(m)` over all until 1.23.1), its columns
-//! `h J / gam` on the free rates and
-//! `-J_i` on each momentum row (W.0-derive's section 4).
+//! `h J / gam` on the free rates and `-J_i` on each momentum row.
 //!
 //! - **A pin** makes `body_a`'s `point_a` and `body_b`'s `point_b` one point
-//!   in the plane normal to its axis n (declared in `body_a`'s frame, W.0's
-//!   finding F3): two rows `phi_j = t_j . (x_a - x_b)`, j = 1, 2, `t1, t2` an
-//!   orthonormal pair normal to n made once at the scene's pose.  A planar
-//!   loop never turns n (every hinge about it, every slide across it, which
-//!   [`build`] holds), so a fixed pair is exact and the Jacobian has no
+//!   in the plane normal to its axis n (declared in `body_a`'s frame): two
+//!   rows `phi_j = t_j . (x_a - x_b)`, j = 1, 2, `t1, t2` an orthonormal
+//!   pair normal to n made once at the scene's pose.  A planar loop never
+//!   turns n (every hinge about it, every slide across it, which [`build`]
+//!   holds), so a fixed pair is exact and the Jacobian has no
 //!   turning term: `t_j . (col_a(x_a) - col_b(x_b))`, each body's velocity at
 //!   its own point, exact while Newton has the pin open.  The third row, `n .
-//!   (x_a - x_b)`, is zero at every pose of a planar loop (W.0-derive's
-//!   section 5): formed, it would make every step singular, so it is not.
+//!   (x_a - x_b)`, is zero at every pose of a planar loop: formed, it would
+//!   make every step singular, so it is not.
 //! - **A slot** holds `body_a`'s `point_a` on the line of `body_b` through
 //!   `line_point` along `line_dir`: one row `phi = m . (x_a - x_l)`, `m = R_b
 //!   unit(axis x line_dir)` turning with b.  Its turning term cancels exactly
-//!   (W.0-derive's section 4: b's velocity at `x_a` is its velocity at `x_l`
-//!   plus `s x (x_a - x_l)`), leaving `m . (col_a(x_a) - col_b(x_a))`, the
-//!   stop's form.
+//!   (b's velocity at `x_a` is its velocity at `x_l` plus `s x (x_a -
+//!   x_l)`), leaving `m . (col_a(x_a) - col_b(x_a))`, the stop's form.
 //!
 //! The multipliers are the reactions: a pin's `lp_1 t1 + lp_2 t2` is the
 //! force on `body_a` at its point (its negative on `body_b`), a slot's `lp
@@ -36,14 +33,14 @@
 //!
 //! At the start ([`build`], from [`crate::Model::new`]) a scene is refused by
 //! name for: a spatial loop (a joint on either body's chain turning about
-//! another axis than the loop's, or sliding along it: the owner's ruling 7
-//! (a), the more-joints batch's); a loop whose rows lose rank at the scene's
-//! pose, a change point at rest (the parallelogram laid flat: ruling 2 (a));
-//! two loops closing one loop in one plane, a redundant pin, named with the
-//! pair; and (from [`crate::Model::new`], [`refuse_looped_mu`]) a `mu` on a
-//! joint a loop's rows move (ruling 6 (a): the bound's normal force reads the
-//! cords, gravity and the loads on the body, not the pin's reaction; a drag
-//! is the same in a loop, so it is taken).
+//! another axis than the loop's, or sliding along it: a pin's two rows close
+//! a loop in one plane only); a loop whose rows lose rank at the scene's
+//! pose, a change point at rest (the parallelogram laid flat); two loops
+//! closing one loop in one plane, a redundant pin, named with the pair; and
+//! (from [`crate::Model::new`], [`refuse_looped_mu`]) a `mu` on a joint a
+//! loop's rows move (the bound's normal force reads the cords, gravity and
+//! the loads on the body, not the pin's reaction; a drag is the same in a
+//! loop, so it is taken).
 
 use involve_geom::chain::{Joints, Tree};
 use involve_geom::num::{V3, add, cross, dot, norm, scale, sub};
@@ -74,7 +71,7 @@ pub enum Closes {
     },
 }
 
-/// One compiled pin or slot (rung W.3).
+/// One compiled pin or slot (1.13.0).
 #[derive(Clone, Debug)]
 pub struct Loop {
     /// The scene's name.
@@ -137,7 +134,7 @@ impl Loop {
             .fold([0.0; 3], |f, (d, &l)| add(f, scale(l, *d)))
     }
 
-    /// The world points its force acts at, at `joints` (rung AA.3, the
+    /// The world points its force acts at, at `joints` (1.17.0, the
     /// joints' reactions): [`Loop::force`] on `body_a` at `x_a`, its negative
     /// on `body_b` at the point whose velocity the row reads there (a pin's
     /// `x_b`, a slot's `x_a`: the row's column on `body_b`, so the pass
@@ -219,7 +216,7 @@ fn axis_at(tree: &Tree, joints: &Joints, body: usize) -> V3 {
     }
 }
 
-/// A loop's span L (m; W.0-derive's section 8): the largest distance at the
+/// A loop's span L (m): the largest distance at the
 /// pose from a joint of its coordinates to its point `x_a`, at least
 /// `eps_p` (`PIN_GAP`'s top), so the bounds below are finite.
 fn span(lp: &Loop, tree: &Tree, joints: &Joints) -> f64 {
@@ -231,7 +228,7 @@ fn span(lp: &Loop, tree: &Tree, joints: &Joints) -> f64 {
 }
 
 /// The singular bound `sigma_s` = sqrt(`eps_p` / L) of a loop whose span is
-/// `span` (the owner's ruling 3 (a), W.0-derive's section 9): near a simple
+/// `span` (derived in 1.13.0): near a simple
 /// dead point the closure is quadratic in the distance alpha from it, L
 /// alpha^2, so a pose within `eps_p` of it cannot be told from it at the
 /// scene's precision; the least singular value of the rows (hinge columns
@@ -254,10 +251,10 @@ pub fn build(
     bodies: &[Body],
     tree: &Tree,
 ) -> Result<Vec<Loop>, Error> {
-    // every coordinate, a joint of more than one's each (rung AC.4)
+    // every coordinate, a joint of more than one's each (1.19.0)
     let nq = bodies.iter().map(|b| b.frame.joint.n()).sum();
     let joints = tree.at(&vec![0.0; nq]);
-    // the reader's form (rung AK.10): the field's path, what it holds, and the fix
+    // the reader's form (1.25.0): the field's path, what it holds, and the fix
     let index = |at: &str, side: &str, name: &str| {
         bodies.iter().position(|b| b.name == name).ok_or_else(|| {
             crate::refuse(
@@ -350,7 +347,7 @@ pub fn build(
     Ok(loops)
 }
 
-/// A loop is planar (the owner's ruling 7 (a), W.0's finding F4): every
+/// A loop is planar (1.13.0): every
 /// coordinate on either body's chain a hinge whose world axis is within
 /// `eps_p / (2 L)` rad of the loop's axis n, either sense, or a slide whose
 /// axis is within that of normal to n, and a slot's line within that of
@@ -367,8 +364,8 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
         crate::refuse(
             &lp.at,
             format!(
-                "{what}: a spatial loop (a pin of three rows, a spherical joint) waits for a later \
-                 batch (more joints)"
+                "{what}: a spatial loop (a pin of three rows, a spherical joint) is not \
+                 supported: a pin's two rows close a loop in one plane only"
             ),
             format!(
                 "a planar loop (every joint on {}'s and {}'s chains a hinge about the loop's axis \
@@ -388,9 +385,9 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
             Joint::Hinge => (norm(cross(u, lp.n)).asin(), "hinge"),
             Joint::Slide => (dot(u, lp.n).abs().asin(), "slide"),
             Joint::Fixed => continue,
-            // a screw turns as it travels along its axis: no planar loop's joint (rung X.3),
-            // named as a spatial joint, with no angle (rung X.4, X.3's verifier's note 5: its
-            // message read "inf rad off the loop's axis", a sentinel)
+            // a screw turns as it travels along its axis: no planar loop's joint (1.14.0),
+            // named as a spatial joint, with no angle (its message once read "inf rad off the
+            // loop's axis", a sentinel)
             Joint::Screw(_) => {
                 return Err(refuse(format!(
                     "body {}'s screw (its axis {u:?}), which travels along its axis as it turns \
@@ -399,8 +396,8 @@ fn planar(lp: &Loop, bodies: &[Body], tree: &Tree, joints: &Joints) -> Result<()
                 )));
             }
             // a joint of more than one coordinate turns or travels out of any one plane: a
-            // spatial joint, refused as the screw is (rung AC.3, the owner's ruling of
-            // 2026-12-07; the tendon model refuses each kind by name before a loop is read)
+            // spatial joint, refused as the screw is (1.19.0; the tendon model refuses each kind
+            // by name before a loop is read)
             Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
                 return Err(refuse(format!(
                     "body {}'s {} joint, which has {} coordinates, a spatial joint",
@@ -448,8 +445,7 @@ fn least_singular(jac: &[f64], nq: usize, cols: &[(usize, f64)]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// The rows' rank at the scene's pose (item 2, the owner's ruling 2 (a);
-/// W.0-derive's sections 8 and 9): the least singular value of the stacked
+/// The rows' rank at the scene's pose (1.13.0): the least singular value of the stacked
 /// rows over every loop coordinate (hinge columns over the largest span L),
 /// against `sigma_s` = sqrt(`eps_p` / L), a loop added at a time.  A loop
 /// whose own rows fall under it is at a change point at rest (two branches
@@ -461,7 +457,7 @@ fn rank(loops: &[Loop], bodies: &[Body], tree: &Tree, joints: &Joints) -> Result
     if loops.is_empty() {
         return Ok(());
     }
-    // every coordinate, a joint of more than one's each (rung AC.4)
+    // every coordinate, a joint of more than one's each (1.19.0)
     let nq = bodies.iter().map(|b| b.frame.joint.n()).sum();
     let l = loops
         .iter()
@@ -532,12 +528,11 @@ fn rank(loops: &[Loop], bodies: &[Body], tree: &Tree, joints: &Joints) -> Result
     Ok(())
 }
 
-/// A `mu` on a joint a loop's rows move (the owner's ruling 6 (a), W.0's
-/// finding F5): the slide's bound and the thrust bearing's read the cords,
-/// gravity and the loads on the body (`Solver::set_thrust`, the friction
-/// rows' normal force), not a pin's reaction, so the friction would be
-/// wrong; refused by name.  A drag is a constant bound, the same in a loop,
-/// so it is taken.
+/// A `mu` on a joint a loop's rows move (1.13.0): the slide's bound and
+/// the thrust bearing's read the cords, gravity and the loads on the body
+/// (`Solver::set_thrust`, the friction rows' normal force), not a pin's
+/// reaction, so the friction would be wrong; refused by name.  A drag is a
+/// constant bound, the same in a loop, so it is taken.
 ///
 /// # Errors
 ///
@@ -580,7 +575,7 @@ pub(crate) mod tests {
     use crate::Error;
     use crate::model::Model;
 
-    /// The linkage the loop's tests run (rung W.3), in the x-z plane, every
+    /// The linkage the loop's tests run (1.13.0), in the x-z plane, every
     /// hinge about [0, -1, 0]: `Crank` a hinge on the world at the origin,
     /// laid up z to B = (0, 0, `CRANK`); `Coupler` a hinge on the crank at B
     /// (a chain), laid to P; `Rocker` a hinge on the world at (`GROUND`, 0,
@@ -681,8 +676,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Item 2's start half (the owner's ruling 2 (a)): two pins closing one
-    /// loop in one plane, the second a copy of the first renamed, are
+    /// Two pins closing one loop in one plane, the second a copy of the first renamed, are
     /// refused at the second, naming the pair.
     #[test]
     fn a_redundant_pin_is_refused_naming_the_pair() {
@@ -703,7 +697,7 @@ pub(crate) mod tests {
 
     /// The parallelogram laid flat (crank, coupler and rocker on the ground
     /// line: a change point, where its branch and the antiparallelogram's
-    /// meet) is refused at rest (the owner's ruling 2 (a)).
+    /// meet) is refused at rest.
     #[test]
     fn a_change_point_at_rest_is_refused() {
         let msg = refused(&|t| {
@@ -734,8 +728,8 @@ pub(crate) mod tests {
     }
 
     /// A loop whose rocker turns about another axis than the pin's is a
-    /// spatial loop, refused by name, naming the later batch (the owner's
-    /// ruling 7 (a)).
+    /// spatial loop, refused by name: a pin's two rows close a loop in one
+    /// plane only.
     #[test]
     fn a_spatial_loop_is_refused_naming_the_later_batch() {
         let msg = refused(&|t| {
@@ -749,18 +743,19 @@ pub(crate) mod tests {
         assert!(
             msg.starts_with("pins[0](knee): expected a planar loop")
                 && msg.contains("body Rocker's hinge axis")
-                && msg.contains("waits for a later batch (more joints)"),
+                && msg
+                    .contains("is not supported: a pin's two rows close a loop in one plane only"),
             "{msg}"
         );
     }
 
     /// A screw on a loop's chain is refused as a spatial joint, by name and
-    /// with no angle (rung X.4, X.3's verifier's note 5): the rocker a screw
+    /// with no angle (no "inf rad" sentinel): the rocker a screw
     /// about the pin's own axis.
     #[test]
     fn a_screw_in_a_loop_is_refused_as_a_spatial_joint() {
         let msg = refused(&|t| {
-            // the scene is version 19, which has the screw (version 10's) already (rung AN.6)
+            // the scene is version 19, which has the screw (version 10's) already (2.0.0)
             t.replacen(
                 r#""name": "Rocker", "kind": "hinge","#,
                 r#""name": "Rocker", "kind": "screw", "pitch": 0.002, "hand": "right","#,
@@ -777,14 +772,14 @@ pub(crate) mod tests {
         );
     }
 
-    /// A `mu` on a joint a loop moves is refused by name (the owner's ruling
-    /// 6 (a)); its drag alone is taken.
+    /// A `mu` on a joint a loop moves is refused by name; its drag alone is
+    /// taken.
     #[test]
     fn a_mu_on_a_looped_joint_is_refused_and_its_drag_taken() {
         let joints = |entry: &str| {
             let entry = entry.to_string();
             move |t: String| {
-                // version 19's layout: `joints` beside `cords` at the top level (rung AN.6)
+                // version 19's layout: `joints` beside `cords` at the top level (2.0.0)
                 assert!(t.contains(r#""cords": ["#));
                 t.replace(
                     r#""cords": ["#,
@@ -807,10 +802,9 @@ pub(crate) mod tests {
     }
 
     /// A slot whose axis lies along its line has no direction normal to
-    /// both, so no row: refused by name at its axis (W.2's verify note 4:
-    /// the reader takes it, both vectors being non-zero; rung W.3's build
-    /// refuses it).  The slot's `axis` is made its own `line_dir`, as the
-    /// scene's text has it.
+    /// both, so no row: refused by name at its axis (the reader takes it,
+    /// both vectors being non-zero; the loop's build refuses it).  The
+    /// slot's `axis` is made its own `line_dir`, as the scene's text has it.
     #[test]
     fn a_slot_whose_axis_is_along_its_line_is_refused() {
         let along = |t: String| {
