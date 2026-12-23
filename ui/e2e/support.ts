@@ -29,11 +29,11 @@ export const OUT = path.join(REPO, "out", "e2e");
 /** The binary: INVOLVE_BIN, else the release build (it carries the app). */
 export const BINARY = process.env.INVOLVE_BIN ?? path.join(REPO, "target", "release", "involve");
 
-/** Rung AN.2 (2.0.0, item 1): the eight scenes 1.27.0 shipped packed as
+/** Since 2.0.0, the eight scenes 1.27.0 shipped packed as
  *  `examples/<name>.iscene`, each by its one hand-edited source.  The
  *  committed folder left the repository; `involve pack SOURCE/scene.json
- *  --name NAME` gives the very file it held (measured on all eight at the
- *  rung), so a spec that read the shipped scene reads it packed from its
+ *  --name NAME` gives the very file it held (measured on all eight in
+ *  2.0.0), so a spec that read the shipped scene reads it packed from its
  *  source by the binary under test (`shippedScene`). */
 export const SHIPPED_SOURCES: Readonly<Record<string, string>> = {
   capstan: "tests/golden/T1/capstan_180_mu0.3_x1.01",
@@ -76,23 +76,23 @@ export function samplesPresent(): string[] {
   return SAMPLE_NAMES.filter((n) => fs.existsSync(path.join(SAMPLE_ROOT, n, "trajectory.npz")));
 }
 
-/** Rung AE.4 (issue 0005): the margin a bound measured on CI's runner is
- *  given over that measurement.  The owner's ruling on 2026-12-08 (Q3):
- *  the runner's bounds are its measurement times this one margin, derived
+/** 1.21.0 (issue 0005): the margin a bound measured on CI's runner is
+ *  given over that measurement.  Decided on 2026-12-08: the runner's
+ *  bounds are its measurement times this one margin, derived
  *  in the code; the development machine's bounds stay as they were, so a
  *  regression there still fails. */
 export const RUNNER_MARGIN = 1.5;
 
 /** Whether this run is on CI's runner: GitHub Actions sets `CI=true` on
- *  every job (Playwright's own config idiom reads the same variable).
- *  Rung AE.4. */
+ *  every job (Playwright's own config idiom reads the same variable)
+ *  (1.21.0). */
 export const ON_RUNNER = !!process.env.CI && process.env.CI !== "false" && process.env.CI !== "0";
 
-/** A bound per host (rung AE.4): `dev` on the development machine,
+/** A bound per host (1.21.0): `dev` on the development machine,
  *  `runner` on CI's runner, where the spec derives `runner` as the runner's
  *  own measurement of the one quantity the bound holds times
  *  {@link RUNNER_MARGIN}: one call, and one measured constant, per
- *  measurement (rung AG.6a, issue 0013: one constant binding two
+ *  measurement (1.22.0, issue 0013: one constant binding two
  *  measurements of different cost failed on the runner).  The run each
  *  measurement came from is named beside its constant in the spec.  The bound in force and the host it was chosen
  *  for are returned for the test's log line; there is no retry.  Refuses
@@ -263,7 +263,7 @@ function parseNpy(b: Buffer): NpyArray {
 export class Npz {
   readonly arrays = new Map<string, NpyArray>();
   /** A .npz file, or with `member` the .npz of that name inside a zip
-   *  container (an .isim: rung N.3 reads a run's tendon.npz from one). */
+   *  container (an .isim: the viewer reads a run's tendon.npz from one since 1.1.0). */
   constructor(file: string, member?: string) {
     let buf = fs.readFileSync(file);
     if (member !== undefined) {
@@ -295,7 +295,8 @@ export class Npz {
 /** A float as float32 rounds it (the server's frames are float32). */
 export const f32 = Math.fround;
 
-/** Python's f"{x:.6g}" for the magnitudes the tests write (1e-4 <= |x| < 1e6). */
+/** Six significant digits, shortest form, as the format's first writer printed them
+ *  (`%.6g`), for the magnitudes the tests write (1e-4 <= |x| < 1e6). */
 export function g6(x: number): string {
   return String(Number(x.toPrecision(6)));
 }
@@ -335,7 +336,7 @@ export function quatRotate(q: number[], v: number[]): number[] {
 
 /** A screenshot of the app as it is (the dark theme: the suite runs in
  *  it, playwright.config.ts) to `file`, and the same screen in the light
- *  theme beside it, `<name>.light.png` (rung N.7: every screen of the suite
+ *  theme beside it, `<name>.light.png` (1.1.0: every screen of the suite
  *  captured in both themes).  The light one is drawn through the app's
  *  test hook `showTheme`, which recolours the page and the 3-D view and
  *  keeps nothing; the theme is put back before this returns, so the test
@@ -357,7 +358,7 @@ export async function shoot(page: import("@playwright/test").Page, file: string)
   return first;
 }
 
-/** The workbench shell's views (rung M.1), by the test hook's names, and
+/** The workbench shell's views (1.2.0), by the test hook's names, and
  *  each one's icon on the activity bar. */
 export const VIEW_ICON = { files: "#filesToggle", bodies: "#componentsToggle", controls: "#controlsToggle", settings: "#settingsOpen" } as const;
 
@@ -372,10 +373,10 @@ export async function showView(page: import("@playwright/test").Page, id: keyof 
   else await page.click(VIEW_ICON[id]);
 }
 
-/** Rung W.7 (1.13.0): the ladder's crank and slider with its pin made a
+/** 1.13.0: the ladder's crank and slider with its pin made a
  *  slot (the slider's origin held on the rod's line through the rod's end,
  *  along the rod), as crates/viewer/tests/pins.rs' `slotted` builds it
- *  (W.4's variant), an eighth of its stroke: the one slot the e2e suite
+ *  (1.13.0's variant), an eighth of its stroke: the one slot the e2e suite
  *  runs (no slot scene is a file of the repository). */
 export function slottedCrank(): string {
   const s = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "cases", "crank_slider", "scene.json"), "utf8"));
@@ -387,7 +388,7 @@ export function slottedCrank(): string {
   return JSON.stringify(s, null, 1);
 }
 
-/** Rung W.7: the ladder's parallelogram with its crank turned at a steady
+/** 1.13.0: the ladder's parallelogram with its crank turned at a steady
  *  2 rad/s for a second, through its flat pose at a quarter turn (a change
  *  point): crates/involve/tests/outputs.rs'
  *  `a_change_point_is_one_loop_singular_row` variant, whose one
@@ -405,10 +406,10 @@ export function parallelogramThrough(pinName?: string): string {
   return JSON.stringify(s, null, 1);
 }
 
-/** Rung W.7, attempt 3's verifier: how far (CSS px) any value of the
- *  Events list's row `k` reaches past its row's content edge, 0 when every
- *  value ends inside it.  loop_singular's sentence, kept on one line, was
- *  cut at the 1400 px column's edge ("…, on Couple"); a kind's sentence
+/** How far (CSS px) any value of the Events list's row `k` reaches past
+ *  its row's content edge, 0 when every value ends inside it.
+ *  loop_singular's sentence, kept on one line, was cut at the 1400 px
+ *  column's edge in 1.13.0 ("…, on Couple"); a kind's sentence
  *  wraps between its words (events.ts rowParts, style.css .event-sentence).
  *  Each line box of each value is measured (getClientRects), so a value
  *  wrapped onto two lines is measured on both. */
@@ -424,8 +425,8 @@ export async function eventRowOverflow(page: import("@playwright/test").Page, k:
   }, k);
 }
 
-/** Rung AH.5 (1.23.0): the turning parts' fixture (fixtures/turning.json:
- *  every display field of item 3 given), read by coupling, pin, screw and
+/** 1.23.0: the turning parts' fixture (fixtures/turning.json:
+ *  every display field given), read by coupling, pin, screw and
  *  shell specs. */
 export const TURNING = path.join(REPO, "ui", "e2e", "fixtures", "turning.json");
 
@@ -474,7 +475,7 @@ export async function openRun(page: import("@playwright/test").Page, url: string
   if (err) throw new Error(`${id}: ${String(err)}`);
 }
 
-/** Rung AH.9 (1.23.0): the shapes fixture (fixtures/shapes.json): a
+/** 1.23.0: the shapes fixture (fixtures/shapes.json): a
  *  car and a counterweight over a fixed sheave under a beam, every body
  *  drawn from the box or cylinder its scene gives it, no mesh file. */
 export const SHAPES = path.join(REPO, "ui", "e2e", "fixtures", "shapes.json");
@@ -510,11 +511,11 @@ export async function shapesServed(edit: (scene: any) => void = () => {}): Promi
   };
 }
 
-/** Rung AH.6 (1.23.0): the showing fixture (fixtures/showing.json): for
+/** 1.23.0: the showing fixture (fixtures/showing.json): for
  *  each docs example it names, the display fields laid on its scene, each
  *  under the path of the entry it is laid on ("" the scene itself, "a.b.0"
  *  `a.b[0]`).  The examples stay the docs' own files (a fact in one place):
- *  17-latch's stop's `depth` and `color` (and since rung AN.8 its `draw:
+ *  17-latch's stop's `depth` and `color` (and since 2.0.0 its `draw:
  *  true`, so its blocks stay drawn on its meshed bodies for the specs that
  *  read them; the example as it is shows the default, `exampleServed`) and
  *  its contact's `color`, 20-belt's
@@ -522,7 +523,7 @@ export async function shapesServed(edit: (scene: any) => void = () => {}): Promi
 export const SHOWING = path.join(REPO, "ui", "e2e", "fixtures", "showing.json");
 
 /** A scene's text with `edit` applied to its parsed form, written back as JSON.
- *  Rung AN.6 (attempt 4): a variant made by string replacement silently became
+ *  In 2.0.0 a variant made by string replacement silently became
  *  its source when the migration reformatted the file; an edit through here
  *  throws when it changes nothing, and `edit` itself throws when the value it
  *  replaces is not where it expects it. */
@@ -550,8 +551,8 @@ export function showingScene(name: string): Record<string, unknown> {
   return sc;
 }
 
-/** Rung AN.8 (2.0.0's item 4): a docs example as it is (no field laid on
- *  it: what a maker opens), or a ladder case's scene (`from` "cases"),
+/** A docs example as it is (no field laid on it: what a maker opens,
+ *  drawn by the viewer's defaults; 2.0.0), or a ladder case's scene (`from` "cases"),
  *  served as `showingServed` serves the showing fixture's. */
 export async function exampleServed(name: string, from: "examples" | "cases" = "examples"): Promise<{ url: string; run: string; alone: string; scene: Record<string, any>; stop: () => Promise<void> }> {
   const src = from === "examples" ? path.join(REPO, "docs", "examples", name) : path.join(REPO, "tests", "cases", name);

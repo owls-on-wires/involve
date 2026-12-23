@@ -1,7 +1,7 @@
-// Colours from the scene (rung F.9, 1.7.0, item 13's app half): a scene
-// may give a body, a cable and a spring its own `color` (rung F.3, served
-// with `looks=1`, F.4), and the viewer draws it as given (question 5 ruled
-// (a)).  On fixtures/colour.json (some elements coloured, some not, each
+// Colours from the scene (1.7.0, the viewer's half): a scene may give a
+// body, a cable and a spring its own `color` (served with `looks=1`), and
+// the viewer draws it as given, never adjusting a colour that would vanish
+// against a background (its marks adapt instead).  On fixtures/colour.json (some elements coloured, some not, each
 // kind both ways), run and as a scene alone:
 //
 // - each body drawn in its scene colour, else its kind's, and its row's
@@ -52,7 +52,7 @@ test.beforeAll(async () => {
     fs.copyFileSync(COLOUR, path.join(tmp, d, "scene.json"));
   }
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
-  // attempt 3's lost marks (its verifier's defect 1): the fixture's two
+  // the marks once lost (1.7.0): the fixture's two
   // cables in black and white, the colours where neither ink nor paper
   // stood off both the cord and the background, and the paper (the
   // background's own colour) hid the selected cord
@@ -301,7 +301,7 @@ test("a cable's marks are measured on its cord as drawn: the event's sleeve and 
   }
 });
 
-test("a black and a white cable selected, far and close, both themes: the sleeve is never the paper and the cord's middle is not the background (attempt 3's lost marks)", async ({ browser }) => {
+test("a black and a white cable selected, far and close, both themes: the sleeve is never the paper and the cord's middle is not the background (marks once lost to the paper)", async ({ browser }) => {
   const l = await looks(ids.bw);
   const colours = l.cables.map((c) => c.color);
   expect(colours, "the variant's cables").toEqual(["#000000", "#ffffff"]);
@@ -342,7 +342,7 @@ test("a black and a white cable selected, far and close, both themes: the sleeve
           const hex = "#" + px.map((v) => v.toString(16).padStart(2, "0")).join("");
           console.log(`${theme} ${where}: the ${colours[j]} cable as a ${m.under.drawn}, its sleeve ${sel.colour} (${sel.chosen}, opacity ${sel.opacity}); the cord's middle drawn ${hex}, ${contrast(hex, pal.background).toFixed(2)}:1 off the background`);
           // opaque, the middle is the sleeve's colour, which stands
-          // BOX_MIN_CONTRAST off the background (attempt 3 drew the paper
+          // BOX_MIN_CONTRAST off the background (the paper was once drawn
           // there: 255,255,255 on the light theme's 244,245,247)
           if (sel.opacity === 1) expect(contrast(hex, pal.background), `${theme} ${where} ${colours[j]}`).toBeGreaterThanOrEqual(BOX_MIN_CONTRAST);
           if (where === "close" && theme === "dark") await p.shot(`bw-cable${j}-selected-close`);

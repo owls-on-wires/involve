@@ -1,6 +1,7 @@
-// Rung M.6's first fix round (1.2.0's record, "M.6, walk 1" and "M.6,
-// fix round 1"): the stranger's walk 1 found, among fourteen things, these
-// in the viewer, each held here on the runs it saw them on:
+// What a stranger's walks through the viewer found in 1.2.0, each held
+// here on the runs it was seen on; the numbers are the walk's own, and the
+// tests' titles cite them.  The first walk found, among fourteen things,
+// these in the viewer:
 //
 // 7. Words cut: the speed menu read "1/100 slow mo..." on every run at
 //    1400 px, and at Large (115 %) text the clock's frame counter was cut
@@ -14,8 +15,7 @@
 // 11. A mistyped run address said the run "was moved or deleted" and the
 //    column stayed on View: it says "no run named ..." and opens Files.
 //
-// Its second fix round, after the stranger's walk 2 (the record's "M.6,
-// walk 2" and "M.6, fix round 2"):
+// The stranger's second walk:
 //
 // walk 2's 1. On the examples' faults run, framing the route_through_body
 //    event (lift's segment 0 and the Frame body: mast, arm, brace and
@@ -23,8 +23,7 @@
 //    the span that runs into the brace was never shown.  It is framed on
 //    the sleeved segment; the body's box stays drawn.
 //
-// Its third fix round, after the stranger's walk 3 (the record's "M.6,
-// walk 3" and "M.6, fix round 3"):
+// The third walk:
 //
 // walk 3's 2. A scene that `check` refuses (typo3.json, a joint's "muu")
 //    was listed as a scene and refused only once opened, under "This run
@@ -38,8 +37,7 @@
 //    s"): as the clock writes them.
 // walk 3's 6. Export's "with panels" box sat above its words' middle.
 //
-// Its fourth fix round, after the stranger's walk 4 (the record's "M.6,
-// walk 4" and "M.6, fix round 4"):
+// The fourth walk:
 //
 // walk 4's 3. The chosen event was not marked in the Events list (no
 //    highlight, no aria state): its row carries aria-current and the
@@ -74,7 +72,7 @@ test.beforeAll(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-m6-"));
   // each run in a folder of its own name, as involve-examples' out/ is
   // (the walk served that folder and read "relay/relay")
-  // (and the examples' faults run, walk 2's finding 1: it fires its
+  // (and the examples' faults run, walk 2's 1 above: it fires its
   // monitors and exits non-zero, writing its .isim)
   for (const n of ["relay", "counterweight", "faults"]) {
     const dir = path.join(tmp, n);
@@ -468,7 +466,7 @@ test("walk 3, 3 and 5: events at one time share a mark that chooses each in turn
       expect(await note()).toMatch(new RegExp(`^event: 0 ms  ${want}`));
     }
     await p.shot("walk3_3_shared_mark");
-    // finding 5: the events' rows, the line and the track's value as the clock
+    // walk 3's 5: the events' rows, the line and the track's value as the clock
     const rows = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item b')].map((e) => e.textContent)");
     expect(rows).toEqual(["0 ms", "0 ms", "10 ms", "50 ms", "50 ms", "140 ms"]);
     await p.page.locator('#eventMarks > button[data-events="2"]').click();

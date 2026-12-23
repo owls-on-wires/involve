@@ -1,8 +1,8 @@
 // Cables and springs selectable as bodies are, the selection shown in the
-// side column (rung F.8, 1.7.0; the goal's item 5).
+// side column (1.7.0).
 //
-// The record of what happened before (rung F.8's report, a throwaway spec
-// run against 7cb4c598's binary): a click in the view or on the row chose
+// What happened before (measured in 1.7.0 by a throwaway spec run
+// against 7cb4c598's binary): a click in the view or on the row chose
 // a body; a click on a cord, a spring, a cable's row or a spring's row
 // chose nothing; a turn on a drum chose the drum; a double-click chose the
 // body under it and fixed the pivot; an event's Frame chose nothing; a
@@ -29,32 +29,32 @@
 //   example's route_through_body names its cord; a copy of the spring
 //   fixture whose hang passes its travel fires spring_travel);
 // - a double-click fixes the pivot and selects nothing;
-// - rung L.1 (1.8.0), the pick: what is drawn nearest under the pointer
+// - 1.8.0, the pick: what is drawn nearest under the pointer
 //   is what a click chooses, cords included (pick.ts).  The top body wins
 //   over one behind it at opacity 1, 0.35 and 0.05 (at 0 the one behind);
 //   a cord behind a body at 0.35 is not picked until the body is hidden,
 //   then it is (1.7.1 picked the cord through the body); a turn wound on
 //   the drum, seen, still chooses the drum.  On the relay fixture.
-// - rung L.2 (1.8.0's item 2): a click or a tap on the background lets
+// - 1.8.0: a click or a tap on the background lets
 //   the selection go (until then it changed nothing); an orbit and a pan
 //   (a drag past TAP_PIXELS) keep it, the ruler's clicks keep it, and a
 //   double-click (a double tap) on the background keeps it and fixes the
 //   pivot at the model's centre.  The second click on the chosen element
 //   and Escape still let go.  By mouse at 1400 x 900 and by touch at
 //   360 x 740 (selection.ts, clickSelection).
-// - rung L.3 (1.8.0's item 3): the selection popup for a body (popup.ts).
+// - 1.8.0: the selection popup for a body (popup.ts).
 //   A body clicked brings it up beside the pointer (up and right; above
 //   the tap, centred, by touch), its name, its opacity slider and its show
 //   box bound to its row's both ways and kept across a reload (the
-//   opacity by name, ruling 5 (a)); Hide hides the body and lets go, its
+//   opacity by the body's name in the view's memory); Hide hides the body and lets go, its
 //   row's box brings it back; it goes on Escape, a click on the
 //   background, the card's x and a second click, and comes back on the
 //   next pick; it follows its part through an orbit; the keyboard reaches
 //   it (the first Tab), its controls named; chosen from its row (or the
 //   hook), it sits at the box's top-right on screen.  The placement at
 //   1400 x 860, 1000 x 700 and 360 x 740 is logged and written to
-//   out/e2e/selection/L3_placement.txt for the record.
-// - rung J.7 (1.9.0): a twisted segment is selected as its cord, which
+//   out/e2e/selection/L3_placement.txt.
+// - 1.9.0: a twisted segment is selected as its cord, which
 //   carries it (components.ts CARRIED): from the view (a click on its tube,
 //   a tap at 360 x 740), from its cord's row and from its twist_slack
 //   event's Frame, each giving `cable:0`, its tube marked by a see-through
@@ -89,13 +89,13 @@ const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 /** The shipped faults scene, packed from its source (support.ts `shippedScene`). */
 const FAULTS = (): string => shippedScene("faults");
 const RELAY = path.join(REPO, "ui", "e2e", "fixtures", "relay.iscene");
-/** Rung U.7: the ladder's gear train and its backlash pair. */
+/** 1.12.0: the ladder's gear train and its backlash pair. */
 const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
 const BACKLASH = path.join(REPO, "tests", "cases", "coupling_backlash", "scene.json");
-/** Rung W.7: the ladder's four-bar, and its parallelogram driven through
+/** 1.13.0: the ladder's four-bar, and its parallelogram driven through
  *  its flat pose (support.ts parallelogramThrough: its loop_singular). */
 const FOURBAR = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
-/** Rung X.7: the ladder's lead screw and its torsion lid, and the lid laid
+/** 1.14.0: the ladder's lead screw and its torsion lid, and the lid laid
  *  at its rest with a travel it passes (its spring_travel). */
 const LIFT = path.join(REPO, "tests", "cases", "screw_lift", "scene.json");
 const LID = path.join(REPO, "tests", "cases", "torsion_lid", "scene.json");
@@ -134,7 +134,7 @@ test.beforeAll(async () => {
   hang.max_length = 0.05;
   fs.writeFileSync(path.join(tmp, "travel", "scene.json"), JSON.stringify(scene, null, 2));
   fs.copyFileSync(FAULTS(), path.join(tmp, "faults", "faults.iscene"));
-  // attempt 2 of rung F.8 (the verifier's probe): the faults example with
+  // a case found in 1.7.0: the faults example with
   // a spring named as each of its bodies and its cords (a name is unique
   // only within its kind; validate.rs, duplicate), each on a fixed body to
   // the world, so the run's events are the example's: Frame on an event
@@ -313,7 +313,7 @@ test("a cable: chosen from the view and from its row, marked, read out, plotted 
     expect(rowsOf(s, "cable")).toEqual([0]);
     expect(rowsOf(s, "body")).toEqual([]);
     // marked in the view: the sleeve, the theme's selection colour as
-    // measured on the cord as drawn (rung F.9, theme.ts cordMarks: on its
+    // measured on the cord as drawn (1.7.0, theme.ts cordMarks: on its
     // blend, a fallback candidate where no step shows), at least MARK_SLEEVE_PX
     // across where the cord is thinner
     expect(s.chosen?.kind).toBe("cable");
@@ -458,7 +458,7 @@ test("a scene alone: a cable and a spring read out with what a scene has (length
     expect(t).toContain("side (spring)");
     expect(t).toContain("k: 20 N/m, rest length 50.00 mm");
     // with a rest length, the force the lay implies, k (L - L0), said so
-    // (rung F.8, attempt 3): derived from the card's own length and k
+    // (1.7.0): derived from the card's own length and k
     const laid = /length as laid: ([0-9.]+) mm/.exec(t);
     expect(laid, "the spring's length as laid").not.toBeNull();
     const f = 20 * (Number(laid![1]) / 1000 - 0.05);
@@ -569,7 +569,7 @@ test("an event's Frame selects the cord or the spring it names, and reveals its 
         const T = await p.ev<number>(`Math.max(...window.__involve.viewer.current.cables[${j}].tension)`);
         expect(T, "a loaded cord").toBeGreaterThan(0);
         expect(Math.abs(si(tLine) - T)).toBeLessThanOrEqual(place(tLine) / 2 + Math.abs(T) * 1e-6);
-        // attempt 2 of rung F.8 (the verifier's probe): its box unticked,
+        // a case found in 1.7.0: its box unticked,
         // the card's length goes with the laid rope ("-"), at this frame
         // and the next; ticked again, the length comes back, at once
         const lengthLine = async (): Promise<string> => (await p.ev<string[]>("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)")).find((l) => l.startsWith("length"))!;
@@ -599,7 +599,7 @@ test("an event's Frame selects the cord or the spring it names, and reveals its 
 });
 
 test("an event's Frame never selects a spring that only shares a name with its body or its cord", async ({ browser }) => {
-  // attempt 2 of rung F.8: eventSelection matched every part of `where`
+  // in 1.7.0 eventSelection once matched every part of `where`
   // against the springs' names, so Frame on a joint's event at body B
   // selected a spring named B, and a cord's event the spring named as
   // the cord.  Every event of the run framed in turn: a cord's selects its
@@ -627,7 +627,7 @@ test("an event's Frame never selects a spring that only shares a name with its b
       const mark = (await p.ev<any>("window.__involve.eventMark()")).mark;
       const key = (await p.sel()).key as string;
       seen.push(`${evs[k]}: ${key || "nothing"}`);
-      // a stop's event chooses its stop (rung AH.1), a cord's its cord
+      // a stop's event chooses its stop (1.23.0), a cord's its cord
       expect(key, `${evs[k]}: Frame's selection`).toBe(mark && mark.stop !== undefined ? `stop:${mark.stop}` : mark && mark.cable !== null ? `cable:${mark.cable}` : "");
     }
     console.log(`named after bodies and cords: ${seen.join(" | ")}`);
@@ -696,7 +696,7 @@ test("screenshots: a cable and a spring selected, in both themes, at 1400 and 36
   }
 });
 
-// ---- rung L.1: the pick takes what is seen ------------------------------------
+// ---- 1.8.0: the pick takes what is seen ------------------------------------
 
 /** Every 6th pixel of the view's canvas where the canvas is what the
  *  pointer is over (no panel on it), with the body the ray meets first. */
@@ -708,7 +708,7 @@ const FRONT_JS = `(() => {
   return out;
 })()`;
 
-test("L.1: the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 0 the one behind", async ({ browser }) => {
+test("the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 0 the one behind", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.relay, 130);
@@ -734,7 +734,7 @@ test("L.1: the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 
     }
     expect(found, "a body in front of another in the relay's view").not.toBeNull();
     const { at, front, behind } = found!;
-    console.log(`L.1: ${names[front]} in front of ${names[behind]} at (${at.x}, ${at.y})`);
+    console.log(`the top body: ${names[front]} in front of ${names[behind]} at (${at.x}, ${at.y})`);
     await showView(p.page, "bodies");
     const slider = p.page.locator("#bodyList .component-opacity").nth(front);
     for (const o of ["1", "0.35", "0.05"]) {
@@ -749,7 +749,7 @@ test("L.1: the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 
       if (o === "0.35") await p.shot("L1_top_body_035");
       await p.ev("window.__involve.select(null)");
     }
-    // at 0 it is not drawn, and the body behind is reached (rung M.5, kept)
+    // at 0 it is not drawn, and the body behind is reached (1.2.0, kept)
     await slider.fill("0");
     await p.frames();
     await p.click(at);
@@ -760,7 +760,7 @@ test("L.1: the top body wins over one behind it at opacity 1, 0.35 and 0.05; at 
   }
 });
 
-test("L.1: a cord behind a body at 0.35 is not picked until the body is hidden, then it is", async ({ browser }) => {
+test("a cord behind a body at 0.35 is not picked until the body is hidden, then it is", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.relay, 130);
@@ -782,7 +782,7 @@ test("L.1: a cord behind a body at 0.35 is not picked until the body is hidden, 
     })()`);
     expect(found, "a cord behind a body in the relay's view").not.toBeNull();
     const { at, cable, body } = found!;
-    console.log(`L.1: ${cables[cable]} behind ${names[body]} at (${at.x}, ${at.y})`);
+    console.log(`a cord behind a body: ${cables[cable]} behind ${names[body]} at (${at.x}, ${at.y})`);
     await showView(p.page, "bodies");
     await p.page.locator("#bodyList .component-opacity").nth(body).fill("0.35");
     await p.frames();
@@ -811,7 +811,7 @@ test("L.1: a cord behind a body at 0.35 is not picked until the body is hidden, 
   }
 });
 
-test("L.1: a turn wound on the drum, seen, still chooses the drum", async ({ browser }) => {
+test("a turn wound on the drum, seen, still chooses the drum", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.relay, 130);
@@ -838,7 +838,7 @@ test("L.1: a turn wound on the drum, seen, still chooses the drum", async ({ bro
     await p.page.mouse.move(at.x, at.y);
     await p.page.waitForTimeout(150);
     const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
-    console.log(`L.1: a turn at (${at.x}, ${at.y}): "${tip.text}"`);
+    console.log(`a turn on the drum at (${at.x}, ${at.y}): "${tip.text}"`);
     expect(tip.text).toContain(`wound on ${names[drum]}`);
     expect(tip.text).toContain(`click: chooses ${names[drum]}`);
     await p.click(at);
@@ -850,7 +850,7 @@ test("L.1: a turn wound on the drum, seen, still chooses the drum", async ({ bro
   }
 });
 
-// ---- rung L.2: a click on the background lets go ------------------------------
+// ---- 1.8.0: a click on the background lets go ------------------------------
 
 /** Every 12th pixel of the canvas, where the canvas is what the pointer is
  *  over, with what a click there chooses (main.ts's pickAt: the hook) and
@@ -912,12 +912,12 @@ async function steady(p: Page): Promise<void> {
 const poseJs = "(() => { const v = window.__involve.viewer; return [...v.camera.position.toArray(), ...v.controls.target.toArray()]; })()";
 const moved = (a: number[], b: number[]): number => Math.max(...a.map((x, i) => Math.abs(x - b[i]!)));
 
-test("L.2: by mouse, a click on the background lets go; an orbit, a pan, the ruler's clicks and a double-click on the background keep it", async ({ browser }) => {
+test("by mouse, a click on the background lets go; an orbit, a pan, the ruler's clicks and a double-click on the background keep it", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.run);
     const { on, bg } = await places(p, "cable:0");
-    console.log(`L.2 mouse: cable:0 at (${on.x}, ${on.y}), the background at (${bg.x}, ${bg.y})`);
+    console.log(`by mouse: cable:0 at (${on.x}, ${on.y}), the background at (${bg.x}, ${bg.y})`);
     await p.click(on);
     expect((await p.sel()).key, "a click on the cord chooses it").toBe("cable:0");
     await p.click(bg);
@@ -1002,7 +1002,7 @@ test("L.2: by mouse, a click on the background lets go; an orbit, a pan, the rul
   }
 });
 
-test("L.2: by touch, a tap on the background lets go; a one-finger orbit, a two-finger pan, the ruler's taps and a double tap on the background keep it", async ({ browser }) => {
+test("by touch, a tap on the background lets go; a one-finger orbit, a two-finger pan, the ruler's taps and a double tap on the background keep it", async ({ browser }) => {
   const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
   try {
     await p.open(ids.run);
@@ -1033,7 +1033,7 @@ test("L.2: by touch, a tap on the background lets go; a one-finger orbit, a two-
       await p.frames();
     };
     let at = await places(p, "cable:0");
-    console.log(`L.2 touch: cable:0 at (${at.on.x}, ${at.on.y}), the background at (${at.bg.x}, ${at.bg.y})`);
+    console.log(`by touch: cable:0 at (${at.on.x}, ${at.on.y}), the background at (${at.bg.x}, ${at.bg.y})`);
     await tap(at.on);
     expect((await p.sel()).key, "a tap on the cord chooses it").toBe("cable:0");
     await p.shot("L2_touch_cable_chosen");
@@ -1099,7 +1099,7 @@ test("L.2: by touch, a tap on the background lets go; a one-finger orbit, a two-
   }
 });
 
-// ---- rung L.3: the selection popup for a body ---------------------------------
+// ---- 1.8.0: the selection popup for a body ---------------------------------
 
 /** The popup as the hook reports it (main.ts, popup()). */
 type Popup = { open: boolean; seen: boolean; key: string; anchor: string | null; pointer: string | null; at: Pt | null; rect: { x: number; y: number; w: number; h: number }; title: string; opacity: number | null; opacityText: string; shown: boolean; labels: string[]; focusIn: boolean };
@@ -1145,7 +1145,7 @@ const BOX_CORNER_JS = `(() => {
   return { x, y };
 })()`;
 
-/** The popup's place beside its anchor, as the record states it: by mouse,
+/** The popup's place beside its anchor, as decided in 1.8.0: by mouse,
  *  up and right of it (its left edge POPUP_GAP_PX right, its bottom the
  *  gap above), or flipped to the other side; by touch, centred above it
  *  (or below), slid to stay in; never over the anchor, inside the seen
@@ -1183,7 +1183,7 @@ async function reloaded(p: Page): Promise<void> {
   await p.page.waitForTimeout(300);
 }
 
-test("L.3: a body clicked brings up the popup beside the pointer; its slider and box are the row's both ways; Hide hides and lets go; it goes on Escape, the background, the card's x and a second click, and returns on the next pick", async ({ browser }) => {
+test("a body clicked brings up the popup beside the pointer; its slider and box are the row's both ways; Hide hides and lets go; it goes on Escape, the background, the card's x and a second click, and returns on the next pick", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.run);
@@ -1205,7 +1205,7 @@ test("L.3: a body clicked brings up the popup beside the pointer; its slider and
     expect(pop.opacityText).toBe("100%");
     expect(pop.shown).toBe(true);
     expect(pop.labels).toEqual(["Weight opacity", "show Weight", "Hide Weight"]);
-    await besideAnchor(p, "L.3 1400 x 900 click", pop, on, "mouse");
+    await besideAnchor(p, "a click at 1400 x 900", pop, on, "mouse");
     await p.shot("L3_body_popup_click");
     // its slider moves the row's and the drawn opacity
     await showView(p.page, "bodies");
@@ -1233,7 +1233,7 @@ test("L.3: a body clicked brings up the popup beside the pointer; its slider and
     expect(await p.ev<boolean>(`window.__involve.viewer.bodies[${w}].visible`)).toBe(true);
     await row.locator("input[type=checkbox]").uncheck();
     expect((await popupOf(p)).shown, "and unticked by it").toBe(false);
-    // both survive a reload (ruling 5 (a): the opacity by name)
+    // both survive a reload (the opacity kept by the body's name)
     await p.page.locator("#popupOpacity").fill("0.35");
     await p.frames();
     const kept = await p.ev<string>("sessionStorage.getItem('involve.view')");
@@ -1299,7 +1299,7 @@ test("L.3: a body clicked brings up the popup beside the pointer; its slider and
   }
 });
 
-test("L.3: the popup follows its part through an orbit (an orbit keeps the selection), and is named and reached by the keyboard", async ({ browser }) => {
+test("the popup follows its part through an orbit (an orbit keeps the selection), and is named and reached by the keyboard", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(ids.run);
@@ -1321,7 +1321,7 @@ test("L.3: the popup follows its part through an orbit (an orbit keeps the selec
     expect((await p.sel()).key, "an orbit keeps the selection").toBe(`body:${w}`);
     expect(after.open, "and the popup").toBe(true);
     expect(Math.hypot(after.at!.x - before.at!.x, after.at!.y - before.at!.y), "the anchor moved with the view").toBeGreaterThan(2);
-    if (after.seen) await besideAnchor(p, "L.3 after an orbit", after, after.at!, "mouse");
+    if (after.seen) await besideAnchor(p, "after an orbit", after, after.at!, "mouse");
     // the keyboard: the first Tab moves into the popup, its controls named
     // (the points found again in the view the orbit left)
     const q = await places(p, `body:${w}`);
@@ -1357,7 +1357,7 @@ test("L.3: the popup follows its part through an orbit (an orbit keeps the selec
   }
 });
 
-test("L.3: chosen from its row (or the hook), the popup sits at the box's top-right on screen", async ({ browser }) => {
+test("chosen from its row (or the hook), the popup sits at the box's top-right on screen", async ({ browser }) => {
   for (const [vw, vh] of [
     [1400, 900],
     [360, 740],
@@ -1377,14 +1377,14 @@ test("L.3: chosen from its row (or the hook), the popup sits at the box's top-ri
       expect(pop.anchor).toBe("box");
       const corner = await p.ev<Pt>(BOX_CORNER_JS);
       expect(pop.seen, `${vw}: seen`).toBe(true);
-      await besideAnchor(p, `L.3 ${vw} x ${vh} from the row`, pop, corner, "mouse");
+      await besideAnchor(p, `chosen from the row at ${vw} x ${vh}`, pop, corner, "mouse");
       // and by the hook (as a test or the console chooses)
       await p.ev("window.__involve.select(null)");
       expect((await popupOf(p)).open).toBe(false);
       await p.ev(`window.__involve.select(${w})`);
       pop = await popupOf(p);
       expect(pop.anchor).toBe("box");
-      await besideAnchor(p, `L.3 ${vw} x ${vh} by the hook`, pop, await p.ev<Pt>(BOX_CORNER_JS), "mouse");
+      await besideAnchor(p, `chosen by the hook at ${vw} x ${vh}`, pop, await p.ev<Pt>(BOX_CORNER_JS), "mouse");
       if (vw > 1000) {
         // the column opened over the box: the popup hidden while its part
         // is under the column, kept, and seen again when it closes
@@ -1405,7 +1405,7 @@ test("L.3: chosen from its row (or the hook), the popup sits at the box's top-ri
   }
 });
 
-test("L.3: by touch at 360 x 740, a tap on a body brings the popup up above the tap, centred and clamped; a tap on the background lets it go", async ({ browser }) => {
+test("by touch at 360 x 740, a tap on a body brings the popup up above the tap, centred and clamped; a tap on the background lets it go", async ({ browser }) => {
   const p = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
   try {
     await p.open(ids.run);
@@ -1418,7 +1418,7 @@ test("L.3: by touch at 360 x 740, a tap on a body brings the popup up above the 
     const pop = await popupOf(p);
     expect(pop.open && pop.key === `body:${w}`, "a tap brings it up").toBe(true);
     expect(pop.pointer).toBe("touch");
-    await besideAnchor(p, "L.3 360 x 740 tap", pop, on, "touch");
+    await besideAnchor(p, "a tap at 360 x 740", pop, on, "touch");
     // its controls large enough for a finger (the coarse pointer's 32 px)
     const hide = await p.page.locator("#popupHide").boundingBox();
     expect(hide!.height, "Hide's height").toBeGreaterThanOrEqual(32);
@@ -1437,7 +1437,7 @@ test("L.3: by touch at 360 x 740, a tap on a body brings the popup up above the 
   }
 });
 
-test("L.3: placement measured at 1400 x 860, 1000 x 700 and 360 x 740, by a click (a tap at 360) and from the row, in the record", async ({ browser }) => {
+test("placement measured at 1400 x 860, 1000 x 700 and 360 x 740, by a click (a tap at 360) and from the row, logged and written to a file", async ({ browser }) => {
   const lines: string[] = [];
   for (const [vw, vh] of [
     [1400, 860],
@@ -1483,7 +1483,7 @@ test("L.3: placement measured at 1400 x 860, 1000 x 700 and 360 x 740, by a clic
   fs.writeFileSync(path.join(SHOTS, "L3_placement.txt"), lines.join("\n") + "\n");
 });
 
-test("L.3: screenshots: a body's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
+test("screenshots: a body's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
   for (const scheme of ["dark", "light"] as const) {
     for (const [w, h] of [
       [1400, 900],
@@ -1511,7 +1511,7 @@ test("L.3: screenshots: a body's popup in both themes, at 1400 and 360 px", asyn
   }
 });
 
-// ---- rung L.4: the popup for a cable and a spring ------------------------------
+// ---- 1.8.0: the popup for a cable and a spring ------------------------------
 
 /** Cable or spring `i`'s drawn points on screen, measured apart from the
  *  popup's own projection (viewer.ts lineAnchorPoints): a cable's laid
@@ -1566,7 +1566,7 @@ function sleeveCorner(line: Pt[], view: Box): Pt {
   return pieces.map((q) => nearestOn(q, corner)).sort((a, b) => Math.hypot(a.x - corner.x, a.y - corner.y) - Math.hypot(b.x - corner.x, b.y - corner.y))[0]!;
 }
 
-/** The peer rule's e2e for a cable or a spring (rung L.4): picked in the
+/** The peer rule's e2e for a cable or a spring (1.8.0): picked in the
  *  view, the popup up beside the point clicked, its name, its row's box
  *  and Hide, no slider; its box and the row's one state both ways and kept
  *  across a reload (`hiddenCables`, `hiddenSprings`); chosen from its row,
@@ -1597,7 +1597,7 @@ async function linePopup(browser: Browser, kind: "cable" | "spring", i: number):
     expect(pop.shown).toBe(true);
     expect(pop.labels, "its row's controls, named as the row's").toEqual([`show ${name}`, `Hide ${name}`]);
     const clicked = nearestOn(await p.ev<Pt[]>(lineJs(kind, i)), on);
-    await besideAnchor(p, `L.4 ${key} click`, pop, clicked, "mouse");
+    await besideAnchor(p, `${key} clicked`, pop, clicked, "mouse");
     await p.shot(`L4_${kind}_popup_click`);
     // its box and the row's: one state, both ways; the box keeps the
     // selection, and the popup where it was (its cord hidden)
@@ -1638,7 +1638,7 @@ async function linePopup(browser: Browser, kind: "cable" | "spring", i: number):
     pop = await popupOf(p);
     expect(pop.open && pop.seen && pop.key === key, `${key}: the popup up from its row`).toBe(true);
     expect(pop.anchor).toBe("box");
-    await besideAnchor(p, `L.4 ${key} from the row`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(kind, i)), (await boxes(p)).view), "mouse");
+    await besideAnchor(p, `${key} from the row`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(kind, i)), (await boxes(p)).view), "mouse");
     await p.ev("window.__involve.select(null)");
     // Hide hides it and lets go; the row's box brings it back
     await p.click(on);
@@ -1675,15 +1675,15 @@ async function linePopup(browser: Browser, kind: "cable" | "spring", i: number):
   }
 }
 
-test("L.4: a cable's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
+test("a cable's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
   await linePopup(browser, "cable", 0);
 });
 
-test("L.4: a spring's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
+test("a spring's popup: up on a view pick, its box the row's both ways and kept across a reload, Hide hides and lets go, from its row at the sleeve's point nearest its box's corner", async ({ browser }) => {
   await linePopup(browser, "spring", 0);
 });
 
-test("L.4: chosen by an event's Frame, a spring's and a cable's popup sit at the sleeve's point nearest its box's corner", async ({ browser }) => {
+test("chosen by an event's Frame, a spring's and a cable's popup sit at the sleeve's point nearest its box's corner", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     for (const [id, kind] of [
@@ -1705,7 +1705,7 @@ test("L.4: chosen by an event's Frame, a spring's and a cable's popup sit at the
       expect(pop.open && pop.seen && pop.key === s.key, `${kind}: Frame chose ${s.key} and its popup is up: ${JSON.stringify(pop)} ${JSON.stringify(await p.ev("window.__involve.layout().panels"))}`).toBe(true);
       expect(pop.anchor).toBe("box");
       expect(pop.opacity).toBeNull();
-      await besideAnchor(p, `L.4 ${kind} Frame ${s.key}`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(k, Number(idx))), (await boxes(p)).view), "mouse");
+      await besideAnchor(p, `${kind} event's Frame, ${s.key}`, pop, sleeveCorner(await p.ev<Pt[]>(lineJs(k, Number(idx))), (await boxes(p)).view), "mouse");
     }
     expect(p.errors.filter((e) => !/404/.test(e))).toEqual([]);
   } finally {
@@ -1713,7 +1713,7 @@ test("L.4: chosen by an event's Frame, a spring's and a cable's popup sit at the
   }
 });
 
-test("L.4: screenshots: a cable's and a spring's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
+test("screenshots: a cable's and a spring's popup in both themes, at 1400 and 360 px", async ({ browser }) => {
   for (const scheme of ["dark", "light"] as const) {
     for (const [w, h] of [
       [1400, 900],
@@ -1742,11 +1742,11 @@ test("L.4: screenshots: a cable's and a spring's popup in both themes, at 1400 a
   }
 });
 
-// ---- rung J.7: a twisted segment, selected as its cord --------------------------
+// ---- 1.9.0: a twisted segment, selected as its cord --------------------------
 
 const TWIST_SCENE = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
 
-test("J.7: a twisted segment is selected as its cord, from the view, from its row and from its twist_slack's Frame; its tube marked, its twist read out", async ({ browser }) => {
+test("a twisted segment is selected as its cord, from the view, from its row and from its twist_slack's Frame; its tube marked, its twist read out", async ({ browser }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-selection-twist-"));
   fs.copyFileSync(TWIST_SCENE, path.join(dir, "scene.json"));
   execFileSync(BINARY, ["run", path.join(dir, "scene.json")], { stdio: "ignore" });
@@ -1799,7 +1799,7 @@ test("J.7: a twisted segment is selected as its cord, from the view, from its ro
       expect(after, `${label}: the mark drawn over the tube`).not.toEqual(before);
       expect(await p.still(), `${label}: the view did not move`).toEqual(view0);
       // read out with its cord: the twist in turns, and one length, the
-      // helix's (J.6's record: the card's 279.8 mm against the tube's 279.9)
+      // helix's (measured in 1.9.0: the card's 279.8 mm against the tube's 279.9)
       const lines: string[] = await p.ev("[...document.querySelectorAll('#readoutLines > div')].map((d) => d.textContent)");
       console.log(`${label}: ${lines.join(" | ")}`);
       const tw = lines.find((l) => l.startsWith("twisted segment 0:"))!;
@@ -1875,7 +1875,7 @@ test("J.7: a twisted segment is selected as its cord, from the view, from its ro
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// Rung U.7 (1.12.0): a coupling, the spring's peer, selected as a spring
+// 1.12.0: a coupling, the spring's peer, selected as a spring
 // is: by a click on its lines in the view, a click on its row's name, or
 // its coupling_band event's Frame; marked (its lines drawn again over
 // everything in the selection's colour, measured on its brass as a
@@ -1956,7 +1956,7 @@ test("a coupling is selected from the view, its row and its event's Frame: marke
   }
 });
 
-// Rung W.7 (1.13.0): a pin, the spring's peer, selected as a spring is: by
+// 1.13.0: a pin, the spring's peer, selected as a spring is: by
 // a click on its pin in the view, a click on its row's name, or its
 // loop_singular event's Frame; marked (a see-through pin about it over
 // everything in the selection's colour, measured on the pin's colour as a
@@ -2044,7 +2044,7 @@ test("a pin is selected from the view, its row and its event's Frame: marked, it
   }
 });
 
-// Rung X.7 (1.14.0): a screw is carried by its body, a joint spring is the
+// 1.14.0: a screw is carried by its body, a joint spring is the
 // spring's peer.  A click on the screw's pitch line selects its body (the
 // body's row selected, its box drawn, the pitch line drawn again wider in
 // the selection's colour measured on the body's: theme.ts cordMarks), read

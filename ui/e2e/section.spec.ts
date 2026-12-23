@@ -1,4 +1,4 @@
-// The section tool (rung N.1, 1.1.0) on the general-mechanism fixture
+// The section tool (1.1.0) on the general-mechanism fixture
 // (e2e/fixtures/relay.iscene: a lift on a slide along z, a shuttle on a
 // slide along x, both boxes; a crank on a hinge; a hoist over a wrap of
 // more than half a turn onto a drum of several turns) and on r4.
@@ -50,14 +50,14 @@ const SOME = 40;
 const EDGE_DISTANCE = { relay: 1.2, r4: 0.5 };
 /** The default cut against the first cut on r4: the share of pixels that
  *  may differ between the two pictures (the planes agree to 1e-9 m; what
- *  is left is the renderer's own noise), per host (rung AE.4, issue 0005).
+ *  is left is the renderer's own noise), per host (1.21.0, issue 0005).
  *  On the development machine, nixpkgs' chromium 143 with SwiftShader,
- *  AD.9's, AC.11's and AE.0's gate runs measured 0.0000 % (no pixel), so
+ *  the gate runs of 1.19.0, 1.20.0 and 1.21.0 measured 0.0000 % (no pixel), so
  *  today's 0.002 stays and a regression there still fails.  CI's runner,
  *  the Ubuntu snap's chromium on its own GL, measured 0.27 % (0.00272) in
- *  run 48186832515 (2026-12-08, issue 0005); the owner ruled that day that
- *  the bound may rise so the runner passes, and (Q3) that the runner's
- *  bound is its measurement times RUNNER_MARGIN (support.ts).  Which one
+ *  run 48186832515 (2026-12-08, issue 0005); it was decided that day that
+ *  the bound may rise so the runner passes, the runner's bound being its
+ *  measurement times RUNNER_MARGIN (support.ts).  Which one
  *  holds is `process.env.CI`'s, printed in the test's log line; there is
  *  no retry. */
 const SAME_PICTURE_DEV = 0.002;
@@ -381,7 +381,7 @@ test("each reference cuts where it says, on the fixture", async ({ browser }) =>
       await p.page.evaluate("window.__involve.viewer.home()");
       await p.drawn();
       // the sign kept in the name ("-" as "minus"): normal to +x and to -x
-      // were one file, the second over the first (N.6)
+      // were one file, the second over the first (1.1.0)
       await shoot(p.page, path.join(SHOTS, `relay_${label.replace(/-/g, "minus ").replace(/[^A-Za-z]+/g, "_")}.png`));
     }
     // the view direction: taken when chosen, the plane normal to it
@@ -535,7 +535,7 @@ test("r4: the default cut is the first cut, and the slider stays inside the part
     expect(s.settings.reference).toEqual({ kind: "body", body: 1 });
     expect(s.default.reason).toBe("B's axis, shared by all 3 sliding bodies");
     // the first cut: normal = axis x world x, through the framing's centre
-    const b = s.options; // (listed for the record)
+    const b = s.options; // the options offered
     expect(b.length).toBeGreaterThan(4);
     const run: any = await (await fetch(`${server.url}api/run?run=${encodeURIComponent(st.run)}`)).json();
     const axis = unit(run.bodies[1].axis);
@@ -554,7 +554,7 @@ test("r4: the default cut is the first cut, and the slider stays inside the part
     await p.page.evaluate("window.__involve.overridePlane(null)");
     await p.drawn();
     const cmp = await p.sides("default", "first", { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 });
-    // rung AE.4: the bound is the host's (SAME_PICTURE_DEV, SAME_PICTURE_RUNNER)
+    // 1.21.0: the bound is the host's (SAME_PICTURE_DEV, SAME_PICTURE_RUNNER)
     const same = hostBound("r4's SAME_PICTURE", SAME_PICTURE_DEV, SAME_PICTURE_RUNNER, SAME_PICTURE_RUNNER_MEASURED);
     console.log(`r4: the default cut against the first: ${(cmp.differ * 100).toFixed(4)} % of pixels differ; bound ${(same.bound * 100).toFixed(4)} % (${same.host})`);
     expect(cmp.differ).toBeLessThanOrEqual(same.bound);

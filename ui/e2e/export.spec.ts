@@ -1,5 +1,5 @@
-// Rung M.3 (1.2.0): playback, comparison and export, and walk 6's item-4
-// faults, each held to what it promises in the app as it runs, on runs the
+// 1.2.0: playback, comparison and export, and the faults a stranger's
+// walk through the viewer found (the last item below), each held to what it promises in the app as it runs, on runs the
 // suite makes from its fixtures:
 //
 // - the loop: playback goes from the last frame to the first and plays on;
@@ -15,32 +15,32 @@
 //   precision (trajectory.npz's float32 tensions number for number,
 //   tendon.npz's stop forces number for number, a slide's travel to the
 //   float32 frames' bound), its header naming the settings' units;
-// - rung J.7 (1.9.0): a twisted segment's twist and helix length plotted,
+// - 1.9.0: a twisted segment's twist and helix length plotted,
 //   with its rest length drawn across the length's strip, and in the CSV,
 //   read back equal to tendon.npz's `twist_angle` (in turns) and
 //   `twist_length` (in mm) number for number, in the plotted quantity's
 //   table and in the read-out table with its cord selected (the ladder's
 //   stroke, tests/cases/twist_stroke/scene.json);
-// - rung Y.8 (1.15.0): a contact's normal force, friction (the size of the
+// - 1.15.0: a contact's normal force, friction (the size of the
 //   file's world vector) and gap (in mm) plotted and in the CSV, read back
 //   equal to tendon.npz's `contact_normal`, the hypot of `contact_friction`'s
 //   three components and `contact_gap` x 1000 number for number, in the
 //   plotted quantity's table and in the read-out table with the contact
 //   selected (not with a body selected); on the ladder's latch,
 //   tests/cases/contact_latch/scene.json;
-// - rung Z.7 (1.16.0): a law's force (a moment on the pawl's hinge, N m),
+// - 1.16.0: a law's force (a moment on the pawl's hinge, N m),
 //   gap (deg) and friction (N) plotted and in the CSV, read back equal to
 //   tendon.npz's `law_force`, `law_gap` x 180 / pi and `law_friction`
 //   number for number, in the plotted quantity's table and in the
 //   read-out table with the law selected (not with a body selected); on
 //   the ladder's ratchet with friction,
 //   tests/cases/ratchet_clicks_mu/scene.json;
-// - rung AD.7 (1.20.0): a force law's force (N) and length (mm) plotted
+// - 1.20.0: a force law's force (N) and length (mm) plotted
 //   and in the CSV, read back equal to tendon.npz's `force_law_force` and
 //   `force_law_length` x 1000 number for number, in the plotted quantity's
 //   table and in the read-out table with the force law selected (not with a
 //   body selected); on the ladder's bumper, tests/cases/bumper_settle;
-// - rung AA.7 (1.17.0): each body's joint reaction, force and moment,
+// - 1.17.0: each body's joint reaction, force and moment,
 //   plotted at its size and in the CSV, read back equal to the hypot of
 //   tendon.npz's `reaction_force` and `reaction_moment` vectors number for
 //   number, in the plotted quantity's table and in the read-out table with
@@ -48,13 +48,13 @@
 //   shown, in the settings' force (N and N m, and the automatic mN), at
 //   1400 x 900 and 360 x 740, screenshots in both themes; on the ladder's
 //   two-link chain, tests/cases/chain_reactions/scene.json;
-// - rung AG.4 (1.22.0): `involve export`'s CSV, the binary's, read back
+// - 1.22.0: `involve export`'s CSV, the binary's, read back
 //   through the viewer's own `parseCsv`: every number cell is the text
 //   JavaScript writes for its number (`String(Number(cell))`, the viewer's
 //   `csvNumber`), its rows the npz's frames, each cell the file's own
 //   double, from the capstan's .isim (tendon.npz's `tension`, and
 //   trajectory.npz's `X` by named columns over a range of frames);
-// - the item-4 faults: the clock's zeros, the tooltip's and the legend's
+// - the walk's faults: the clock's zeros, the tooltip's and the legend's
 //   words, the info card's points, the 404 page and its way back, the
 //   tree's grouped example, the route_through_body row, the ruler's label
 //   kept in the view, the capstan's coils picked front first.
@@ -73,26 +73,26 @@ const SHOTS = path.join(OUT, "export");
 const CW = "0/counterweight.isim";
 const CAPSTAN = "0/capstan.isim";
 const FAULTS = "0/faults.isim";
-/** The ladder's stroke run (rung J.7): its twisted sleeve, slack mid stroke. */
+/** The ladder's stroke run (1.9.0): its twisted sleeve, slack mid stroke. */
 const TWIST = "0/twist/twist.isim";
 const TWIST_SCENE = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
-/** The ladder's bunch run (rung K.8): three sleeves over runners. */
+/** The ladder's bunch run (1.10.0): three sleeves over runners. */
 const SLEEVE = "0/sleeve/sleeve.isim";
 const SLEEVE_SCENE = path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json");
-/** Rung U.7: the ladder's hoist, a spur pair (a torque) and a rack (a
+/** 1.12.0: the ladder's hoist, a spur pair (a torque) and a rack (a
  *  force), as a run. */
 const HOIST = "0/hoist/hoist.isim";
 const HOIST_SCENE = path.join(REPO, "tests", "cases", "coupling_hoist", "scene.json");
-/** Rung W.7: the ladder's four-bar (a pin) and the slotted crank (a slot,
+/** 1.13.0: the ladder's four-bar (a pin) and the slotted crank (a slot,
  *  support.ts slottedCrank), as runs. */
 const FOURBAR = "0/fourbar/fourbar.isim";
 const FOURBAR_SCENE = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
 const SLOT = "0/slot/slot.isim";
-/** Rung X.7: the ladder's lead screw (a screw) and its torsion lid (a
+/** 1.14.0: the ladder's lead screw (a screw) and its torsion lid (a
  *  joint spring), as runs. */
 const LIFT = "0/lift/lift.isim";
 const LID = "0/lid/lid.isim";
-/** Rung Y.8: the ladder's latch (a contact, closed from its first step),
+/** 1.15.0: the ladder's latch (a contact, closed from its first step),
  *  run on past its release (its motor's duty ramp lifts the hook at about
  *  0.52 s), so its gap opens by millimetres and the gap's metres-to-the-
  *  settings'-length path is read at values far from zero (on the ladder's
@@ -100,23 +100,24 @@ const LID = "0/lid/lid.isim";
 const LATCH = "0/latch/latch.isim";
 const LATCH_SCENE = path.join(REPO, "tests", "cases", "contact_latch", "scene.json");
 const LATCH_END = 0.53;
-/** Rung Z.7: the ladder's ratchet with friction at its pawl (its law's
+/** 1.16.0: the ladder's ratchet with friction at its pawl (its law's
  *  `mu`), so the run writes `law_friction` too, as a run. */
 const PAWL = "0/pawl/pawl.isim";
 const PAWL_SCENE = path.join(REPO, "tests", "cases", "ratchet_clicks_mu", "scene.json");
-/** Rung AD.7: the ladder's bumper, a part dropped onto it and settling
+/** 1.20.0: the ladder's bumper, a part dropped onto it and settling
  *  (its force a push, negative, while closed; 0 while open). */
 const BUMPER = "0/bumper/bumper.isim";
 const BUMPER_SCENE = path.join(REPO, "tests", "cases", "bumper_settle", "scene.json");
-/** Rung AA.7: the ladder's two-link chain held by two cords, a run that
- *  writes the joints' reactions (a chained body: the owner's ruling 5 (a)). */
+/** 1.17.0: the ladder's two-link chain held by two cords, a run that
+ *  writes the joints' reactions (a run writes them only for a scene with a
+ *  chained body or a pin). */
 const CHAIN = "0/chain/chain.isim";
 const CHAIN_SCENE = path.join(REPO, "tests", "cases", "chain_reactions", "scene.json");
-/** Rung AB.7: the ladder's belt_slip, two belts (closed cords) of two
+/** 1.18.0: the ladder's belt_slip, two belts (closed cords) of two
  *  pulleys each, one slipping. */
 const BELT = "0/belt/belt.isim";
 const BELT_SCENE = path.join(REPO, "tests", "cases", "belt_slip", "scene.json");
-/** Rung AC.9: the ladder's gimbal (a universal driven on its two angles)
+/** 1.19.0: the ladder's gimbal (a universal driven on its two angles)
  *  and dropped part (a free body caught by a cord), as runs. */
 const GIMBAL = "0/gimbal/gimbal.isim";
 const DROPPED = "0/dropped/dropped.isim";
@@ -131,7 +132,7 @@ test.beforeAll(async () => {
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-export-"));
   for (const n of ["counterweight", "capstan", "faults"]) {
-    // the shipped capstan and faults (walk 6 saw the faults' route_through_body
+    // the shipped capstan and faults (the walk saw the faults' route_through_body
     // row on the shipped one: a depth past 4 cord radii), the fixtures' counterweight
     const src = n === "counterweight" ? path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`) : shippedScene(n);
     fs.copyFileSync(src, path.join(tmp, `${n}.iscene`));
@@ -147,9 +148,9 @@ test.beforeAll(async () => {
     fs.mkdirSync(path.dirname(path.join(ex, "scene", name)), { recursive: true });
     fs.writeFileSync(path.join(ex, "scene", name), b);
   }
-  // a run of one frame (M.3's verifier: Loop and Pin had nothing to do
-  // there but were enabled): the relay's scene with a duration under one
-  // output step, as the verifier made its own
+  // a run of one frame (Loop and Pin, with nothing to do there, were once
+  // enabled, 1.2.0): the relay's scene with a duration under one
+  // output step
   const one = path.join(tmp, "one");
   fs.mkdirSync(one, { recursive: true });
   for (const [name, b] of unzip(fs.readFileSync(path.join(ex, "relay.iscene")))) {
@@ -159,14 +160,14 @@ test.beforeAll(async () => {
   const sc = JSON.parse(fs.readFileSync(path.join(one, "scene.json"), "utf8"));
   sc.scenario.duration = 0.001;
   fs.writeFileSync(path.join(one, "scene.json"), JSON.stringify(sc));
-  // --no-pack (rung AG.2): the folder run alone; a run folder holding its
-  // NAME.isim is listed twice by the viewer until the next goal's index
+  // --no-pack (1.22.0): the folder run alone; a run folder holding its
+  // NAME.isim would be listed twice by the viewer
   execFileSync(BINARY, ["run", path.join(one, "scene.json"), "--out", path.join(one, "run"), "--no-pack"], { stdio: "ignore" });
-  // rung J.7: the ladder's stroke, a twisted segment's run
+  // 1.9.0: the ladder's stroke, a twisted segment's run
   fs.mkdirSync(path.join(tmp, "twist"));
   fs.copyFileSync(TWIST_SCENE, path.join(tmp, "twist", "scene.json"));
   execFileSync(BINARY, ["run", path.join(tmp, "twist", "scene.json")], { stdio: "ignore" });
-  // rung K.8: the ladder's bunch, its sleeves' runners (--no-check: its
+  // 1.10.0: the ladder's bunch, its sleeves' runners (--no-check: its
   // cores carry guides and no mesh, which the start checks refuse; its
   // monitors fire, so it exits non-zero and still writes its .isim)
   fs.mkdirSync(path.join(tmp, "sleeve"));
@@ -176,7 +177,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung U.7: the ladder's hoist, its couplings (--no-check: its bodies
+  // 1.12.0: the ladder's hoist, its couplings (--no-check: its bodies
   // carry no mesh)
   fs.mkdirSync(path.join(tmp, "hoist"));
   fs.copyFileSync(HOIST_SCENE, path.join(tmp, "hoist", "scene.json"));
@@ -185,7 +186,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung W.7: the four-bar's pin and the slotted crank's slot
+  // 1.13.0: the four-bar's pin and the slotted crank's slot
   // (--no-check: their links carry no mesh)
   for (const [d, text] of [
     ["fourbar", fs.readFileSync(FOURBAR_SCENE, "utf8")],
@@ -199,7 +200,7 @@ test.beforeAll(async () => {
       // its events fired
     }
   }
-  // rung X.7: the lead screw's and the lid's runs (--no-check: no mesh)
+  // 1.14.0: the lead screw's and the lid's runs (--no-check: no mesh)
   for (const d of ["lift", "lid"] as const) {
     fs.mkdirSync(path.join(tmp, d));
     fs.copyFileSync(path.join(REPO, "tests", "cases", d === "lift" ? "screw_lift" : "torsion_lid", "scene.json"), path.join(tmp, d, "scene.json"));
@@ -209,7 +210,7 @@ test.beforeAll(async () => {
       // its events fired
     }
   }
-  // rung Y.8: the latch's run, its contact (--no-check: no mesh; its
+  // 1.15.0: the latch's run, its contact (--no-check: no mesh; its
   // monitors fire, so it exits non-zero and still writes its .isim)
   fs.mkdirSync(path.join(tmp, "latch"));
   const latch = JSON.parse(fs.readFileSync(LATCH_SCENE, "utf8"));
@@ -222,7 +223,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung Z.7: the ratchet's run, its law with friction (--no-check: no mesh)
+  // 1.16.0: the ratchet's run, its law with friction (--no-check: no mesh)
   fs.mkdirSync(path.join(tmp, "pawl"));
   fs.copyFileSync(PAWL_SCENE, path.join(tmp, "pawl", "scene.json"));
   try {
@@ -230,7 +231,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung AD.7: the bumper's run, its force law (--no-check: no mesh)
+  // 1.20.0: the bumper's run, its force law (--no-check: no mesh)
   fs.mkdirSync(path.join(tmp, "bumper"));
   fs.copyFileSync(BUMPER_SCENE, path.join(tmp, "bumper", "scene.json"));
   try {
@@ -238,7 +239,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung AA.7: the chain's run, its joints' reactions (--no-check: no mesh)
+  // 1.17.0: the chain's run, its joints' reactions (--no-check: no mesh)
   fs.mkdirSync(path.join(tmp, "chain"));
   fs.copyFileSync(CHAIN_SCENE, path.join(tmp, "chain", "scene.json"));
   try {
@@ -246,7 +247,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung AB.7: the belts' run (--no-check: no mesh)
+  // 1.18.0: the belts' run (--no-check: no mesh)
   fs.mkdirSync(path.join(tmp, "belt"));
   fs.copyFileSync(BELT_SCENE, path.join(tmp, "belt", "scene.json"));
   try {
@@ -254,7 +255,7 @@ test.beforeAll(async () => {
   } catch {
     // its events fired
   }
-  // rung AC.9: the gimbal's and the dropped part's runs (--no-check: no mesh)
+  // 1.19.0: the gimbal's and the dropped part's runs (--no-check: no mesh)
   for (const [d, from] of [
     ["gimbal", "gimbal"],
     ["dropped", "dropped_part"],
@@ -546,8 +547,8 @@ test("image out: the PNG is the view's size or the multiple chosen, its pixels t
     // screenshot of the view's box, in each piece over the view (the card,
     // the plot strip, the triad, the events' line): most of a piece's
     // pixels within 24 levels (the composition's fonts and edges round
-    // differently from the browser's; M.3's verifier measured 86 % of the
-    // card, 98 % of the plot, 95 % of the triad in both themes)
+    // differently from the browser's; 86 % of the card, 98 % of the
+    // plot, 95 % of the triad were measured in both themes, 1.2.0)
     const vbox = await p.ev<{ x: number; y: number; width: number; height: number }>("document.getElementById('view').getBoundingClientRect().toJSON()");
     const shot = (await p.page.screenshot({ clip: vbox })).toString("base64");
     const pieces = await p.ev<Record<string, { n: number; close: number }>>(`(async () => {
@@ -801,7 +802,7 @@ test("a twisted segment: its twist and its length plotted, and in the CSV equal 
   }
 });
 
-// Rung K.8 (1.10.0; the owner's ruling (a) on its question 4): a runner's
+// 1.10.0: a runner's
 // place, friction and normal force are plotted per runner and exported,
 // equal to tendon.npz's runner_z, runner_friction and runner_normal number
 // for number (the place in mm, the forces in N), and the cord's selection
@@ -860,7 +861,7 @@ test("a sleeve's runners: each one's place, friction and normal force plotted, a
   }
 });
 
-test("the item-4 faults: the clock, the words, the points drawn, the faults run's row, the ruler's label", async ({ browser }) => {
+test("the walk's faults: the clock, the words, the points drawn, the faults run's row, the ruler's label", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open(CW, 7);
@@ -881,19 +882,20 @@ test("the item-4 faults: the clock, the words, the points drawn, the faults run'
     const counts = await p.ev<any>("({ line: [...document.querySelectorAll('#infoText .count')].map((e) => e.textContent).join(' | '), drawn: window.__involve.viewer.pointsDrawn, ropes: window.__involve.ropes().reduce((a, r) => a + (r ? r.points.length / 3 : 0), 0) })");
     expect(counts.drawn).toBe(counts.ropes);
     expect(counts.line).toContain(`${counts.drawn} points drawn`);
-    // the tooltip's words over a cord. Rung L.1: the point hovered is the
+    // the tooltip's words over a cord. 1.8.0: the point hovered is the
     // middle of the span from the cable's point 0 to its point 1, where the
     // cord is seen. 1.7.1 hovered point 1 itself, where the span enters the
     // head pulley's groove behind its flange (the cord 109.85 deep, radius
     // 0.156, the Frame's pulley surface at 108.93); 1.7.1's pick gave the
-    // cord there through the flange, L.1's gives the Frame that is seen
-    // (ruling 2), so the test now asks the pick that its point is the cord's.
+    // cord there through the flange, 1.8.0's gives the Frame that is seen
+    // (a cord behind a surface by more than its drawn radius is the
+    // part's), so the test now asks the pick that its point is the cord's.
     const a0 = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 0)");
     const a1 = await p.ev<{ x: number; y: number }>("window.__involve.cablePoint(0, 1)");
     const pt = { x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2 };
     const seen = await p.ev<any>(`window.__involve.pickAt(${pt.x}, ${pt.y})`);
-    console.log(`item-4 faults: the span's middle at (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}): ${JSON.stringify(seen)}`);
-    expect(seen.cable, "the span's middle is the cord's under L.1's pick").toBe(0);
+    console.log(`the walk's faults: the span's middle at (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}): ${JSON.stringify(seen)}`);
+    expect(seen.cable, "the span's middle is the cord's under 1.8.0's pick").toBe(0);
     await p.page.mouse.move(pt.x, pt.y);
     await p.page.waitForTimeout(200);
     const tip = await p.ev<any>("window.__involve.tooltip()");
@@ -1148,7 +1150,7 @@ test("a run of one frame: Loop and Pin disabled, the words singular", async ({ b
 });
 
 
-// Rung U.7 (1.12.0): a coupling's force or torque, its d and its loss are
+// 1.12.0: a coupling's force or torque, its d and its loss are
 // plotted per coupling and exported, equal to tendon.npz's coupling_force,
 // coupling_d and coupling_loss number for number (a torque in N m and an
 // angle in deg on a hinge body_b, a force in N and a length in mm on a
@@ -1210,7 +1212,7 @@ test("a coupling's force or torque, d and loss plotted, and in the CSV equal to 
   }
 });
 
-// Rung W.7 (1.13.0): a pin's reaction along each of its two normals and a
+// 1.13.0: a pin's reaction along each of its two normals and a
 // slot's along its one are plotted and exported, equal to tendon.npz's
 // pin_reaction and slot_reaction number for number (the float64 the file
 // holds, in N), and the pin's selection carries its components in the
@@ -1269,7 +1271,7 @@ test("a pin's and a slot's reaction plotted, and in the CSV equal to tendon.npz'
   }
 });
 
-// Rung X.7 (1.14.0): a screw's turn and friction torque and a joint
+// 1.14.0: a screw's turn and friction torque and a joint
 // spring's moment and its joint's coordinate are plotted and exported,
 // equal to tendon.npz's screw_turn, screw_torque, joint_spring_moment and
 // joint_spring_q number for number (the float64 the file holds, in the
@@ -1337,7 +1339,7 @@ test("a screw's turn and torque and a joint spring's moment and q plotted, and i
   }
 });
 
-// Rung Y.8 (1.15.0): a contact's normal force, its friction's size and its
+// 1.15.0: a contact's normal force, its friction's size and its
 // gap are plotted per contact and exported, equal to tendon.npz's
 // contact_normal number for number, Math.hypot of contact_friction's three
 // world components (plot.ts takes the vector's size: a friction's direction
@@ -1440,7 +1442,7 @@ test("a contact's normal force, friction and gap plotted, and in the CSV equal t
   }
 });
 
-// Rung Z.7 (1.16.0): a law's force, gap and friction are plotted per law
+// 1.16.0: a law's force, gap and friction are plotted per law
 // and exported, equal to tendon.npz's law_force number for number (a
 // moment on the pawl's hinge, N m: body_b's coordinate), law_gap in the
 // settings' angle (deg, the file's rad x 180 / pi) and law_friction (N, the
@@ -1535,7 +1537,7 @@ test("a law's force, gap and friction plotted, and in the CSV equal to tendon.np
   }
 });
 
-// Rung AD.7 (1.20.0): a force law's force and length are plotted per force
+// 1.20.0: a force law's force and length are plotted per force
 // law and exported, equal to tendon.npz's force_law_force number for number
 // (N, a pull positive: the bumper's push negative while closed) and
 // force_law_length in the settings' length (mm, the file's m x 1000), the
@@ -1625,13 +1627,12 @@ test("a force law's force and length plotted, and in the CSV equal to tendon.npz
   }
 });
 
-// Rung AA.7 (1.17.0): each body's joint reaction is plotted per body at
+// 1.17.0: each body's joint reaction is plotted per body at
 // its size and exported, equal to the hypot of tendon.npz's
 // reaction_force (N) and reaction_moment (N m) world vectors number for
 // number, the float64 the file holds; the read-out table carries every
 // body's with the bodies' (export.ts: not a line's, a screw's rule).  The
-// body hovered names its joint's reaction at the frame shown (the owner's
-// ruling 7 (a)), the words the app's own formatters make of the file's
+// body hovered names its joint's reaction at the frame shown, the words the app's own formatters make of the file's
 // numbers, in N and N m with Settings' force in N, and in the automatic
 // unit (mN under 1 N) by default.  At 1400 x 900 and at 360 x 740, each
 // screenshot in both themes (support.ts shoot).  On the ladder's two-link
@@ -1774,13 +1775,14 @@ test("each body's joint reaction plotted at its size, in the CSV equal to tendon
   }
 });
 
-// Rung AB.7 (1.18.0): a belt's tension, its peer the cable's.  On the
+// 1.18.0: a belt's tension, its peer the cable's.  On the
 // ladder's belt_slip, each belt's tension is offered, plotted and exported
 // as a cable's (the largest along it at each frame, the float32 the frames
 // carry), equal to trajectory.npz's over its particle range, the closing
-// span (node 1 back to node 0) included; its slip over a pulley (the
-// `slide` column, AB's ruling 8 (a)) is not offered, as the cable's slide
-// is not (plotted.ts NOT_PLOTTED), its route_slip event saying where.  The
+// span (node 1 back to node 0) included; its slip over a pulley (carried
+// by tendon.npz's existing `slide` column at each wrap, no new array) is
+// not offered, as the cable's slide is not (plotted.ts NOT_PLOTTED), its
+// route_slip event saying where.  The
 // read-out table, the belt chosen, carries its tension as a cable's.
 test("a belt's tension plotted, and in the CSV equal to trajectory.npz's, the closing span's included", async ({ browser }) => {
   const p = await Page.make(browser);
@@ -1847,7 +1849,7 @@ test("a belt's tension plotted, and in the CSV equal to trajectory.npz's, the cl
   }
 });
 
-// Rung AC.9 (1.19.0): a body of more than one coordinate's coordinates and
+// 1.19.0: a body of more than one coordinate's coordinates and
 // their rates are plotted and exported (the hinge's peer surfaces), equal
 // to tendon.npz's `q` and `v` columns number for number (the float64 the
 // file holds, in the plot's units: a turn in degrees, a travel in mm),

@@ -1,8 +1,8 @@
-// A pin and a slot drawn (rung W.7, 1.13.0; ui/src/pin.ts): the ladder's
+// A pin and a slot drawn (1.13.0; ui/src/pin.ts): the ladder's
 // four-bar (tests/cases/fourbar/scene.json, read from there: one scene,
 // the ladder's and this suite's) as its run, which this binary writes, and
 // as a scene alone; the ladder's crank and slider with its pin made a slot
-// (W.4's variant, crates/viewer/tests/pins.rs' `slotted`); and the
+// (1.13.0's variant, crates/viewer/tests/pins.rs' `slotted`); and the
 // parallelogram driven through its flat pose (outputs.rs'
 // `a_change_point_is_one_loop_singular_row`) for its loop_singular event.
 //
@@ -47,8 +47,8 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const ids = { alone: "", run: "", slot: "", singular: "", long: "" };
-/** A pin's name of 40 characters (attempt 3's verifier: the event row's
- *  sentence grows with the scene's names, so no fixed shortening fits). */
+/** A pin's name of 40 characters (the event row's sentence grows with
+ *  the scene's names, so no fixed shortening fits). */
 const LONG_PIN = "coupler_to_rocker_pin_at_the_far_end_xyz";
 const scene = JSON.parse(fs.readFileSync(FOURBAR, "utf8"));
 let frames = 0;
@@ -381,7 +381,7 @@ test("loop_singular: its row says the loop and its pin, and its dot is at the pi
   }
 });
 
-// Attempt 3's verifier: the row's sentence wraps, never cut, at the
+// The row's sentence wraps, never cut (it was cut at 1400 px in 1.13.0), at the
 // default desktop size and at 360 px, with the ladder's name and with a
 // pin named 40 characters long (the column at 1400 px is narrower than
 // the 360 px one, and the sentence grows with the names)
@@ -465,7 +465,7 @@ test("a pin hidden from its row is kept hidden by a reload, the card counting it
   }
 });
 
-// ---- rung AH.5: the pin and the slot at their diameters (fixtures/turning.json) ---------
+// ---- 1.23.0: the pin and the slot at their diameters (fixtures/turning.json) ---------
 
 const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
 
