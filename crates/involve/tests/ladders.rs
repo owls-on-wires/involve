@@ -21965,7 +21965,7 @@ impl TensionerRun {
 ///
 ///   tau* = `T_slack` (e^(mu th1) - 1) r1   (the scene's: 0.0513847 N m),
 ///
-/// the goal's form as it stands, independent of `EA` (on fixed centres the
+/// the closed form, independent of `EA` (on fixed centres the
 /// slack side falls as the tight side rises: [`BeltSlip`]).  `hold`'s motor
 /// gives 1 - [`BELT_JUST`] of it at rest and `slip`'s 1 + [`BELT_JUST`]
 /// (asserted).  So:
