@@ -1,4 +1,4 @@
-// A coupling drawn (rung U.7, 1.12.0; ui/src/coupling.ts): the ladder's
+// A coupling drawn (1.12.0; ui/src/coupling.ts): the ladder's
 // gear train (tests/cases/coupling_train/scene.json, read from there:
 // one scene, the ladder's and this suite's) as its run, which this binary
 // writes, and as a scene alone; and the ladder's backlash pair
@@ -24,15 +24,15 @@
 //   the line rolls on the circle without slipping.
 // - A scene alone: the circles where the scene lays them, touching.
 //
-// - The turning parts (rung AH.5, 1.23.0; fixtures/turning.json, every
-//   display field of item 3 given): the gear pair drawn at its pitch radii
+// - The turning parts (1.23.0; fixtures/turning.json, every
+//   display field of a turning part given): the gear pair drawn at its pitch radii
 //   drawn beside its typed ratio, its teeth on both faces its face width
 //   apart, laid on each body by the run's own pose at frames 0 and last, in
 //   the scene's colour in both themes; the sheave at its width and the
 //   drum's barrel at its length, each in its colour; each field named under
 //   the pointer and in the read-out, at 1400 x 900 and 360 x 740.
 //
-// - Sizes from the scene (rung AN.10, 2.0.0's item 4; fixtures/sizes.json,
+// - Sizes from the scene (2.0.0; fixtures/sizes.json,
 //   a scene alone of every size): at 1400 x 900 and 360 x 740 in both
 //   themes, each coupling drawn as its kind where the scene places it (a
 //   compound arbor's second pair at its z, 20 mm up the arbor, on its gear
@@ -77,7 +77,7 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const ids = { alone: "", run: "", backlash: "", hoist: "", sizes: "", arbor: "" };
-/** Rung AN.10: the scene of every size, a scene alone (fixtures/README.md). */
+/** 2.0.0: the scene of every size, a scene alone (fixtures/README.md). */
 const SIZES = path.join(REPO, "ui", "e2e", "fixtures", "sizes.json");
 const sized = JSON.parse(fs.readFileSync(SIZES, "utf8"));
 
@@ -108,7 +108,7 @@ function cylindersStl(parts: { r: number; z0: number; z1: number }[]): string {
  *  motor's gear, the arbor's two gears on its shaft and the output's gear,
  *  each a disc at its pitch radius and face width where the couplings' z
  *  places it (a mesh each), the two couplings `draw: true` (a coupling's
- *  pitch circles are not drawn on a meshed body by default, rung AN.8): the
+ *  pitch circles are not drawn on a meshed body by default, 2.0.0): the
  *  screenshot of the second gear drawn on its gear. */
 function arborScene(dir: string): void {
   const [first, second] = ["first", "second"].map((n) => sized.couplings.find((c: { name: string }) => c.name === n));
@@ -534,7 +534,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- rung AH.5: the turning parts (fixtures/turning.json) ------------------------------
+// ---- 1.23.0: the turning parts (fixtures/turning.json) ------------------------------
 
 const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
 
@@ -684,7 +684,7 @@ for (const [w, h, tap, theme] of [
   });
 }
 
-// ---- rung AN.10: sizes from the scene -----------------------------------------------------
+// ---- 2.0.0: sizes from the scene -----------------------------------------------------
 
 test("each coupling drawn as its kind where the scene places it, each size the scene's, at 1400 and 360 px in both themes, named on the card and under the pointer", async ({ browser }) => {
   const at = (n: string): V3 => sized.bodies.find((b: { name: string }) => b.name === n).position as V3;

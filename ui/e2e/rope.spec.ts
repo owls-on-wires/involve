@@ -1,4 +1,4 @@
-// Cords drawn as rope (rung N.3, 1.1.0), held to the files.
+// Cords drawn as rope (1.1.0), held to the files.
 //
 // The app lays each tendon cord as the solver models it (src/rope.ts): an
 // arc round each wrap, the turns wound on each drum, straight spans
@@ -14,8 +14,8 @@
 //   frame of every run below.  Where the line cannot be the model's (a
 //   fillet cuts the corner the solver keeps; a wrap come off has a
 //   negative arc, longer than the straight line drawn past it) the app
-//   states the difference (rope.ts `undrawn`, the hover's words; rung
-//   M.4a), and drawn plus stated is held to the solver's instead, on
+//   states the difference (rope.ts `undrawn`, the hover's words;
+//   1.2.0), and drawn plus stated is held to the solver's instead, on
 //   every cord-frame, none passed over;
 // - ends: the drawn line ends on the trajectory's end points; where a
 //   route starts or ends on a drum the cord's end is the drum's anchor
@@ -53,7 +53,7 @@ import * as path from "node:path";
 import { CABLE_COLOUR_HINT, CABLE_COLOUR_TEXT } from "../src/tension";
 import { BINARY, Npz, OUT, REPO, SAMPLE_ROOT, VIEW_ICON, quatRotate, startServer, type Server, shoot, showView, SHIPPED_NAMES, shippedScene } from "./support";
 
-/** The drawn length's largest error as a fraction of the solver's (N.3 of 1.1.0: 0.1 %). */
+/** The drawn length's largest error as a fraction of the solver's (1.1.0: 0.1 %). */
 const LENGTH_TOLERANCE = 1e-3;
 /** rope.ts's CHORD_FRACTION and LENGTH_ERROR, restated: the chord
  *  tolerance is a tenth of the cord's radius, and no step round a curve
@@ -95,13 +95,13 @@ const FIXTURES = ["relay", "winch", "capstan", "tackle"] as const;
 const EXAMPLES = ["drum", "capstan"] as const;
 /** Every shipped example: 1.27.0's examples/*.iscene (packed from their
  *  sources, support.ts `shippedScene`) and the docs pages' scenes
- *  (docs/examples/), each run here for the one-look check (rung B.2). */
+ *  (docs/examples/), each run here for the one-look check (1.5.0). */
 const SHIPPED = SHIPPED_NAMES;
 const DOCS = fs.readdirSync(path.join(REPO, "docs", "examples")).filter((n) => fs.existsSync(path.join(REPO, "docs", "examples", n, "scene.json"))).sort();
-/** The owner's exhibit (1.5.0's item 2, `cycle_no_sheath.isim`), read only
- *  when this names it: nothing in the gate reads `.external/` (ground
- *  rule 5), so the suite runs it by hand,
- *  `INVOLVE_EXHIBIT=../.external/exhibits/cycle_no_sheath.isim`. */
+/** The exhibit, a scene a user reported (`cycle_no_sheath.isim`): a file
+ *  outside the repository, read only when INVOLVE_EXHIBIT names it, so
+ *  the suite runs it by hand,
+ *  `INVOLVE_EXHIBIT=<path>/cycle_no_sheath.isim`. */
 const EXHIBIT = process.env.INVOLVE_EXHIBIT ?? "";
 
 test.describe.configure({ mode: "serial" });
@@ -358,7 +358,7 @@ test.afterEach(() => {
  *  below zero (the run's route_unwrap event).  The model then carries a
  *  negative arc in the cord's length, and is longer than the straight
  *  line past the wrap, the shortest there is: the app draws that line and
- *  states the rest (rope.ts `undrawn`, rung M.4a), and the length check
+ *  states the rest (rope.ts `undrawn`, 1.2.0), and the length check
  *  holds the drawn length plus the stated to the solver's.  The corner
  *  check still passes over such a cord-frame: where the straight line
  *  meets a neighbouring wrap's tangent point (laid toward the wrap come
@@ -584,8 +584,8 @@ function materialPoints(run: Run, f: number, ropes: any[], names: string[]): Map
 
 // ---- the tests -------------------------------------------------------------------------
 
-// strict: every vertex's whole turn held to the bound (1.1.0's N.3: "on the
-// fixture's wrap"); the others hold a tangent point's in-plane turn
+// strict: every vertex's whole turn held to the bound, on the relay
+// fixture's wrap (1.1.0); the others hold a tangent point's in-plane turn
 const RUNS: { label: string; id: string; file: () => string; member: boolean; strict?: boolean; need?: () => boolean }[] = [
   ...FIXTURES.map((n) => ({ label: `fixture ${n}`, id: `0/${n}.isim`, file: () => path.join(tmp, `${n}.isim`), member: true, strict: n === "relay" })),
   ...EXAMPLES.map((n) => ({ label: `example ${n}`, id: `0/example-${n}.isim`, file: () => path.join(tmp, `example-${n}.isim`), member: true })),
@@ -746,7 +746,7 @@ async function closeUp(p: Page, c: V3, d: number, name: string): Promise<void> {
   const nb: number = await p.page.evaluate("window.__involve.viewer.bodies.length");
   for (let i = 0; i < nb; i++) await p.page.evaluate(`window.__involve.setOpacity(${i}, 0.25)`);
   // the reference images were drawn on a 1400 x 900 canvas, the whole
-  // window then; M.1's shell keeps the activity bar, title and player off
+  // window then; 1.2.0's shell keeps the activity bar, title and player off
   // the canvas, so the window grows by them to draw the same canvas again
   const win = p.page.viewportSize()!;
   const was = (await p.page.locator("#view").boundingBox())!;
@@ -795,13 +795,13 @@ test("a wrap close up, smooth, against its reference image", async ({ browser })
   }
 });
 
-// ---- one colour and one diameter a cable (rung B.2 of 1.5.0) ----------------
+// ---- one colour and one diameter a cable (1.5.0) ----------------
 
 /** A ring's radius read off the float32 arrays is the cable's within this
  *  many float32 units in the last place of the largest coordinate drawn
  *  (the ring's centre and each vertex rounded, three products summed and
  *  combined in tube.ts's `ringRadius`: 3 sqrt 3, rounded up to 8).  A
- *  segment drawn thinner, as slack was until B.2 (0.6 of the radius), is
+ *  segment drawn thinner, as slack was until 1.5.0 (0.6 of the radius), is
  *  off by 40 %. */
 const RADIUS_ULPS = 8;
 /** A colour as uploaded (float32) is the scale's within this. */
@@ -890,7 +890,7 @@ async function oneLook(p: Page, frames: number, from = 0): Promise<{ checked: nu
 
 /** The runs the one-look check reads: the fixtures, every shipped example,
  *  the via variants, the mk2 cycle (the reference set's), and the
- *  owner's exhibit when INVOLVE_EXHIBIT names it. */
+ *  exhibit when INVOLVE_EXHIBIT names it. */
 const LOOK_RUNS: { label: string; id: string; file: () => string; member: boolean; need?: () => boolean; skip?: string }[] = [
   ...FIXTURES.map((n) => ({ label: `fixture ${n}`, id: `0/${n}.isim`, file: () => path.join(tmp, `${n}.isim`), member: true })),
   ...SHIPPED.map((n) => ({ label: `example ${n}`, id: `0/example-${n}.isim`, file: () => path.join(tmp, `example-${n}.isim`), member: true })),
@@ -898,7 +898,7 @@ const LOOK_RUNS: { label: string; id: string; file: () => string; member: boolea
   { label: "via corner", id: "0/bend-corner.isim", file: () => path.join(tmp, "bend-corner.isim"), member: true },
   { label: "via fillet", id: "0/bend-fillet.isim", file: () => path.join(tmp, "bend-fillet.isim"), member: true },
   { label: "mk2 cycle", id: "1/mk2_cycle/trajectory.npz", file: () => path.join(SAMPLE_ROOT, "mk2_cycle"), member: false, need: () => hasMk2, skip: "not in the reference set" },
-  { label: "exhibit cycle_no_sheath", id: "0/exhibit.isim", file: () => path.join(tmp, "exhibit.isim"), member: true, need: () => EXHIBIT !== "", skip: "INVOLVE_EXHIBIT unset (the owner's exhibit, run by hand)" },
+  { label: "exhibit cycle_no_sheath", id: "0/exhibit.isim", file: () => path.join(tmp, "exhibit.isim"), member: true, need: () => EXHIBIT !== "", skip: "INVOLVE_EXHIBIT unset (a file outside the repository, run by hand)" },
 ];
 
 for (const R of LOOK_RUNS) {
@@ -966,7 +966,7 @@ for (const R of LOOK_RUNS) {
   });
 }
 
-// the pictures to look at (rung B.2): the relay's hoist at the hover
+// the pictures to look at (1.5.0): the relay's hoist at the hover
 // test's frame, its span, its wrap and its turns on the drum one colour,
 // and the legend's words, wide and at 360 px, in both themes (shoot)
 test("one look a cable, looked at: the relay with the legend, wide and at 360 px", async ({ browser }) => {
@@ -981,7 +981,7 @@ test("one look a cable, looked at: the relay with the legend, wide and at 360 px
       expect(legend).not.toContain("drawn thinner");
       // the meaning on one line, the rest on hover: the legend sits above
       // the events list, which takes the View panel's free height, and a
-      // four-line wording cut the faults run's sixth event (walk4's item 2)
+      // four-line wording cut the faults run's sixth event (walk4.spec.ts's test 2)
       const means = await p.page.locator("#legend .means").evaluate((e) => ({
         lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)),
         title: (e as HTMLElement).title,
@@ -1109,7 +1109,7 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
       await p.page.evaluate(`window.__involve.focus(${c.join(",")}, 0.05)`);
       await p.page.waitForTimeout(400);
       const xy: any = await p.page.evaluate(`window.__involve.toClient(${c.join(",")})`);
-      // rung L.1: what is seen is what is picked; a part in front of the
+      // 1.8.0: what is seen is what is picked; a part in front of the
       // cord by more than its drawn radius takes the pointer, and is hidden
       // to reach the cord.  1.7.1 named the cord through it: the wrap's
       // segment here lies in the head sheave's groove behind the Frame's
@@ -1131,14 +1131,14 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
         await p.page.waitForTimeout(100);
       }
       console.log(`hover ${["span", "wrap", "stored"][kind]}: parts hidden to reach it: ${JSON.stringify(hid)}`);
-      if (kind !== SPAN) expect(hid.length, "the close-up's wrap and turn lie behind a part (L.1: hidden to reach them)").toBeGreaterThan(0);
+      if (kind !== SPAN) expect(hid.length, "the close-up's wrap and turn lie behind a part (since 1.8.0: hidden to reach them)").toBeGreaterThan(0);
       const hit: any = await p.page.evaluate(`window.__involve.hover(${xy.x}, ${xy.y})`);
       expect(hit, `a cord under ${kind}`).not.toBeNull();
       expect(names[hit.cable]).toBe("hoist");
       expect(hit.where).toMatch(re);
       expect(hit.stored).toBe(stored);
       // the pointer reads the segment's own tension, not the cable's
-      // colour (its peak: rung B.2): between the segment's two ends
+      // colour (its peak: 1.5.0): between the segment's two ends
       if (!stored) {
         const lo = Math.min(r.tA[best], r.tB[best]);
         const hi = Math.max(r.tA[best], r.tB[best]);
@@ -1163,7 +1163,7 @@ test("hover names the place: a span, a wrap, a drum's turn", async ({ browser })
   }
 });
 
-// rung B.2: the cable is drawn in its peak's colour, the pointer still
+// 1.5.0: the cable is drawn in its peak's colour, the pointer still
 // reads the segment under it.  The capstan fixture's cords lose tension
 // round their turns by friction; a span carrying under 0.9 of its
 // cable's peak, hovered, reads its own tension
@@ -1240,7 +1240,7 @@ function statedMm(text: string, re: RegExp): { m: number; half: number } {
   return { m: Number(g![1]) / 1000, half: (0.5 * 10 ** -decimals) / 1000 };
 }
 
-// M.4a of 1.2.0: a fillet and a wrap come off are drawn as the cord lies,
+// 1.2.0: a fillet and a wrap come off are drawn as the cord lies,
 // and what the solver's length has beyond the line is stated in the
 // hover: the number the length test adds back
 test("hover states the length the line does not draw: a fillet's corner, a wrap come off", async ({ browser }) => {

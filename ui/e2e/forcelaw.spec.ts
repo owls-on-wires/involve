@@ -1,4 +1,4 @@
-// The force laws drawn (rung AD.7, 1.20.0; ui/src/forcelaw.ts): the
+// The force laws drawn (1.20.0; ui/src/forcelaw.ts): the
 // ladder's three cases, each read from tests/cases and run by this binary
 // - magnet_latch: a door on a slide held against its seat by a magnet, a
 //   load rising until the magnet lets go (magnet_release);
@@ -569,7 +569,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Rung AH.6 (goal-v1.23.0's item 3): a force law's glyph at the scene's
+// 1.23.0: a force law's glyph at the scene's
 // `size` across its line and in its `color`, each where given, the rule's
 // where not: docs/examples/22-lid with the showing fixture's fields
 // (fixtures/showing.json: the damper's size and colour, the bumper's size,
@@ -579,7 +579,7 @@ for (const [w, h, theme] of [
   [1400, 900, "dark"],
   [360, 740, "light"],
 ] as const) {
-  test(`a force law's glyph at the scene's size and in its colour, the rule's where not given, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+  test(`a force law's glyph at the scene's size and in its colour, the rule's where not given, ${w} x ${h} (1.23.0)`, async ({ browser }) => {
     const served = await showingServed("22-lid");
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
     const page = await ctx.newPage();

@@ -1,4 +1,4 @@
-// The linear springs in the viewer (rung E.3, 1.6.0): a spring scene alone
+// The linear springs in the viewer (1.6.0): a spring scene alone
 // and its run, each spring drawn as a coil between its two ends and named
 // under the pointer.
 //
@@ -21,14 +21,14 @@
 // - the run's springs move with the weight: at its last frame the hang's
 //   end is the weight's position there.
 //
-// The view does not move when the springs load (ground rule 11, M.1's
-// rule): the run opened with `/api/nodes` answered without its springs
-// and with them puts the camera and the model's framing in the same place
-// to the float.  A server before rung E.3 refuses `springs` (422): the app
+// The view does not move when the springs load (since 1.2.0 nothing but
+// the user's own view controls moves the view): the run opened with
+// `/api/nodes` answered without its springs and with them puts the camera and the model's framing in the same place
+// to the float.  A server before 1.6.0 refuses `springs` (422): the app
 // asks again without it and draws the cords, no springs, nothing else
 // failing.
 //
-// Rung F.6 (1.7.0): a spring is a quantity of the plot as a cord is.  The
+// 1.7.0: a spring is a quantity of the plot as a cord is.  The
 // run's menu offers each spring's force and length once the first chunk
 // has named them (/api/turns?springs=1); the strip draws the force; the
 // CSV export's "the plotted quantity" is tendon.npz's `spring_force` to
@@ -37,14 +37,15 @@
 // springs' series (422) costs those quantities alone: the joints' forces
 // are still read and the cords drawn.
 //
-// Rung L.4 (1.8.0's item 4, the peer rule): a spring clicked brings up the
+// 1.8.0 (a spring has every popup surface a body has, but the opacity
+// slider): a spring clicked brings up the
 // selection popup with its row's controls, its name, the show box and
 // Hide, no opacity slider; Hide hides it and lets the selection go
 // (selection.spec.ts holds the rest: the box and the row's as one state
 // across a reload, the row's and Frame's anchor).  Screenshots, in both themes, at 1400 x 900 and at 360 x 740,
 // go to out/e2e/spring/.
 //
-// Rung AN.9 (2.0.0's item 4): springs as the real spring.  The scene of
+// 2.0.0: springs as the real spring.  The scene of
 // every form (fixtures/forms.json), alone, at 1400 x 900 and 360 x 740 in
 // both themes: each spring and joint spring is drawn as its `form` (a
 // helical coil, a spiral, a leaf, a strut) and the pure damper as its
@@ -73,12 +74,12 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const ids = { scene: "", run: "", issue: "", sized: "", forms: "" };
-/** Rung AN.9: a spring of each drawn form (fixtures/forms.json), a scene
+/** 2.0.0: a spring of each drawn form (fixtures/forms.json), a scene
  *  alone. */
 const FORMS = path.join(REPO, "ui", "e2e", "fixtures", "forms.json");
 const forms = JSON.parse(fs.readFileSync(FORMS, "utf8"));
 /** Issue 0002's minimal scene (fixtures/README.md), and the sizes the
- *  suite's sized copy gives its spring (rung F.7): a 6 mm coil of 0.6 mm
+ *  suite's sized copy gives its spring (1.7.0): a 6 mm coil of 0.6 mm
  *  wire, 12 active turns, a soft extension spring's proportions. */
 const ISSUE = path.join(REPO, "ui", "e2e", "fixtures", "issue-0002-minimal.iscene");
 const SIZED = { diameter: 0.006, wire_diameter: 0.0006, turns: 12 };
@@ -96,7 +97,7 @@ test.beforeAll(async () => {
   }
   // the run into run/run.isim, beside its scene (involve run's default)
   execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json")], { stdio: "ignore" });
-  // rung F.7: issue 0002's scene run as it is, and its sized copy (the
+  // 1.7.0: issue 0002's scene run as it is, and its sized copy (the
   // scene unpacked, the spring given its sizes, the version a scene that
   // gives one is written at) run beside it
   fs.mkdirSync(path.join(tmp, "issue"));
@@ -109,11 +110,11 @@ test.beforeAll(async () => {
   fs.rmSync(unpacked, { recursive: true, force: true });
   expect(sized.springs[0].diameter, "the issue's scene gives no size").toBeUndefined();
   Object.assign(sized.springs[0], SIZED);
-  sized.involve_scene = 19; // 5 before rung AN.6 (2.0.0): `involve run` now refuses versions 1 to 18
+  sized.involve_scene = 19; // 5 before 2.0.0: `involve run` now refuses versions 1 to 18
   fs.mkdirSync(path.join(tmp, "sized"));
   fs.writeFileSync(path.join(tmp, "sized", "scene.json"), JSON.stringify(sized, null, 1));
   execFileSync(BINARY, ["run", path.join(tmp, "sized", "scene.json")], { stdio: "ignore" });
-  // rung AN.9: the scene of every form, alone (nothing to run: the forms are its drawing)
+  // 2.0.0: the scene of every form, alone (nothing to run: the forms are its drawing)
   fs.mkdirSync(path.join(tmp, "forms"));
   fs.copyFileSync(FORMS, path.join(tmp, "forms", "scene.json"));
   expect(fs.existsSync(path.join(tmp, "run", "run.isim")), "run.isim").toBe(true);
@@ -303,7 +304,7 @@ test("at 360 px wide the springs are drawn and a tap names one", async ({ browse
   await p.close();
 });
 
-test("rung L.4: a spring clicked brings up its popup, its row's controls (its name, the show box and Hide, no slider); Hide hides it and lets go", async ({ browser }) => {
+test("1.8.0: a spring clicked brings up its popup, its row's controls (its name, the show box and Hide, no slider); Hide hides it and lets go", async ({ browser }) => {
   const p = await Page.make(browser);
   await p.open(ids.run);
   const sp = await p.springs();
@@ -356,7 +357,7 @@ test("the view does not move when the springs load", async ({ browser }) => {
   expect(withSprings.cam.target).toEqual(without.cam.target);
 });
 
-/** The query's `springs` parameter and not `joint_springs` (rung X.7),
+/** The query's `springs` parameter and not `joint_springs` (1.14.0),
  *  which a substring match on "springs=" also hits. */
 const SPRINGS_PARAM = /[?&]springs=/;
 
@@ -364,7 +365,7 @@ test("a server that refuses springs: the cords drawn, no springs, the app goes o
   const p = await Page.make(browser);
   let refused = 0;
   await p.page.route("**/api/nodes?*", (r) => {
-    // the `springs` parameter itself: rung X.7's app also asks
+    // the `springs` parameter itself: 1.14.0's app also asks
     // `joint_springs=1`, a parameter of its own that a substring match
     // would refuse too (and every fallback request after it)
     if (!SPRINGS_PARAM.test(r.request().url())) return r.continue();
@@ -383,8 +384,8 @@ test("a server that refuses springs: the cords drawn, no springs, the app goes o
   await p.close();
 });
 
-/** float32's relative rounding (the pass line's bound for a value read
- *  through the plot and the CSV against tendon.npz's float64). */
+/** float32's relative rounding (the bound for a value read through the
+ *  plot and the CSV against tendon.npz's float64). */
 const F32 = 2 ** -24;
 
 /** The plot menu's option values, once the first chunk has named the springs. */
@@ -466,8 +467,8 @@ test("a spring's force and length are plotted and exported, tendon.npz's numbers
 });
 
 test("a spring's length plot draws its min_length and max_length dashed across the strip, its force plot none", async ({ browser }) => {
-  // the owner's ruling on F.6's attempt 1: the travel spring_travel judges
-  // against, as a cord's tension plot draws its overload limit
+  // the travel spring_travel judges against, drawn as a cord's tension
+  // plot draws its overload limit (1.7.0)
   const p = await Page.make(browser);
   try {
     await p.open(ids.run);
@@ -547,7 +548,7 @@ test("a server that refuses the springs' series: the springs not offered, the jo
   }
 });
 
-// ---- rung F.7: every cable and spring at its true size; issue 0002's coil ----
+// ---- 1.7.0: every cable and spring at its true size; issue 0002's coil ----
 
 type V = [number, number, number];
 const sub3 = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -654,7 +655,7 @@ test("issue 0002: the coil closes onto its ends with no leg at the first and las
     await p.shot("issue-as-filed-last");
     expect(p.errors, p.errors.join("\n")).toEqual([]);
   } finally {
-    console.log(`F.7 issue 0002:\n  ${log.join("\n  ")}`);
+    console.log(`issue 0002's coil, as filed and sized:\n  ${log.join("\n  ")}`);
     await p.close();
   }
 });
@@ -818,11 +819,11 @@ test("every cable and spring at its true size: the hairline at the home view, th
     expect(m.errors, m.errors.join("\n")).toEqual([]);
   } finally {
     await m.close();
-    console.log(`F.7 sizes:\n  ${log.join("\n  ")}`);
+    console.log(`every cable and spring at its true size:\n  ${log.join("\n  ")}`);
   }
 });
 
-// ---- rung AN.9: springs as the real spring ------------------------------------------------
+// ---- 2.0.0: springs as the real spring ------------------------------------------------
 
 /** A joint spring as drawn (viewer.ts jointSpringsDrawn). */
 type JsDrawn = { name: string; centre: number[] | null; colour: string | null; form: string | null; segments: number[][] };

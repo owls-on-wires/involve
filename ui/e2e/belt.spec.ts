@@ -1,4 +1,4 @@
-// A belt drawn (rung AB.7, 1.18.0; ui/src/rope.ts, a closed cord): the
+// A belt drawn (1.18.0; ui/src/rope.ts, a closed cord): the
 // ladder's belt_slip (tests/cases/belt_slip/scene.json: two belts of two
 // pulleys each, `hold` within its grip and `slip` loaded past it, which
 // slips over its small pulley at 0.296 s), run by this binary; and the
@@ -330,7 +330,7 @@ test("a toothed wrap's glyph: every generator solid, the belt closed with no end
       await expect(row).toContainText("belt");
       expect(await row.getAttribute("title")).toContain("a belt: a closed cord over 2 pulleys, Small and Large, toothed on Small and Large (no slip there), with no end");
       // at 360 px the open column lies over the whole view: closed before
-      // the shot, so the ridges are seen (AB.7 attempt 1's verifier's note)
+      // the shot, so the ridges are seen (1.18.0)
       if (w < 400) {
         await p.ev(`window.__involve.togglePanel("bodies")`);
         expect((await p.ev<any>("window.__involve.layout()")).column, "the column closed").toBeNull();
@@ -344,19 +344,19 @@ test("a toothed wrap's glyph: every generator solid, the belt closed with no end
   }
 });
 
-// Rung AH.6 (goal-v1.23.0's item 3, the owner's ruling Q6 (a)): a belt the
+// 1.23.0 (a `width` may be given on every cord, open or closed): a belt the
 // scene gives a `width` is drawn as a band that wide across its pulleys'
 // axes, its diameter thick (rope.ts cordSection, bandAcross; tube.ts):
 // docs/examples/20-belt with the showing fixture's width
 // (fixtures/showing.json), its ring vertices read back from the arrays the
 // GPU was given (viewer.ts cablesDrawn), and named under the pointer, in
 // its row and on its card.  Without the width the example is drawn round,
-// as before (AH.0's before-set, the report's comparison).
+// as it was before 1.23.0.
 for (const [w, h, theme] of [
   [1400, 900, "dark"],
   [360, 740, "light"],
 ] as const) {
-  test(`a belt the scene gives a width is drawn as a band that wide, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+  test(`a belt the scene gives a width is drawn as a band that wide, ${w} x ${h} (1.23.0)`, async ({ browser }) => {
     const served = await showingServed("20-belt");
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
     const page = await ctx.newPage();

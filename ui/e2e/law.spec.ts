@@ -1,4 +1,4 @@
-// A law drawn (rung Z.7, 1.16.0; ui/src/law.ts): the ladder's cam
+// A law drawn (1.16.0; ui/src/law.ts): the ladder's cam
 // (tests/cases/cam_lift/scene.json: a driven cam lifting a slide
 // follower through a spline table, closed throughout) and ratchet
 // (tests/cases/ratchet_clicks/scene.json: a driven wheel under a hinged
@@ -499,8 +499,8 @@ test("listed with show and hide, selected from its row, read out, its force plot
     expect(cmp).toContain("pinned frame 0");
     expect(cmp).toMatch(/force: .* now, .* pinned, difference/);
     await p.shot("law_chosen_compared");
-    // its bodies' read-out list it as a stop is (the contact's peer; the
-    // Z.7 verifier's defect 2), and compare it as a stop's: on the pawl
+    // its bodies' read-out list it as a stop is (the contact's peer; it
+    // was missing there in 1.16.0), and compare it as a stop's: on the pawl
     // (body_b) its force a moment, on the wheel (body_a) said to be the
     // one on the pawl
     for (const [name, on] of [
@@ -540,8 +540,8 @@ test("law_close and law_open: each one's Frame selects the law, the event's dot 
       expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
       console.log(`law: ${kind}'s row: ${evs[k]}`);
       // its q_a in body_a's unit (the wheel's degrees, the read-out's), the
-      // file's radians turned (the Z.7 verifier's defect 1: it read
-      // "q_a 0.59062")
+      // file's radians turned (the row once read "q_a 0.59062", the file's
+      // radians unlabelled; 1.16.0)
       const qa = (ev.events as { kind: string; values: Record<string, unknown> }[]).find((e) => e.kind === kind)!.values.q_a as number;
       const m = /q_a (-?[\d.]+) deg/.exec(evs[k]!);
       expect(m, evs[k]).not.toBeNull();

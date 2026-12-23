@@ -1,4 +1,4 @@
-// A screw and a joint spring drawn (rung X.7, 1.14.0; ui/src/screw.ts,
+// A screw and a joint spring drawn (1.14.0; ui/src/screw.ts,
 // ui/src/jointspring.ts): the ladder's lead screw (tests/cases/
 // screw_lift/scene.json, read from there: one scene, the ladder's and this
 // suite's) and its torsion lid (tests/cases/torsion_lid), each as its
@@ -466,7 +466,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// ---- rung AH.5: the thread at its diameter (fixtures/turning.json) ----------------------
+// ---- 1.23.0: the thread at its diameter (fixtures/turning.json) ----------------------
 
 const turning = JSON.parse(fs.readFileSync(TURNING, "utf8"));
 

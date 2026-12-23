@@ -1,4 +1,4 @@
-// Serial joints in the viewer (rung M.4b, 1.2.0, the viewer's item):
+// Serial joints in the viewer (1.2.0):
 // a body whose joint is on another body, drawn and read in the app as it
 // runs, each number against the run's own files read here (support.ts's
 // Npz), not through the server.
@@ -52,8 +52,8 @@ test.beforeAll(async () => {
   const moved = path.join(tmp, "moved");
   fs.mkdirSync(moved);
   fs.copyFileSync(path.join(REPO, "tests", "fixtures", "chain", "moved_start.json"), path.join(moved, "scene.json"));
-  // --no-pack (rung AG.2): the folder run alone; a run folder holding its
-  // NAME.isim is listed twice by the viewer until the next goal's index
+  // --no-pack (1.22.0): the folder run alone; a run folder holding its
+  // NAME.isim was listed twice by the viewer's index in 1.22.0
   execFileSync(BINARY, ["run", path.join(moved, "scene.json"), "--out", moved, "--force", "--no-pack"], { stdio: "ignore" });
   server = await startServer([tmp]);
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -65,8 +65,8 @@ test.afterAll(async () => {
 });
 
 /** Every Bodies row's name and kind words read whole: nothing past its
- * button's edge, nothing cut by an ellipsis (rung M.5, M.4b's verifier's
- * fault 1: "Carriage slide on ..." at 1400 px). */
+ * button's edge, nothing cut by an ellipsis (in 1.2.0 a row read
+ * "Carriage slide on ..." at 1400 px). */
 async function rowsWhole(p: Page): Promise<void> {
   const cut = await p.ev<string[]>(`[...document.querySelectorAll("#bodyList .component-item")].flatMap((row) => {
     const name = row.querySelector(".component-name"), kind = row.querySelector(".component-kind");

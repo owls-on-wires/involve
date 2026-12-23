@@ -1,5 +1,4 @@
-// A body's shape drawn as a mesh is (rung AH.9, 1.23.0: goal-v1.23.0's
-// item 5, the drawing).  The shapes fixture (fixtures/shapes.json): a car
+// A body's shape drawn as a mesh is (1.23.0).  The shapes fixture (fixtures/shapes.json): a car
 // and a counterweight on slides over a fixed sheave under a beam, every
 // body a box or a cylinder its scene gives it, no mesh file.  Held, in both
 // themes at 1400 x 900 and at 360 x 740:

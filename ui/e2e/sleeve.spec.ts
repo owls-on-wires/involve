@@ -1,4 +1,4 @@
-// A sleeve drawn from the solve (rung K.8, 1.10.0; ui/src/runner.ts and
+// A sleeve drawn from the solve (1.10.0; ui/src/runner.ts and
 // twist.ts): the ladder's bunch (tests/cases/sleeve_bunch/scene.json,
 // read from there: one scene, the ladder's and this suite's) as its run,
 // which this binary writes, and as a scene alone.  Three sleeves of four
@@ -65,7 +65,7 @@ test.beforeAll(async () => {
   fs.copyFileSync(LADDER, path.join(tmp, "run", "scene.json"));
   try {
     // --no-check: the ladder's cores carry guides and no mesh, which the
-    // start checks refuse (rung K.4, docs/examples.md)
+    // start checks refuse (1.10.0, docs/examples.md)
     execFileSync(BINARY, ["run", path.join(tmp, "run", "scene.json"), "--no-check"], { stdio: "ignore" });
   } catch {
     // a run whose monitors fired exits non-zero and still writes its .isim
@@ -84,7 +84,7 @@ test.beforeAll(async () => {
   // the runner_end case: the bunch's run reaches no track's end, so a copy
   // of its scene whose smooth core's track starts between where its first
   // runner is laid and the least place the run gives it (its series'),
-  // the runner stopped there by the end (rung K.3) and the event fired
+  // the runner stopped there by the end (1.10.0) and the event fired
   const smooth = series.runners.findIndex((x) => x.name.startsWith(`${cords[1]!.name}:1:`));
   const laidZ = cords[1]!.nodes[1]!.point[2];
   const least = Math.min(...series.runners[smooth]!.z);

@@ -1,4 +1,4 @@
-// A contact drawn (rung Y.8, 1.15.0; ui/src/contact.ts): the ladder's
+// A contact drawn (1.15.0; ui/src/contact.ts): the ladder's
 // latch (tests/cases/contact_latch/scene.json, read from there: one
 // scene, the ladder's and this suite's), its bar's nose held on the hook's
 // tooth under a 20 N load, as its run, which this binary writes; the same
@@ -412,8 +412,8 @@ test("contact_close and contact_open: each one's Frame selects the contact, the 
       const evs = await p.ev<string[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => e.textContent)");
       const k = evs.findIndex((t) => t.includes(kind));
       expect(k, JSON.stringify(evs)).toBeGreaterThanOrEqual(0);
-      // its values in the settings' units, as the runner's (Y.8 attempt 2,
-      // the verifier's defect 1: "normal 20, friction 3.1841" had none)
+      // its values in the settings' units, as the runner's (an earlier
+      // row, "normal 20, friction 3.1841", had none; 1.15.0)
       expect(evs[k], "its gap a length").toMatch(/gap -?[\d.]+ mm/);
       if (kind === "contact_close") expect(evs[k], "its forces forces").toMatch(/normal [\d.]+ m?N, friction [\d.]+ m?N/);
       console.log(`contact: ${kind}'s row: ${evs[k]}`);
@@ -497,7 +497,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Rung AH.6 (goal-v1.23.0's item 3): a contact's mark in the scene's
+// 1.23.0: a contact's mark in the scene's
 // `color` (its size still its force's), and its peer the stop's block at
 // the scene's `depth` (face a's, the format's words) in its `color`:
 // docs/examples/17-latch with the showing fixture's fields
@@ -507,7 +507,7 @@ for (const [w, h, theme] of [
   [1400, 900, "dark"],
   [360, 740, "light"],
 ] as const) {
-  test(`a contact's mark in the scene's colour and a stop's block at its depth and colour, ${w} x ${h} (rung AH.6)`, async ({ browser }) => {
+  test(`a contact's mark in the scene's colour and a stop's block at its depth and colour, ${w} x ${h} (1.23.0)`, async ({ browser }) => {
     const served = await showingServed("17-latch");
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
     const page = await ctx.newPage();

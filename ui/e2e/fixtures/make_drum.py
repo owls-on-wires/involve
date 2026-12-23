@@ -1,4 +1,4 @@
-"""Writes drum.stl, the loads fixture's modelled drum (rung AN.11): a solid
+"""Writes drum.stl, the loads fixture's modelled drum (2.0.0): a solid
 of revolution about the y axis, its middle at the origin of its body's
 frame (metres, a binary STL).  Its profile is a core of CORE radius between
 two flanges of FLANGE radius, the flanges' inner faces at +-INNER and their

@@ -1,4 +1,4 @@
-// The joints of more than one coordinate drawn (rung AC.9, 1.19.0;
+// The joints of more than one coordinate drawn (1.19.0;
 // ui/src/coords.ts): the ladder's gimbal (tests/cases/gimbal/scene.json,
 // a universal driven on its two angles), its dropped part
 // (tests/cases/dropped_part, a free body caught by a cord) and its
@@ -21,7 +21,7 @@
 //   bob's pose.
 // - The dropped part drawn as a body (its marker) with no joint mark.
 // - The ladder's spun shaft (tests/cases/spun_shaft, a cylindrical joint
-//   spun by an angle table; rung AE.5, AC.10's note 6) opened: its bodies
+//   spun by an angle table; in this suite since 1.21.0) opened: its bodies
 //   drawn, its rail and ring shown in the colour chosen against the
 //   shaft's own (theme.ts jointMarkColours) in each theme, no errors.
 // - Hovered (1400 x 900) and tapped (360 x 740): the body named with every

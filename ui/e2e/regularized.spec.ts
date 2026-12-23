@@ -1,5 +1,5 @@
-// The regularized fallback's event in the viewer (rung AI.4, 1.24.0's item
-// 2: "the viewer shows it as it shows the other fallbacks"): the ladder's
+// The regularized fallback's event in the viewer (1.24.0: the viewer
+// shows it as it shows the other fallbacks): the ladder's
 // soft_cup (tests/cases/soft_cup/scene.json, read from there: GitHub
 // #21's free disc seated on a hinged cup's wall and floor, both with
 // friction), run by this binary, whose first regularized step is one

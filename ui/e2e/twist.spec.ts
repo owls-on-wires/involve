@@ -1,4 +1,4 @@
-// The twisted segment in the viewer (rung J.6, 1.9.0; ui/src/twist.ts): the
+// The twisted segment in the viewer (1.9.0; ui/src/twist.ts): the
 // ladder's stroke (tests/cases/twist_stroke/scene.json, read from there:
 // one scene, the ladder's and this suite's) as a scene alone and as its run,
 // which this binary writes.  The ring turns 30 rad back against five laid
@@ -431,9 +431,9 @@ test("the colour rules in a run: by its stretch in both themes, by the scene's c
 });
 
 test("the fibres as drawn stand off the wall as drawn, at home, mid stroke and extended, in both themes", async ({ browser }) => {
-  // the verifier of attempt 1 found the dark theme's slack fibres lost on
-  // the lit wall: the unit guard compared them with the wall's unlit
-  // colour.  Here the drawn pixels themselves: every pixel the fibres
+  // the dark theme's slack fibres were once lost on the lit wall while
+  // the unit guard passed, comparing them with the wall's unlit colour.
+  // Here the drawn pixels themselves: every pixel the fibres
   // change (the canvas with them less the canvas without), the fibre's
   // colour against the wall's beneath it, CIEDE2000.  Edge pixels the
   // line only partly covers (antialiasing) change by less, so the measure
