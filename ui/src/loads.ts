@@ -1,17 +1,16 @@
-// The scene's loads drawn (rung AN.11, 2.0.0's item 4): each load an arrow
+// The scene's loads drawn (2.0.0): each load an arrow
 // at its point, along its force, its length scaled against the run's
 // largest load, in the loads' colour.  Pure: main.ts asks the server for the
 // loads (`/api/nodes?loads=1`, api.ts getLoads), the viewer places each
 // arrow from this module's lines by its body's pose, and the side column's
 // Loads section lists them with show and hide, as the stops are (stop.ts).
 //
-// Why.  A press presses nothing visible: before this rung a load had no
+// Why.  A press presses nothing visible: before 2.0.0 a load had no
 // glyph and no row, so a scene whose motion comes from a load showed its
-// parts moving for no reason the picture gave (the rendering feedback of
-// 2.0.0, group 2).
+// parts moving for no reason the picture gave.
 //
 // The force at a frame is the scene's table read as the solver reads it
-// (`crates/tendon/src/interp.rs`, NumPy's `interp`): each component linear
+// (`crates/tendon/src/interp.rs`): each component linear
 // between rows and held at the table's ends, so the arrow shows the force
 // the run applied.  A scene alone (no frames) is drawn at t = 0, where the
 // scene is laid.
@@ -20,7 +19,7 @@
 // load's arrow is LOAD_ARROW_SHARE of the scene's size (the size every
 // other symbol's rule reads, viewer.ts `size`), and every other in
 // proportion, |F| / F_max of it, so two loads read against each other at a
-// glance (the CAE pre-processors' convention; the record).  F_max is the
+// glance (the CAE pre-processors' convention).  F_max is the
 // largest |F| any load reaches over the run's span, [t0, t1]: the frames'
 // first and last time for a run (which `involve run --duration` may have
 // moved off the scene's), [0, scenario.duration] for a scene alone.  The
@@ -29,15 +28,15 @@
 // is linear in t and its size convex: the largest over the span is at one
 // of them.  So F_max is |F| at t0, at t1 and at every row strictly between,
 // exactly, not sampled; a row past the run's end is a force the run never
-// applies and is not read (attempt 3's verifier: 20-belt's table reaches
-// 3.0 N where its 1.2 s run reaches 2.1 N).  A span unknown (a summary with
+// applies and is not read (20-belt's table reaches 3.0 N where its 1.2 s
+// run reaches 2.1 N).  A span unknown (a summary with
 // no duration; the format requires one) reads every row, and the words say
 // "over the table".  A load of no force at a frame draws no arrow there.
 //
 // The arrow ends at its point, its head there and its tail back along the
 // force: a press's arrow comes from outside the part it presses and touches
 // its face, where an arrow from the point would lie inside the part, hidden
-// by its mesh (the record).  Its head is LOAD_HEAD_LINES lines from the tip
+// by its mesh.  Its head is LOAD_HEAD_LINES lines from the tip
 // to a ring LOAD_HEAD_SHARE of the scale back (never more than half the
 // arrow), a wire cone the pick reads as it reads a stop's block.
 
@@ -100,9 +99,10 @@ export function loadsOf(j: unknown): LoadInfo[] {
   return out;
 }
 
-/** NumPy's `interp(x, xp, fp)` for one abscissa, as the solver reads a
- *  table (`crates/tendon/src/interp.rs`): held at the ends, the last row
- *  at or before `x` taken where two rows share a time. */
+/** A table's linear interpolation at one abscissa `x` (rows `xp`, values
+ *  `fp`), as the solver reads a table (`crates/tendon/src/interp.rs`):
+ *  held at the ends, the last row at or before `x` taken where two rows
+ *  share a time. */
 function interp(x: number, xp: readonly number[], fp: readonly number[]): number {
   const n = xp.length;
   if (n === 1 || x > xp[n - 1]!) return fp[n - 1]!;
@@ -269,7 +269,7 @@ export function loadTip(l: LoadInfo, t: number, peak: number, fmt: LoadFmt): { n
   };
 }
 
-/** A load's read-out at time `t` (attempt 4 of AN.11, the stop's peer):
+/** A load's read-out at time `t` (2.0.0, the stop's peer):
  *  its force there from the scene's table (its size and components, world),
  *  where it is applied, its arrow's share of the run's largest load; its
  *  force the value the pinned frame's comparison takes.  The same in a run
@@ -285,7 +285,7 @@ export function loadReadout(l: LoadInfo, t: number, peak: number, span: LoadSpan
   return { title: `${l.name} (load)`, lines, values: [{ label: "force", value: size, fmt: fmt.force }] };
 }
 
-/** The Loads section's markup (rung AN.11): the Stops section's
+/** The Loads section's markup (2.0.0): the Stops section's
  *  (components.ts stopSectionHtml), its ids and title the loads', laid
  *  after the Stops section by main.ts before the sections' heads are wired
  *  (so it folds as theirs do). */

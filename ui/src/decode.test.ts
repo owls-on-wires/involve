@@ -1,5 +1,11 @@
-// The TypeScript decoders against bytes made by the server's own encoders
-// (fixtures/make_fixtures.py), so a drift between the two sides fails here.
+// The TypeScript decoders against the server's bytes, so a drift between
+// the two sides fails here.  The chunk and mesh fixtures (chunk.bin and
+// mesh.bin, with the values they hold in chunk.json and mesh.json) are
+// frozen bytes from 2026-11-11, decoded here as the server's frozen
+// responses are held by crates/viewer/tests/v_reference.rs: the format
+// may not drift from them.  The other JSON fixtures are the server's
+// answers now, written by crates/viewer/tests under INVOLVE_WRITE_DOCS=1
+// and held to the server there.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DecodeError, decodeChunk, decodeMesh } from "./decode";
@@ -83,7 +89,7 @@ describe("decodeMesh", () => {
   });
 });
 
-// Rung F.4: the protocol's growths for springs and looks, decoded from the
+// 1.7.0: the protocol's growths for springs and looks, decoded from the
 // server's own answers (`fixtures/*.json`, written by
 // `crates/viewer/tests/springs.rs`' `the_apps_fixtures_are_this_servers_answers`,
 // which fails when they differ from what the server answers now).
@@ -159,10 +165,10 @@ describe("looks (/api/run and /api/nodes with looks=1)", () => {
   });
 });
 
-// rung AH.4 (1.23.0): `display=1`'s fields, decoded into each kind's info from the server's own
+// 1.23.0: `display=1`'s fields, decoded into each kind's info from the server's own
 // answers (fixtures/display.json, held to the server by crates/viewer/tests/display.rs'
 // the_apps_fixture_is_the_servers_answer)
-describe("display fields (display=1, rung AH.4)", () => {
+describe("display fields (display=1, 1.23.0)", () => {
   const doc = JSON.parse(readFileSync(new URL("display.json", here), "utf8")) as Record<string, unknown>;
   const list = (key: string, name: string): unknown[] => {
     const v = (doc[key] as Record<string, unknown> | undefined)?.[name];
@@ -189,7 +195,7 @@ describe("display fields (display=1, rung AH.4)", () => {
     expect(force.color).not.toBe("#ff0000");
     expect(decodeDisplay("force", force)).toEqual({ size: 0.012, color: "#ff0000" });
     expect(decodeDisplay("pin", first("pin", "pins"))).toEqual({ diameter: 0.003 });
-    // a slot's own answer (rung AH.10, AH.4's verifier's note 4)
+    // a slot's own answer, not a pin's
     expect(decodeDisplay("slot", first("slot", "slots"))).toEqual({ diameter: 0.002 });
     expect(decodeDisplay("screw", first("screw", "screws"))).toEqual({ diameter: 0.01 });
     const nodes = (key: string) => (list(key, "cables") as { nodes: Record<string, unknown>[] }[]).flatMap((c) => c.nodes);
@@ -246,16 +252,16 @@ describe("display fields (display=1, rung AH.4)", () => {
   });
 });
 
-// rung AH.5 (1.23.0): the app asks `/api/nodes` for the display fields (the
-// server's since AH.4).  A server before AH.4 reads only the parameters it
-// knows (app.rs with_run) and answers without them, each part then drawn
+// 1.23.0: the app asks `/api/nodes` for the display fields (the
+// server's since then).  A server before 1.23.0 reads only the parameters
+// it knows (app.rs with_run) and answers without them, each part then drawn
 // by the rule; one that refuses `display` (422) is asked again once
 // without it, every other parameter as before, and not again by that
 // call (a refusal does not cost a request at each of the chain's layers).
 import { afterEach, vi } from "vitest";
 import { getNodes, refusesParam, ApiError } from "./api";
 
-describe("the nodes asked with display=1 (rung AH.5)", () => {
+describe("the nodes asked with display=1 (1.23.0)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("tells a refusal of a parameter by its name (the server's loc)", () => {
@@ -267,8 +273,8 @@ describe("the nodes asked with display=1 (rung AH.5)", () => {
     expect(refusesParam(new Error("x"), "display")).toBe(false);
   });
 
-  // rung AN.8: `draw=1` asked after it (symbols.ts); rung AN.9: `form=1` after that (spring.ts);
-  // rung AN.10: `sizes=1` last (api.ts decodeSizes)
+  // 2.0.0: `draw=1` asked after it (symbols.ts); 2.0.0: `form=1` after that (spring.ts);
+  // 2.0.0: `sizes=1` last (api.ts decodeSizes)
   it("puts display=1 last, and leaves every other request as it was", () => {
     const every = nodesUrl("0/a", true, true, true, true, true, true, true, true, true);
     expect(nodesUrl("0/a", true, true, true, true, true, true, true, true, true, true)).toBe(`${every}&display=1&draw=1&form=1&sizes=1`);

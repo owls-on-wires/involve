@@ -1,4 +1,4 @@
-// The scene's linear springs as the viewer draws them (rung E.3, 1.6.0).
+// The scene's linear springs as the viewer draws them (1.6.0).
 //
 // What.  A spring (`springs[]`, `/api/nodes?springs=1`) joins a point
 // of one body to a point of another body or of the world; its force along
@@ -15,7 +15,7 @@
 // spring graphic (a coil diameter and a number of coils, its pitch the
 // length now).
 //
-// Rung F.7 (1.7.0, issue 0002).  1.6.0 drew every coil at 8 % of its length
+// 1.7.0 (issue 0002).  1.6.0 drew every coil at 8 % of its length
 // at the lay with 8 turns, and joined it to each end by a straight lead, so
 // a 3 mm spring and a 30 mm one looked alike, the size depended on where
 // the scene happened to lay the spring, and the leads read as a hinge at
@@ -210,7 +210,7 @@ export function nearestOnSegment(A: [number, number], B: [number, number], P: [n
  *  stiffness and length, and its elastic force k (L - L0) where its rest
  *  length is known (positive stretched; the damper's share needs the
  *  speed, which a frame alone does not give), and its travel exceeded.
- *  With the coil as drawn (`size`, rung F.7): its sizes and whether they
+ *  With the coil as drawn (`size`, 1.7.0): its sizes and whether they
  *  are the scene's or the viewer's, and the wire drawn `factor` times its
  *  diameter (the width control) when that is not 1. */
 export function springTip(s: SpringInfo, length: number, fmtLength: (m: number) => string, fmtForce: (n: number) => string, size: CoilSize | null = null, factor = 1): { name: string; lines: string[] } {
@@ -260,7 +260,7 @@ export function formatStiffness(k: number): string {
   return `${Number(v.toPrecision(3))} ${unit}`;
 }
 
-// ---- the real spring (rung AN.9, 2.0.0's item 4) ---------------------------------------
+// ---- the real spring (2.0.0) ------------------------------------------------
 //
 // A spring is drawn as the spring it is: the scene's `form` (`/api/nodes?
 // ...&form=1`, PROTOCOL.md "The springs' forms") is a helical coil (as
@@ -272,7 +272,11 @@ export function formatStiffness(k: number): string {
 // viewer.md table, "What the scene controls", is written from that list and
 // spring.test.ts moves each size to see the shape move); where the scene
 // leaves one out, the rule's below sizes it, and the read-out says so.
-// The notes (.external/handoff/notes.md of rung AN.9) give the prior art.
+// The prior art is the multibody codes' spring graphics named here; the
+// sizes are the ones the standard spring formulas read (a helical coil's
+// k = G d^4 / (8 D^3 n), a spiral's k = E b t^3 / (12 L), as
+// docs/building-scenes.md gives them), so a spring is drawn at the sizes
+// its stiffness is worked out from.
 
 /** A spring's `form` as the scene gives it. */
 export type SpringForm = "helical" | "spiral" | "leaf" | "strut";
@@ -337,7 +341,7 @@ export const ROD_OF_DIAMETER = 0.4;
 const FORMS: readonly SpringForm[] = ["helical", "spiral", "leaf", "strut"];
 
 /** An answer entry's form fields as the app reads them (`form=1`; a server
- *  before rung AN.9 gives none: every field null, the coil drawn). */
+ *  before 2.0.0 gives none: every field null, the coil drawn). */
 export function formLooks(e: { form?: unknown; length?: unknown; width?: unknown; rod?: unknown } | null | undefined): FormLooks {
   const size = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
   const f = e?.form;
@@ -395,7 +399,7 @@ export function formSize(form: DrawnForm, coil: CoilSize, looks: FormLooks, onJo
   return out;
 }
 
-/** A joint spring's coil length along its axis by the rule (rung X.7): its
+/** A joint spring's coil length along its axis by the rule (1.14.0): its
  *  turns two wires apart (jointspring.ts JOINT_COIL_PITCH_WIRES, the same
  *  number, kept here so spring.ts imports nothing of jointspring.ts). */
 export function jointCoilRuleLength(size: Pick<CoilSize, "wire" | "turns">): number {
@@ -443,8 +447,8 @@ export function springTube(a: V3, b: V3, z: FormSize): SpringTube {
 export function formLines(z: FormSize, fmtLength: (m: number) => string, factor = 1): string[] {
   const whose = (w: SizeFrom): string => (w === "scene" ? "the scene's" : "the rule's");
   // the width control's factor (viewer.ts laySprings scales a spring between two points' every
-  // radius by it), said beside the sizes it scales as coilLines says a coil's (AN.9's
-  // verifier's note 4): a strut's barrel and rod, a leaf's band
+  // radius by it), said beside the sizes it scales as coilLines says a coil's, so a
+  // drawn size is never called the scene's: a strut's barrel and rod, a leaf's band
   const scaled = factor !== 1 && (z.form === "strut" || z.form === "damper" || z.form === "leaf");
   const lines = formSizeLines(z, fmtLength, whose);
   if (scaled) lines.push(z.form === "leaf" ? `drawn ${formatFactor(factor)}× its width and thickness` : `barrel and rod drawn ${formatFactor(factor)}× their diameters`);

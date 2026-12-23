@@ -7,7 +7,7 @@
  *  run's output rate). */
 export interface Speed {
   /** The menu's words, short enough to read whole in the player's menu
-   *  at every width and text size (rung M.6, the stranger's walk 1: "1/100
+   *  at every width and text size (1.2.0, the stranger's walk 1: "1/100
    *  slow mo..." on every run at 1400 px, A-15 before it). */
   label: string;
   /** The same speed in full: the menu's title and the Settings' choice. */
@@ -81,19 +81,19 @@ export class TimeAxis {
   }
 }
 
-// An event's time as events.csv gives it back is rounded: the Rust writer
-// prints it with 6 decimals (`{:.6}`, crates/output/src/events.rs), the
-// Python one (involve-py's monitors.py, which wrote the reference runs) at 6
-// significant digits.  An event at a frame's time reads back up to half a
+// An event's time as events.csv gives it back is rounded: Involve prints
+// it with 6 decimals (`{:.6}`, crates/output/src/events.rs), and the runs
+// written before 1.0.0 (the reference runs among them) at 6 significant
+// digits.  An event at a frame's time reads back up to half a
 // unit in the last place away from it, either side; its frame is the first
 // at or after it within that.  Both readings are allowed: the larger of
 // half a unit in the 6th decimal and half a unit in the 6th significant
 // digit.  Which one wrote a time is read from the time itself: one with
-// no more than 6 decimals may be the Rust writer's, and takes the larger
+// no more than 6 decimals may be Involve's, and takes the larger
 // of the two; one with more was written to 6 significant digits, and
-// takes that alone (a Python time 0.0123458 is 1.2e-7 s after a frame at
+// takes that alone (a time 0.0123458 written that way is 1.2e-7 s after a frame at
 // 0.0123456789 and lands on the next).  The tolerance was the significant
-// digits' alone until N.6 (N.1's finding 2): an event below 0.1 s off a
+// digits' alone until 1.1.0: an event below 0.1 s off a
 // frame time by more than a millionth of its time but less than half a
 // microsecond (as `{:.6}` writes it) landed a frame late.  A part in 1e9
 // over, so a reading exactly half a unit off is in.
@@ -106,7 +106,7 @@ export function eventTolerance(t: number): number {
   return (decimals ? Math.max(sig, 0.5 / unit) : sig) * (1 + 1e-9);
 }
 
-/** What playback does on reaching the run's last frame (rung M.3, the
+/** What playback does on reaching the run's last frame (1.2.0, the
  *  loop): pause there, or with the loop on go back to the first frame and
  *  play on.  Null while short of the end. */
 export function endAction(frame: number, last: number, loop: boolean): "pause" | "wrap" | null {
