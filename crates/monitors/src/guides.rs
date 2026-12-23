@@ -383,22 +383,22 @@ fn gemv(x: V3, v: V3) -> f64 {
 
 /// The most samples [`count`] gives along one direction of a guide (or a
 /// route check's interval, or a cable's particles): 2^32.  Not a memory
-/// cap (V.4's: 2^32 points are 100 GB) but the bound beyond which the
+/// cap (1.0.0's: 2^32 points are 100 GB) but the bound beyond which the
 /// count is no longer an integer the sampling can hold: a field like
 /// `u0 = 1e308` or a step of 1e-300 asks for an infinite count, whose
 /// `ceil(x) + 1` overflowed (a panic in a checked build, a silent wrap to
-/// `n0` samples in a release one; rung V.2).
+/// `n0` samples in a release one; 1.0.0).
 pub const MAX_COUNT: usize = 1 << 32;
 
 /// The most samples [`sample`] makes of one guide, all its directions'
-/// counts multiplied (rung AL.12, 1.26.0's item 5): `fit::FIT_SAMPLES_MAX`,
+/// counts multiplied (1.26.0's item 5): `fit::FIT_SAMPLES_MAX`,
 /// 2^24, the most the fitter judges a patch at, so that a guide `involve
 /// guides` judged and printed is never refused here for its count.  Each
 /// direction is bounded by [`MAX_COUNT`] and their product was not: a
 /// cylinder at `validate::GUIDE`'s bounds (a radius of 1000 m over 2000 m)
 /// asked for about 10^14 samples at the default spacing, and `involve
 /// check` was killed by the host (143) or aborted under `ulimit -v` (134),
-/// the at-bounds drill's finding.  AK.4 measured a sample's judgement at
+/// the at-bounds drill's finding.  1.25.0 measured a sample's judgement at
 /// 130 to 430 B, so one guide at the cap takes some 2 to 7 GB.
 pub const SAMPLES_MOST: usize = crate::fit::FIT_SAMPLES_MAX;
 
@@ -485,7 +485,7 @@ pub fn rim_curve(g: &Compiled, a: &[f64]) -> Vec<(V3, bool)> {
 /// groove), reckoned without making them: at least as many as it makes (a
 /// rim's points where its line misses the cylinder are counted, a helix's
 /// crest walls bounded above), so that a caller can refuse a sampling too
-/// large to hold before it is made (rung V.4: the start checks' dense
+/// large to hold before it is made (1.0.0: the start checks' dense
 /// resampling).  `None` when [`sample`] would refuse the guide, or the
 /// count passes `usize`.
 #[must_use]
@@ -539,7 +539,7 @@ pub fn sample_count(g: &Compiled, step: f64, along: Option<f64>) -> Option<usize
 /// An aperture (annulus) with no outer radius: an unbounded patch cannot be
 /// sampled; a direction that would take more than [`MAX_COUNT`] samples;
 /// more than [`SAMPLES_MOST`] samples in all, reckoned by [`sample_count`]
-/// before any is made (rung AL.12).
+/// before any is made (1.26.0).
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
@@ -568,7 +568,7 @@ pub fn sample(
     let lin = |a: f64, b: f64, length: f64| -> Result<Vec<f64>, SampleError> {
         Ok(np_linspace(a, b, n(length.abs() / step, 2)?))
     };
-    // the product of the directions' counts, reckoned before any vector is made (rung AL.12):
+    // the product of the directions' counts, reckoned before any vector is made (1.26.0):
     // a direction under MAX_COUNT is itself up to 32 GB of f64, so the bound comes first; an
     // unbounded aperture keeps its own refusal below
     if g.code != Code::Annulus || g.rout < HUGE {
@@ -650,7 +650,7 @@ pub fn sample(
                 }
             }
             if g.rin > 0.0 {
-                // the crest (rung G.2): the land midway between turns, and the straight walls
+                // the crest (1.7.1): the land midway between turns, and the straight walls
                 // from the tube's extent up to it (in the axial section, as the query reckons
                 // them)
                 let (rc, r_e, w_e) = (g.rin, rr - rho * g.ext.cos(), rho * g.ext.sin());
@@ -734,7 +734,7 @@ mod tests {
         assert_eq!(count(-1e300, 2), Some(2));
         assert_eq!(count(f64::NAN, 1), Some(1));
         assert_eq!(count(f64::NEG_INFINITY, 8), Some(8));
-        // rung V.2: u0 = 1e308 made this inf, and ceil(inf) + 1 overflowed
+        // 1.0.0: u0 = 1e308 made this inf, and ceil(inf) + 1 overflowed
         assert_eq!(count(f64::INFINITY, 2), None);
         assert_eq!(count(1e300, 2), None);
         #[expect(clippy::cast_precision_loss, reason = "2^32 is exact in f64")]
@@ -743,7 +743,7 @@ mod tests {
         assert_eq!(count(top * 2.0, 2), None);
     }
 
-    /// Rung AL.12: a cylinder at `validate::GUIDE`'s bounds (a radius of
+    /// 1.26.0: a cylinder at `validate::GUIDE`'s bounds (a radius of
     /// 1000 m over z from -1000 to 1000 m) is refused before a sample is
     /// made, with its count and the cap; a small one is sampled, no more
     /// points than `sample_count` reckoned.

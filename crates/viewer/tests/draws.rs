@@ -1,6 +1,6 @@
-//! The scene's `draw` switches in the viewer (rung AN.8, 2.0.0's item 4,
+//! The scene's `draw` switches in the viewer (2.0.0's item 4,
 //! its transport): one new parameter, `draw=1`, on `/api/nodes`, as
-//! `display` (rung AH.4) was added.
+//! `display` (1.23.0) was added.
 //!
 //! The scene is the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`, the scene crate's every-field

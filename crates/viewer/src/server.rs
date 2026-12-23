@@ -8,7 +8,7 @@
 //! HEAD request gets a GET's headers without the body (`tiny_http` drops the
 //! body for HEAD).
 //!
-//! Rung V.5 bounds it ([`crate::config`]): the HTTP layer's limits on a
+//! 1.0.0 bounds it ([`crate::config`]): the HTTP layer's limits on a
 //! request's head, a connection's time and the connections open (the
 //! vendored `tiny_http`'s patches, `vendor/README.md`); an answer's body
 //! written from the bytes the app holds (a cached mesh level is shared,
@@ -45,7 +45,7 @@ thread_local! {
 }
 
 /// Whether the calling thread is answering a request, where a panic is
-/// caught and answered with a 500 (the panic hook asks, rung V.2, 1.0.0).
+/// caught and answered with a 500 (the panic hook asks, 1.0.0).
 #[must_use]
 pub fn in_handler() -> bool {
     // `try_with`: the panic hook calls this, and a hook that panicked
@@ -59,7 +59,7 @@ pub fn in_handler() -> bool {
 pub const PANIC_PATH: &str = "/api/__panic_for_test";
 
 /// The request that takes `ms` milliseconds on purpose (`?ms=N`, at most a
-/// minute), for the tests of the graceful shutdown (rung V.5); answered
+/// minute), for the tests of the graceful shutdown (1.0.0); answered
 /// only by a server started with `INVOLVE_TEST_SLEEP` set, which says
 /// `involve: test sleep N ms` on stderr when it starts.
 pub const SLEEP_PATH: &str = "/api/__sleep_for_test";
@@ -237,14 +237,14 @@ impl Server {
         }
     }
 
-    /// [`Server::shutdown`] (the name before rung V.5).
+    /// [`Server::shutdown`] (the name before 1.0.0).
     pub fn stop(&self) {
         self.shutdown();
     }
 }
 
 /// An answer's body as the response's reader: the app's bytes, shared (a
-/// cached mesh level is the cache's own buffer), never copied (rung V.5).
+/// cached mesh level is the cache's own buffer), never copied (1.0.0).
 struct Body(Arc<Vec<u8>>, usize);
 
 impl Read for Body {
@@ -258,9 +258,9 @@ impl Read for Body {
 }
 
 /// Answers one request.  A panic in the answer is a bug (no input is meant
-/// to reach one: rung V.2, 1.0.0), and it is caught here, one of
+/// to reach one: 1.0.0), and it is caught here, one of
 /// Involve's two `catch_unwind`s (the other the GPU probe's, around a
-/// driver; the ruling during rung V.2, 1.0.0): the guide's rule is to let a panic end the
+/// driver; the ruling during 1.0.0): the guide's rule is to let a panic end the
 /// process, and this boundary is the exception it allows, defense in depth
 /// for a long-running server, so one bad request answers 500 (the hook
 /// having printed the report on stderr) and the others go on.  The state

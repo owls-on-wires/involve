@@ -1,4 +1,4 @@
-//! The one-file commands (rung V.1, 1.0.0): `involve pack`, `unpack`
+//! The one-file commands (1.0.0): `involve pack`, `unpack`
 //! and `view`, and the packing of a run's outputs into an `.isim`.  The
 //! formats themselves are the `involve-container` crate's (its module docs
 //! are their specification).
@@ -17,14 +17,14 @@ use crate::{EXIT_DATA, EXIT_IO, EXIT_USAGE, Failure};
 /// neither (it failed before writing anything): no file is written.
 ///
 /// `duration` is a `--duration` that differs from the scene's own (rung
-/// AG.1): the recorded scene is then the scene as run, that duration
+/// 1.22.0): the recorded scene is then the scene as run, that duration
 /// written into its `scenario` ([`scene_as_run`]), so `involve run` of the
 /// `.isim` writes the same four files.  `None` records the scene's bytes as
 /// they are.  The caps and `--jobs` describe the host and are never
 /// recorded.
 ///
 /// From a container, the scene's members are copied as they are deflated
-/// there (rung AL.7, `involve_container::write_run_entries`; the
+/// there (1.26.0, `involve_container::write_run_entries`; the
 /// `scene.json` a duration rewrote is deflated anew), and the file is the
 /// bytes the deflating writer gives the same members.
 pub(crate) fn pack_run(
@@ -93,7 +93,7 @@ pub(crate) fn pack_run(
 /// The name a run's `.isim` records (its manifest's `name`): a
 /// container's own, else the loose scene's as `involve pack` names it
 /// ([`involve_container::default_name`]).  The `.isim` a folder run
-/// leaves is `DIR/<this>.isim` (rung AG.2).
+/// leaves is `DIR/<this>.isim` (1.22.0).
 pub(crate) fn run_name(scene: &str, container: Option<&Container>) -> String {
     match container {
         Some(c) => c.manifest().name.clone(),
@@ -101,7 +101,7 @@ pub(crate) fn run_name(scene: &str, container: Option<&Container>) -> String {
     }
 }
 
-/// `NAME.isim`, the file a folder run packs into (rung AG.2), when `name`
+/// `NAME.isim`, the file a folder run packs into (1.22.0), when `name`
 /// is one plain file name; else why not (a container's manifest names
 /// anything a string holds, and the file must land in the folder given,
 /// never beside or under it).
@@ -121,7 +121,7 @@ pub(crate) fn pack_file_name(name: &str) -> Result<String, String> {
 }
 
 /// The scene members with `scenario.duration` set to `duration` in the
-/// `scene.json` member (rung AG.1): read by `involve_scene::json`, the key
+/// `scene.json` member (1.22.0): read by `involve_scene::json`, the key
 /// set in its place (a scene with no `scenario` gets one appended, the
 /// format's defaults filling the rest as before), written back with
 /// `DumpOptions::scene()`, the writer `involve pack` uses; every other
@@ -165,7 +165,7 @@ fn value<'a>(it: &mut std::slice::Iter<'a, String>, flag: &str) -> Result<&'a St
     it.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
-/// The checks `involve pack` makes before it writes (rung AG.3, the
+/// The checks `involve pack` makes before it writes (1.22.0, the
 /// batch's item 5): the start checks and the design check, by the
 /// functions `involve check` makes them with (`checks`,
 /// `design_report`), their lines on stderr in check's order
@@ -190,12 +190,12 @@ fn pack_checks(src: &str, design: bool, err: &mut dyn Write) -> Result<(), i32> 
     // `involve_container::pack_with`, which reads the same file by the same
     // reader (`Scene::load_valid`, after the same `find_scene` for a
     // folder) and refuses it in pack's own words and status, as before
-    // AG.3 (files.rs's pack_and_unpack_on_the_command_line holds them).
+    // 1.22.0 (files.rs's pack_and_unpack_on_the_command_line holds them).
     // It cannot pack what this could not load, so nothing goes unchecked.
     let Ok((sc, _, scene)) = crate::load_scene(src) else {
         return Ok(());
     };
-    // the hint after a guide off its mesh too (rung AK.5): pack's lines
+    // the hint after a guide off its mesh too (1.25.0): pack's lines
     // are check's
     match crate::checks_hinted(&sc, &scene, None, "pack", true, err)? {
         Some((events, _)) => {
@@ -224,9 +224,9 @@ fn pack_checks(src: &str, design: bool, err: &mut dyn Write) -> Result<(), i32> 
 /// DIR] [--design] [--no-check]`: a loose scene (a scene file, or a folder
 /// holding one) and its meshes in one file; to an `.isim`, with the run's
 /// outputs (four, or a refusal's two) from beside the scene, or from
-/// `--run DIR` (rung AG.2: a run folder that is not beside the scene;
+/// `--run DIR` (1.22.0: a run folder that is not beside the scene;
 /// refused, 64, for an `.iscene`).  The scene is checked first
-/// (`pack_checks`, rung AG.3; `--no-check` skips it).  Exit 0 written,
+/// (`pack_checks`, 1.22.0; `--no-check` skips it).  Exit 0 written,
 /// 2 refused (a start-check event, or an enforced design REFUSE), 64
 /// usage, 65 the scene or a mesh not valid (or a file the `.isim` needs
 /// missing, named), 74 a file not read or written.
@@ -287,7 +287,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
             &format!("{src} is packed already (involve unpack opens it into a folder)"),
         );
     }
-    // an input command's scene (rung AN.6, decision 9): a scene of versions 1
+    // an input command's scene (2.0.0, decision 9): a scene of versions 1
     // to 18 is refused by name with the remedy `involve migrate`, --no-check
     // or not (pack would otherwise copy the old text into the container)
     if let Some(msg) = earlier_version(&src) {
@@ -295,7 +295,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         return crate::EXIT_DATA;
     }
     // the meshes' memory from their headers before any is read, as run and check hold it
-    // (rung AL.13, AL.11's verifier's note 2: the checks below read every mesh, and a scene
+    // (1.26.0's verifier's note 2: the checks below read every mesh, and a scene
     // past mesh.memory_most is refused here with run's words and status, --no-check or not);
     // a scene that does not load is left to the reader below, as pack_checks leaves it
     if let Ok((sc, _, scene)) = crate::load_scene(&src)
@@ -325,7 +325,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
                 p.format.name(),
                 p.name,
                 p.members.len(),
-                // "1 mesh" (rung AL.13, as the dry run's line says it)
+                // "1 mesh" (1.26.0, as the dry run's line says it)
                 if meshes == 1 { "mesh" } else { "meshes" },
                 p.bytes
             );
@@ -342,7 +342,7 @@ pub fn pack_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
 /// The refusal of a loose scene (a file, or a folder holding one) that says
 /// one of versions 1 to 18 (`involve_scene::migrate::refuse_earlier`, its
 /// remedy `involve migrate`), or that has bodies alone and nothing to run
-/// (`Scene::runnable`, rung AN.7: the reader takes such a scene, and the
+/// (`Scene::runnable`, 2.0.0: the reader takes such a scene, and the
 /// input commands refuse it, `pack` here before the container's reader), in
 /// the file's words; None for any other scene, and for one that cannot be
 /// found or read, which the reader refuses in its own words after.
@@ -452,7 +452,7 @@ fn openers() -> Vec<(&'static str, Vec<&'static str>)> {
 }
 
 /// Asks the desktop's opener to open `url` and does not wait for it (rung
-/// M.6, walk 4's finding 2: in a container `xdg-open` can hang, and the
+/// 1.2.0, walk 4's finding 2: in a container `xdg-open` can hang, and the
 /// command used to wait five seconds and then say the browser had opened):
 /// Ok(the opener) when one started, else Err(what each said).  Whether a
 /// browser shows the page is the opener's to do; a thread of its own reaps

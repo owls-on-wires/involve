@@ -1,4 +1,4 @@
-//! The turns of a run's cords (rung N.3, 1.1.0): `/api/turns` gives each
+//! The turns of a run's cords (1.1.0): `/api/turns` gives each
 //! wrap's angle and each drum's wound length a frame, read from the run's
 //! `tendon.npz`, and `/api/nodes?bends=1` each via's bend radius.
 //!
@@ -11,14 +11,14 @@
 //! - Refusals by name: a scene alone has no frames (404), a run with no
 //!   `tendon.npz` (404), a frame past the end (416), a `tendon.npz` that is
 //!   not a zip or whose columns are another scene's (422, naming the file).
-//! - `/api/turns?joints=1` (rung N.6, the read-out's forces) adds each
+//! - `/api/turns?joints=1` (1.1.0, the read-out's forces) adds each
 //!   moving body's `drive` and each stop's `force`, the file's columns
 //!   number for number, matched to the scene's bodies and stops by name;
 //!   `joints=0` is the plain answer byte for byte, and the rest of a
 //!   joints answer is the plain one; a file whose joints are not the
 //!   scene's is refused by name (422).
 //! - `/api/nodes` without `bends` (or with `bends=0`) is the answer rung
-//!   N.4 gave, byte for byte; with `bends=1` the same but for a
+//!   1.1.0 gave, byte for byte; with `bends=1` the same but for a
 //!   `bend_radius` on every via: null where the scene gives none, an edge
 //!   guide's radius plus the cord's where it gives one (the design check's
 //!   `via_radius`).
@@ -351,7 +351,7 @@ fn a_via_on_an_edge_guide_bends_at_its_radius() {
             "radius_major": 0, "radius_minor": 0.004, "z0": -0.01, "z1": 0.01}"#,
     )
     .unwrap();
-    // the plate's guides set whether it has the key or not: since rung AN.6
+    // the plate's guides set whether it has the key or not: since 2.0.0
     // the scene is version 19 as `Scene::to_json` writes it, which writes
     // no `guides` for a body without one
     let Json::Array(bs) = field(&mut doc, "bodies") else {
@@ -538,7 +538,7 @@ fn joints_are_the_files_columns() {
     );
 }
 
-/// `&rates=1` (rung M.6, the stranger's walk 1: frame 0's speed was the
+/// `&rates=1` (1.2.0, the stranger's walk 1: frame 0's speed was the
 /// one-sided difference) adds to each of `joints.dofs` its `rate`, the
 /// file's `v` column number for number; the rest of the answer is the
 /// joints answer value for value, `rates=0` (and `rates=1` without
@@ -603,7 +603,7 @@ fn rates_are_the_files_v() {
 #[test]
 fn joints_above_zero_is_one() {
     // `joints` is read as `bends` is (PROTOCOL.md): a whole number, any
-    // above 0 meaning 1, however large (the verifier of N.6 part 2 found
+    // above 0 meaning 1, however large (the verifier of 1.1.0 part 2 found
     // the doc saying "0 or 1" against this behaviour; the doc was made
     // true, and this pins it)
     let app = App::new(&[smoke_t1()], None);
@@ -632,7 +632,7 @@ fn joints_refused_by_name_and_bounded() {
     }
     let text = std::fs::read_to_string(dst.join("scene.json")).unwrap();
     let mut doc = loads(&text).unwrap();
-    // (rung AN.6: `stops` a top-level section of version 19, as the scene
+    // (2.0.0: `stops` a top-level section of version 19, as the scene
     // is written since; `field` panics if it has none, so the edit is made)
     let Json::Array(stops) = field(&mut doc, "stops") else {
         panic!("stops")
@@ -702,7 +702,7 @@ fn meta_springs(p: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `&springs=1` (rung F.4, 1.7.0: a spring's force and length in the plot,
+/// `&springs=1` (1.7.0: a spring's force and length in the plot,
 /// as a cord's tension is) adds a last field, `springs`, each spring's
 /// `spring_force` and `spring_length` columns over the frames answered,
 /// number for number, matched to the scene's springs by the meta's names;
@@ -797,7 +797,7 @@ fn springs_are_the_files_columns() {
             );
         }
     }
-    // the smoke subset's spring run (E.5), with and without the joints, and
+    // the smoke subset's spring run (1.6.0), with and without the joints, and
     // its runs without a spring
     assert!(
         with_springs >= 2 && without >= 2,
@@ -811,7 +811,7 @@ fn field<'a>(j: &'a mut Json, k: &str) -> &'a mut Json {
     &mut o.iter_mut().find(|(n, _)| n == k).unwrap().1
 }
 
-/// The springs' refusals, each by name (rung F.4): a `springs` that is not
+/// The springs' refusals, each by name (1.7.0): a `springs` that is not
 /// a whole number 0 or more is 422 naming `springs`; a file whose
 /// `meta.springs` are not the scene's springs (a spring renamed in the
 /// scene, or a scene given a spring its run never had, whose file then has
@@ -851,7 +851,7 @@ fn springs_refused_by_name() {
     // a run with no spring, its scene given one: the file has no meta.springs
     let added = copy("drum_p1.2mm", "added");
     edit(&added, &|d| {
-        // (rung AN.6: the scene is version 19, which has springs, and
+        // (2.0.0: the scene is version 19, which has springs, and
         // `springs` a top-level section; until then the version was raised
         // to `SPRING_SCENE_VERSION` and the list put under `tendons`)
         assert_eq!(

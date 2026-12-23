@@ -1,5 +1,5 @@
-//! `pin_load` (rung AA.5, 1.17.0; goal-v1.17.0's item 5, `.external` rung
-//! AA.0's derivation, section 7): each joint's pin against the load across
+//! `pin_load` (1.17.0; goal-v1.17.0's item 5, `.external` rung
+//! 1.17.0's derivation, section 7): each joint's pin against the load across
 //! it, at rest and at each pose of the stroke.
 //!
 //! A joint whose `joints[]` entry declares a `pin` with a
@@ -130,7 +130,7 @@ pub fn reactions(st: &Stroke, k: usize, cords: bool) -> Vec<V3> {
 /// lengths `ell` (`Solver::lay`): rest lengths `ell / (1 + t0 / EA)` from
 /// its pretension t0, or its slack's spread over its length, and the
 /// tension `EA max(ell / l0 - 1, 0)`.  The force laws' magnet check reads
-/// them too (rung AD.5, `crate::forces`).
+/// them too (1.20.0, `crate::forces`).
 pub(crate) fn lay_tensions(c: &involve_tendon::model::Cable, ell: &[f64]) -> Vec<f64> {
     let t0: Vec<f64> = match &c.pre {
         TendonPretension::Uniform(p) => vec![*p; ell.len()],
@@ -309,10 +309,10 @@ mod tests {
     use crate::stroke::Stroke;
     use involve_scene::Scene;
 
-    /// Two links in a chain on horizontal hinges (rung AA.5): at rest the
+    /// Two links in a chain on horizontal hinges (1.17.0): at rest the
     /// shoulder carries both weights, the elbow the fore link's, each
     /// across its axis, as statics says (`chain_reactions`' (m1 + m2) g at
-    /// rest, AA.0-derive section 7); a load on the fore link adds to both,
+    /// rest, 1.17.0-derive section 7); a load on the fore link adds to both,
     /// and a load along the axes is no pin's.
     #[test]
     fn the_quasi_static_reactions_are_the_carried_weights_and_loads() {
@@ -362,7 +362,7 @@ mod tests {
     }
 
     /// A slide's pin load is the part of its reaction across its travel
-    /// (rung AA.5): a carriage on a level slide (x) under its weight and a
+    /// (1.17.0): a carriage on a level slide (x) under its weight and a
     /// load along and across its travel carries its weight and the load's
     /// part across, not the part along (which its cord or drive takes).
     #[test]

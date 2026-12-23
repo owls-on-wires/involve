@@ -1,4 +1,4 @@
-//! The fitter judged by the start check (rung AK.2 of 1.25.0): the
+//! The fitter judged by the start check (1.25.0): the
 //! manual's post (`docs/examples/8-mesh/post.stl`, a 128-sided prism of
 //! radius 0.015 m drawn by its `make_post.py`) fits as one cylinder of the
 //! scene's guide's radius and two faces, at the deflection its own dihedral
@@ -177,7 +177,7 @@ fn a_planted_wrong_candidate_is_withheld() {
 
 #[test]
 fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
-    // rung AK.3's second attempt (attempt 1's verifier, defect 1): the
+    // 1.25.0's second attempt (attempt 1's verifier, defect 1): the
     // block's 4 mm fillet in 2 or 3 chords (each turning more than
     // CURVE_DIHEDRAL) had a face and its neighbouring chord printed as a
     // cylinder through three points, its radius inflating the deflection;
@@ -228,7 +228,7 @@ fn a_fillet_of_too_few_chords_prints_faces_the_start_check_passes() {
     }
 }
 
-/// Rung AK.4, attempt 2 (its first attempt's verifier, defect 1): a guide's
+/// 1.25.0, attempt 2 (its first attempt's verifier, defect 1): a guide's
 /// numbers are bounded by the format (`validate::GUIDE`, ±1000 m) and the
 /// STL reader takes vertices far past it, so a patch on a mesh that
 /// straddles the bound is withheld, the validator's refusal its reason, and
@@ -297,7 +297,7 @@ fn a_patch_past_the_formats_bound_is_withheld_and_the_printed_set_validates() {
     }
 }
 
-/// AK.4 attempt 1's verifier, notes 2 and 3: a count of one is singular,
+/// 1.25.0 attempt 1's verifier, notes 2 and 3: a count of one is singular,
 /// and the refusal of an inferred deflection past the format's bound names
 /// only the remedy that moves its source (a mesh nearer its origin lowers
 /// the float32 floor, not a coarse curve's sagitta).

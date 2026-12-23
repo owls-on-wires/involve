@@ -6,63 +6,63 @@
 //! ```text
 //! GET /api/runs                          every run under the roots
 //! GET /api/run?run=ID                    one run's scene summary and time axis; &chain=1
-//!                                        adds each body's parent (rung M.4b); &looks=1
-//!                                        each body's and cable's scene colour (rung F.4);
-//!                                        &display=1 each tendon cord's width (rung AH.4)
-//!                                        and each body's shape (rung AH.8)
+//!                                        adds each body's parent (1.2.0); &looks=1
+//!                                        each body's and cable's scene colour (1.7.0);
+//!                                        &display=1 each tendon cord's width (1.23.0)
+//!                                        and each body's shape (1.23.0)
 //! GET /api/frames?run=ID&start=I&count=N a chunk of frames (binary, IVF1)
 //! GET /api/mesh?run=ID&body=NAME&faces=B a body's mesh (binary, IVM1)
 //! GET /api/events?run=ID                 events.csv as JSON; &cords=1 adds each event's
-//!                                        tendon cord (rung M.4a)
+//!                                        tendon cord (1.2.0)
 //! GET /api/summary?run=ID                summary.md as text
-//! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (rung N.4);
-//!                                        &bends=1 adds each via's bend radius (rung N.3);
-//!                                        &springs=1 the springs (rung E.3), &looks=1 with
-//!                                        it their sizes and colours (rung F.4); &twists=1
-//!                                        the twisted segments (rung J.5); a runner as one,
-//!                                        with its guide, and bears_on (rung K.7);
-//!                                        &couplings=1 the couplings (rung U.6); &pins=1
-//!                                        the pins and the slots (rung W.6); &screws=1
+//! GET /api/nodes?run=ID                  the tendon cords' nodes, body frames (1.1.0);
+//!                                        &bends=1 adds each via's bend radius (1.1.0);
+//!                                        &springs=1 the springs (1.6.0), &looks=1 with
+//!                                        it their sizes and colours (1.7.0); &twists=1
+//!                                        the twisted segments (1.9.0); a runner as one,
+//!                                        with its guide, and bears_on (1.10.0);
+//!                                        &couplings=1 the couplings (1.12.0); &pins=1
+//!                                        the pins and the slots (1.13.0); &screws=1
 //!                                        the screws, &joint_springs=1 the joint springs
-//!                                        (rung X.6); &contacts=1 the contacts, their
-//!                                        guides and mu (rung Y.7); &laws=1 the laws,
+//!                                        (1.14.0); &contacts=1 the contacts, their
+//!                                        guides and mu (1.15.0); &laws=1 the laws,
 //!                                        a's axis, the profile as drawn and the
-//!                                        follower's point (rung Z.6); &forces=1
+//!                                        follower's point (1.16.0); &forces=1
 //!                                        the force laws, their ends and law
 //!                                        parameters, with &looks=1 their colours
-//!                                        (rung AD.6); &stops=1 the stops, their
-//!                                        bodies and both faces (rung AH.1); &display=1
-//!                                        each kind's display fields (rung AH.4); &draw=1
-//!                                        each entry's scene `draw` (rung AN.8); &form=1
-//!                                        each spring's drawn form (rung AN.9); &sizes=1
+//!                                        (1.20.0); &stops=1 the stops, their
+//!                                        bodies and both faces (1.23.0); &display=1
+//!                                        each kind's display fields (1.23.0); &draw=1
+//!                                        each entry's scene `draw` (2.0.0); &form=1
+//!                                        each spring's drawn form (2.0.0); &sizes=1
 //!                                        each slot's, contact's, law's, force law's and
-//!                                        coupling's sizes from the scene (rung AN.10);
+//!                                        coupling's sizes from the scene (2.0.0);
 //!                                        &loads=1 the loads, their bodies, points and
-//!                                        force tables (rung AN.11)
+//!                                        force tables (2.0.0)
 //! GET /api/turns?run=ID&start=I&count=N  each wrap's angle and drum's wound length a frame,
-//!                                        from tendon.npz (rung N.3); &joints=1 adds each
-//!                                        joint's drive and each stop's force (rung N.6);
-//!                                        &springs=1 each spring's force and length (F.4);
-//!                                        &twists=1 each twisted segment's angle and length (J.5);
+//!                                        from tendon.npz (1.1.0); &joints=1 adds each
+//!                                        joint's drive and each stop's force (1.1.0);
+//!                                        &springs=1 each spring's force and length (1.7.0);
+//!                                        &twists=1 each twisted segment's angle and length (1.9.0);
 //!                                        &runners=1 each runner's place, normal force and
-//!                                        friction (K.7); &couplings=1 each coupling's
-//!                                        force, d and loss (U.6); &pins=1 each pin's and
-//!                                        slot's reaction (W.6); &screws=1 each screw's turn
+//!                                        friction (1.10.0); &couplings=1 each coupling's
+//!                                        force, d and loss (1.12.0); &pins=1 each pin's and
+//!                                        slot's reaction (1.13.0); &screws=1 each screw's turn
 //!                                        and friction torque, &joint_springs=1 each joint
-//!                                        spring's moment and coordinate (X.6);
+//!                                        spring's moment and coordinate (1.14.0);
 //!                                        &contacts=1 each contact's normal, friction,
-//!                                        gap and point (Y.7); &laws=1 each law's force,
-//!                                        gap, friction and wrapped q_a (Z.6);
+//!                                        gap and point (1.15.0); &laws=1 each law's force,
+//!                                        gap, friction and wrapped q_a (1.16.0);
 //!                                        &reactions=1 each body's joint reaction,
-//!                                        force and moment (AA.6); &coords=1 each
+//!                                        force and moment (1.17.0); &coords=1 each
 //!                                        body of more than one coordinate's q and v
-//!                                        (AC.8); &forces=1 each force law's force
-//!                                        and length (AD.6)
-//! GET /api/status                        the server's bounds and load (rung V.5)
+//!                                        (1.19.0); &forces=1 each force law's force
+//!                                        and length (1.20.0)
+//! GET /api/status                        the server's bounds and load (1.0.0)
 //! GET /                                  the web app (compiled in), if built
 //! ```
 //!
-//! Rung V.5 bounds every answer ([`crate::config`]): a URL, its query and
+//! 1.0.0 bounds every answer ([`crate::config`]): a URL, its query and
 //! a run id past their sizes are refused (414, 400) before anything is
 //! read; an answer not produced within its time is 503 with `Retry-After`
 //! (what was loaded stays, so the request asked again goes on from there);
@@ -112,9 +112,9 @@ use crate::turns::{
 
 /// Body colours by kind (`app.KIND_COLOURS`): the one place they are set
 /// (the app reads them from the summary).  Fixed parts recede (grey), the
-/// moving kinds stand apart.  The screw (rung X.6, 1.14.0) follows the
+/// moving kinds stand apart.  The screw (1.14.0) follows the
 /// five protocol 1 always lists, and after it the joints of more than one
-/// coordinate (rung AC.8, 1.19.0: the ball, the cylindrical, the
+/// coordinate (1.19.0: the ball, the cylindrical, the
 /// universal; the tendon mode's free body is drawn as the particle
 /// solver's); the summary's `kind_colours` lists each of these only for a
 /// scene with a body of its kind (`ALWAYS_LISTED`), so every answer of a
@@ -137,11 +137,11 @@ pub const KIND_COLOURS: [(&str, &str); 9] = [
 const ALWAYS_LISTED: usize = 5;
 
 /// `/api/nodes`' integer parameters and their defaults, in the order its
-/// handler reads them by index (rung X.6 named the list, its ninth and
-/// tenth the screws' and joint springs'; rung Y.7 the contacts'; rung
-/// Z.6 the laws'; rung AD.6 the force laws'; rung AH.1 the stops'; rung
-/// AH.4 the display fields'; rung AN.8 the `draw` switches'; rung AN.9 the
-/// springs' drawn `form`; rung AN.10 the sizes from the scene; rung AN.11
+/// handler reads them by index (1.14.0 named the list, its ninth and
+/// tenth the screws' and joint springs'; 1.15.0 the contacts'; rung
+/// 1.16.0 the laws'; 1.20.0 the force laws'; 1.23.0 the stops'; rung
+/// 1.23.0 the display fields'; 2.0.0 the `draw` switches'; 2.0.0 the
+/// springs' drawn `form`; 2.0.0 the sizes from the scene; 2.0.0
 /// its last, the loads).
 const NODES_PARAMS: [(&str, Option<i64>); 17] = [
     ("bends", Some(0)),
@@ -164,9 +164,9 @@ const NODES_PARAMS: [(&str, Option<i64>); 17] = [
 ];
 
 /// `/api/turns`' integer parameters and their defaults, in the order its
-/// handler reads them by index (rung X.6 named the list; rung Y.7 the
-/// contacts'; rung Z.6 the laws'; rung AA.6 the reactions'; rung AC.8 the
-/// coordinates'; rung AD.6 its last, the force laws').
+/// handler reads them by index (1.14.0 named the list; 1.15.0 the
+/// contacts'; 1.16.0 the laws'; 1.17.0 the reactions'; 1.19.0 the
+/// coordinates'; 1.20.0 its last, the force laws').
 const TURNS_PARAMS: [(&str, Option<i64>); 16] = [
     ("start", Some(0)),
     ("count", None),
@@ -186,12 +186,12 @@ const TURNS_PARAMS: [(&str, Option<i64>); 16] = [
     ("forces", Some(0)),
 ];
 
-/// The screw's kind (rung X.6): the first [`KIND_COLOURS`] entry the
+/// The screw's kind (1.14.0): the first [`KIND_COLOURS`] entry the
 /// summary lists only for a scene that has one.
 const SCREW_KIND: &str = "screw";
 
 /// The summary's `kind_colours` for a scene whose bodies' kinds are
-/// `kinds` (rung X.6; rung AC.8 the joints of more than one coordinate):
+/// `kinds` (1.14.0; 1.19.0 the joints of more than one coordinate):
 /// every entry of [`KIND_COLOURS`] in its order, each past
 /// [`ALWAYS_LISTED`] only when one of `kinds` is it.
 fn kind_colours<'a>(kinds: impl Iterator<Item = &'a str>) -> Json {
@@ -227,7 +227,7 @@ pub const T_AXIS_MAX: usize = 200_000;
 /// Trajectories held loaded (LRU).
 pub const VIEWS_KEPT: usize = 4;
 /// The most numbers one `/api/turns` answer carries (frames x the run's
-/// wraps and drums; rung N.3): about 20 MB of JSON at Python's float repr,
+/// wraps and drums; 1.1.0): about 20 MB of JSON at Python's float repr,
 /// so an answer is bounded whatever `count` asks.  The app asks for a
 /// frame chunk's worth at a time (mk2's cycle: 18 numbers a frame).
 pub const TURNS_VALUES_MAX: usize = 1 << 20;
@@ -312,7 +312,7 @@ impl From<TrajectoryError> for Stop {
 type R<T> = Result<T, Stop>;
 
 /// A frame record's size ([`record_bytes`]) or the refusal of a trajectory
-/// whose bodies and cables add up to a record no `usize` holds (rung V.2:
+/// whose bodies and cables add up to a record no `usize` holds (1.0.0:
 /// sized from the file's word, and divided by).  A size it returns is never
 /// 0.
 fn sized(rec: Option<usize>, file: &str) -> R<usize> {
@@ -349,7 +349,7 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
 
 type FileKey = (PathBuf, u64, i128);
 
-/// What `/api/turns` joins to the turns (rung N.6's `joints`, rung M.6's
+/// What `/api/turns` joins to the turns (1.1.0's `joints`, 1.2.0's
 /// `rates`), named so a call site says which is which.
 #[derive(Clone, Copy, Debug)]
 struct Joined {
@@ -357,10 +357,10 @@ struct Joined {
     joints: bool,
     /// `&rates=1` (with `joints`): each moving body's rate.
     rates: bool,
-    /// `&springs=1` (rung F.4) and `&twists=1` (rung J.5): each spring's
+    /// `&springs=1` (1.7.0) and `&twists=1` (1.9.0): each spring's
     /// force and length, each twisted segment's angle and length.
     items: Items,
-    /// `&runners=1` (rung K.7) and `&couplings=1` (rung U.6).
+    /// `&runners=1` (1.10.0) and `&couplings=1` (1.12.0).
     solved: Solved,
 }
 
@@ -373,42 +373,42 @@ struct Joined {
     reason = "each a query parameter the endpoint reads, named at its call site"
 )]
 struct Solved {
-    /// `&runners=1` (rung K.7): each runner's place, normal force and
+    /// `&runners=1` (1.10.0): each runner's place, normal force and
     /// friction (after `twists`).
     runners: bool,
-    /// `&couplings=1` (rung U.6): each coupling's force, d and loss (after
+    /// `&couplings=1` (1.12.0): each coupling's force, d and loss (after
     /// `runners`).
     couplings: bool,
-    /// `&pins=1` (rung W.6): each pin's and slot's reaction (after
+    /// `&pins=1` (1.13.0): each pin's and slot's reaction (after
     /// `couplings`).
     pins: bool,
-    /// `&screws=1` (rung X.6): each screw's turn and friction torque
+    /// `&screws=1` (1.14.0): each screw's turn and friction torque
     /// (after `pins`).
     screws: bool,
-    /// `&joint_springs=1` (rung X.6): each joint spring's moment and
+    /// `&joint_springs=1` (1.14.0): each joint spring's moment and
     /// coordinate (after `screws`).
     joint_springs: bool,
-    /// `&contacts=1` (rung Y.7): each contact's normal force, friction,
+    /// `&contacts=1` (1.15.0): each contact's normal force, friction,
     /// gap and point (after `joint_springs`).
     contacts: bool,
-    /// `&laws=1` (rung Z.6): each law's force, gap, friction and wrapped
+    /// `&laws=1` (1.16.0): each law's force, gap, friction and wrapped
     /// `q_a` (after `contacts`).
     laws: bool,
-    /// `&reactions=1` (rung AA.6): each body's joint reaction, force and
+    /// `&reactions=1` (1.17.0): each body's joint reaction, force and
     /// moment (after `laws`, so after `runners`).
     reactions: bool,
-    /// `&coords=1` (rung AC.8): each body of more than one coordinate's `q`
+    /// `&coords=1` (1.19.0): each body of more than one coordinate's `q`
     /// and `v` (after `reactions`).
     coords: bool,
-    /// `&forces=1` (rung AD.6): each force law's force and length (after
+    /// `&forces=1` (1.20.0): each force law's force and length (after
     /// `coords`, so after every field asked).
     forces: bool,
 }
 
 /// What `/api/nodes` adds after the scene's items, each a last field
 /// (`couplings`, then `pins` and `slots`, then `screws`, then
-/// `joint_springs`): rung U.6's couplings, rung W.6's pins and slots and
-/// rung X.6's screws and joint springs, the bodies' ties and joints beside
+/// `joint_springs`): 1.12.0's couplings, 1.13.0's pins and slots and
+/// 1.14.0's screws and joint springs, the bodies' ties and joints beside
 /// their chains.  A struct of their own so a call site names them.
 #[derive(Clone, Copy, Debug)]
 #[expect(
@@ -416,40 +416,40 @@ struct Solved {
     reason = "each a query parameter the endpoint reads, named at its call site"
 )]
 struct Ties {
-    /// `&couplings=1` (rung U.6).
+    /// `&couplings=1` (1.12.0).
     couplings: bool,
-    /// `&pins=1` (rung W.6).
+    /// `&pins=1` (1.13.0).
     pins: bool,
-    /// `&screws=1` (rung X.6).
+    /// `&screws=1` (1.14.0).
     screws: bool,
-    /// `&joint_springs=1` (rung X.6).
+    /// `&joint_springs=1` (1.14.0).
     joint_springs: bool,
-    /// `&contacts=1` (rung Y.7): the contacts, after `joint_springs`.
+    /// `&contacts=1` (1.15.0): the contacts, after `joint_springs`.
     contacts: bool,
-    /// `&laws=1` (rung Z.6): the laws, after `contacts`.
+    /// `&laws=1` (1.16.0): the laws, after `contacts`.
     laws: bool,
-    /// `&forces=1` (rung AD.6): the force laws, after `laws` (with
+    /// `&forces=1` (1.20.0): the force laws, after `laws` (with
     /// `&looks=1` each one's colour).
     forces: bool,
-    /// `&stops=1` (rung AH.1): the stops, after `forces`.
+    /// `&stops=1` (1.23.0): the stops, after `forces`.
     stops: bool,
-    /// `&display=1` (rung AH.4): each kind's display fields, after every
+    /// `&display=1` (1.23.0): each kind's display fields, after every
     /// other field of its entries (not a field of the answer's own).
     display: bool,
-    /// `&draw=1` (rung AN.8): each entry's scene `draw`, its last field.
+    /// `&draw=1` (2.0.0): each entry's scene `draw`, its last field.
     draw: bool,
-    /// `&form=1` (rung AN.9): each spring's and joint spring's drawn form,
+    /// `&form=1` (2.0.0): each spring's and joint spring's drawn form,
     /// its last fields (after `draw`).
     form: bool,
-    /// `&sizes=1` (rung AN.10): each slot's, contact's, law's, force law's
+    /// `&sizes=1` (2.0.0): each slot's, contact's, law's, force law's
     /// and coupling's sizes from the scene, its last fields (after `draw`).
     sizes: bool,
-    /// `&loads=1` (rung AN.11): the loads, after `stops`.
+    /// `&loads=1` (2.0.0): the loads, after `stops`.
     loads: bool,
 }
 
 /// The scene's items an answer adds after its cords' own, each a last
-/// field (`springs`, then `twists`): rung E.3's springs and rung J.5's
+/// field (`springs`, then `twists`): 1.6.0's springs and 1.9.0's
 /// twisted segments, on `/api/nodes` (the scene's) and `/api/turns` (the
 /// run's series).  A struct of their own so a call site names them.
 #[derive(Clone, Copy, Debug)]
@@ -463,19 +463,19 @@ struct Items {
 /// `/api/turns`' last series as read ([`App::later_series`]), each `None`
 /// when not asked.
 struct Later {
-    /// Rung X.6's screws.
+    /// 1.14.0's screws.
     screws: Option<Arc<Screws>>,
-    /// Rung X.6's joint springs.
+    /// 1.14.0's joint springs.
     joint_springs: Option<Arc<JointSprings>>,
-    /// Rung Y.7's contacts.
+    /// 1.15.0's contacts.
     contacts: Option<Arc<Contacts>>,
-    /// Rung Z.6's laws.
+    /// 1.16.0's laws.
     laws: Option<Arc<Laws>>,
-    /// Rung AA.6's joints' reactions.
+    /// 1.17.0's joints' reactions.
     reactions: Option<Arc<Reactions>>,
-    /// Rung AC.8's coordinates of the bodies of more than one.
+    /// 1.19.0's coordinates of the bodies of more than one.
     coords: Option<Arc<Coords>>,
-    /// Rung AD.6's force laws.
+    /// 1.20.0's force laws.
     forces: Option<Arc<Forces>>,
 }
 
@@ -492,9 +492,9 @@ impl Later {
     }
 
     /// Their fields for frames `start .. start + count`, in order: rung
-    /// X.6's screws' series, then the joint springs' (neither for a run
-    /// with none), then rung Y.7's contacts', rung Z.6's laws', rung
-    /// AA.6's reactions', rung AC.8's coordinates' and rung AD.6's force
+    /// 1.14.0's screws' series, then the joint springs' (neither for a run
+    /// with none), then 1.15.0's contacts', 1.16.0's laws', rung
+    /// 1.17.0's reactions', 1.19.0's coordinates' and 1.20.0's force
     /// laws' (each `[]` for a run with none, as the springs' answer), each
     /// the last field when asked.
     fn fields(&self, start: usize, count: usize) -> Vec<(String, Json)> {
@@ -561,7 +561,7 @@ thread_local! {
 }
 
 /// Whether the answer in progress is still within its time; past it, the
-/// 503 that says so (rung V.5).  Loading is checked between its stages,
+/// 503 that says so (1.0.0).  Loading is checked between its stages,
 /// never inside one: a stage done is kept (a trajectory opened, a field
 /// loaded), so the same request asked again continues.
 fn on_time(what: &str) -> R<()> {
@@ -756,8 +756,8 @@ fn com_of(q: &[Json], v: [f64; 3]) -> Option<[f64; 3]> {
     ])
 }
 
-/// A scene's colour (rung F.3's `#rrggbb`, already checked by the scene's
-/// reader) as `looks=1` answers it (rung F.4): the string, or null where the
+/// A scene's colour (1.7.0's `#rrggbb`, already checked by the scene's
+/// reader) as `looks=1` answers it (1.7.0): the string, or null where the
 /// scene gives none.
 fn colour_json(c: Option<&str>) -> Json {
     c.map_or(Json::Null, |c| Json::Str(c.to_string()))
@@ -989,7 +989,7 @@ impl App {
         r.unwrap_or_else(|Stop(reply)| reply)
     }
 
-    /// The request's own bounds (rung V.5, [`crate::config`]): the URL's
+    /// The request's own bounds (1.0.0, [`crate::config`]): the URL's
     /// length (414), the query's parameter count, each value's length and
     /// the run id's (400), checked before anything is decoded further or
     /// read.
@@ -1035,7 +1035,7 @@ impl App {
         Ok(())
     }
 
-    /// `/api/status` (rung V.5, an addition to `ui/PROTOCOL.md`'s version
+    /// `/api/status` (1.0.0, an addition to `ui/PROTOCOL.md`'s version
     /// 1): the bounds the server answers within and its load now - the
     /// mesh cache's bytes against its bound, the decimations running and
     /// waiting, the requests in flight.
@@ -1174,7 +1174,7 @@ impl App {
         }
     }
 
-    /// A container run's container (rung V.1), opened and checked once
+    /// A container run's container (1.0.0), opened and checked once
     /// per (path, size, mtime); a container this reader refuses is 422 with
     /// the reader's message.
     fn container_of(&self, run: &Run) -> R<Arc<Container>> {
@@ -1193,7 +1193,7 @@ impl App {
     /// `summary.md`): the folder's file, checked under the roots, or the
     /// container's member; None when there is none.
     fn run_file(&self, r: &Run, name: &str) -> R<Option<Vec<u8>>> {
-        // rung V.5: a text file is read whole, so its size is bounded first
+        // 1.0.0: a text file is read whole, so its size is bounded first
         let too_big = |at: String, size: u64| {
             Stop(Reply::detail(
                 422,
@@ -1264,7 +1264,7 @@ impl App {
         }
         let v = if run.container {
             let c = self.container_of(run)?;
-            // rung V.5: the member is held in memory, so its size is bounded
+            // 1.0.0: the member is held in memory, so its size is bounded
             if let Some(size) = c.size(crate::index::TRAJECTORY)
                 && size > config::CONTAINER_TRAJECTORY_MAX
             {
@@ -1288,7 +1288,7 @@ impl App {
         } else {
             Arc::new(TrajectoryView::open(&run.path)?)
         };
-        // rung V.5: what showing the run would hold, before any of it is
+        // 1.0.0: what showing the run would hold, before any of it is
         // loaded (the frames, bodies and particles are the head's)
         let held = v.display_bytes();
         if held > config::VIEW_FIELDS_MAX {
@@ -1321,7 +1321,7 @@ impl App {
     }
 
     /// `load_scene`: `Scene::load_valid` (the reader and the input rules of
-    /// rung V.3), kept (LRU) on (path, size, mtime): an
+    /// 1.0.0), kept (LRU) on (path, size, mtime): an
     /// exporter's scene is up to 3.5 MB of JSON, and every mesh request of
     /// a run needs it.
     fn load_scene(&self, p: &Path) -> R<Arc<Scene>> {
@@ -1372,28 +1372,28 @@ impl App {
         )
     }
 
-    /// `/api/run`: the scene summary (PROTOCOL.md).  `chain` (rung M.4b,
+    /// `/api/run`: the scene summary (PROTOCOL.md).  `chain` (1.2.0,
     /// `&chain=1`, read as `bends` is) adds each body's `parent` as its last
     /// field, the body its joint is on (a name) or null for the world;
     /// without it the answer is byte for byte what it was.
     ///
-    /// `looks` (rung F.4, 1.7.0, `&looks=1`, read as `bends` is) adds to
+    /// `looks` (1.7.0, `&looks=1`, read as `bends` is) adds to
     /// each body and each cable a last field, `color`: the scene's own
-    /// (`bodies[].color`, `tendons.cables[].color`, rung F.3's `#rrggbb`),
+    /// (`bodies[].color`, `tendons.cables[].color`, 1.7.0's `#rrggbb`),
     /// or null where it gives none (a particle cable has no colour field).
     /// It is not the protocol's `colour`, the kind's palette colour, which
     /// stays; with `chain` too it comes after `parent`.
     ///
-    /// A closed cord's cable (rung AB.6, 1.18.0: a belt) has `closed: true`
+    /// A closed cord's cable (1.18.0: a belt) has `closed: true`
     /// after its `tension_max`, and no other cable has the key: for a run
     /// the trajectory's meta says it, refused (422) where the scene beside
     /// the run does not say the same; for a scene alone the scene.
     ///
-    /// `display` (rung AH.4, 1.23.0, `&display=1`, read as `looks` is) adds
+    /// `display` (1.23.0, `&display=1`, read as `looks` is) adds
     /// to each cable a last field, `width` (after `looks`' `color` when both
     /// are asked): a tendon cord's display width (`tendons.cables[].width`,
-    /// rung AH.3's ruling Q6 (a), so a flat belt reads as one), or null where
-    /// the scene gives none and for a particle cable.  Since rung AH.8
+    /// 1.23.0's ruling Q6 (a), so a flat belt reads as one), or null where
+    /// the scene gives none and for a particle cable.  Since 1.23.0
     /// (1.23.0) it adds to each body a last field, `shape` (after its
     /// `joint`, when it has one): the box or cylinder the scene gives it to
     /// draw where it has no mesh (`bodies[].shape`), as the scene's written
@@ -1432,7 +1432,7 @@ impl App {
         } else {
             None
         };
-        // the old written form (rung AN.6): a scene read as version 19
+        // the old written form (2.0.0): a scene read as version 19
         // answers as the scene it was migrated from, so the response's
         // `scenario` (its loads, stops and contacts) and a cord's diameter
         // (from `tendons.cables`) are the same bytes (ground rule 4)
@@ -1468,7 +1468,7 @@ impl App {
             Some(v) if !v.is_empty() => Some(v.field("X")?.f32()[..3 * v.nb].to_vec()),
             _ => None,
         };
-        // the bodies of a chain (rung M.4b): each that names a parent or
+        // the bodies of a chain (1.2.0): each that names a parent or
         // carries one (below, the com)
         let chained = |b: &involve_scene::Body| {
             b.parent.is_some()
@@ -1486,7 +1486,7 @@ impl App {
             if let (Some(ms), Some(name)) = (&sc.members, &b.mesh)
                 && ms.0.has(name)
             {
-                // a container's member (rung V.1): inside the container,
+                // a container's member (1.0.0): inside the container,
                 // which is under a root
                 let bytes = ms.0.read(name).map_err(|e| Stop(Reply::detail(500, e)))?;
                 let faces = stl_face_count_bytes(&bytes, Path::new(&ms.label(name)))
@@ -1526,7 +1526,7 @@ impl App {
             // R com, the solver's own start): the app places the mesh at
             // X - R(Q) com.
             //
-            // Not for a body of a chain in the tendon mode (rung M.4b): frame
+            // Not for a body of a chain in the tendon mode (1.2.0): frame
             // 0 is the pose at the coordinates the run starts from, so a
             // body whose parent starts moved (a drive's table not 0 at t =
             // 0) is not at its scene `position` and `quaternion` there, and
@@ -1598,7 +1598,7 @@ impl App {
             if looks {
                 body.push(("color".into(), colour_json(b.color.as_deref())));
             }
-            // rung AC.8 (1.19.0's item 5): a tendon scene's body of more
+            // 1.19.0 (1.19.0's item 5): a tendon scene's body of more
             // than one coordinate (a ball, a cylindrical, a universal, the
             // tendon mode's free body) carries its joint as a last field:
             // its kind, its coordinates' names in q's order (the run's
@@ -1627,7 +1627,7 @@ impl App {
                 ));
             }
             if display {
-                // rung AH.8 (1.23.0): a body's shape, the solid drawn where it has no mesh, as
+                // 1.23.0: a body's shape, the solid drawn where it has no mesh, as
                 // the scene gives it (its written form's), null where it gives none; last
                 body.push(("shape".into(), field("shape")));
             }
@@ -1677,7 +1677,7 @@ impl App {
                     )));
                 }
             },
-            // a scene alone in the tendon mode (rung N.4, fault 1): its
+            // a scene alone in the tendon mode (1.1.0, fault 1): its
             // cords are `tendons.cables`, in the order a run's meta would
             // list them, each drawn as laid (`lay.rs`).  Protocol 1 listed
             // the top-level `cables` here, which a tendon scene leaves
@@ -1761,7 +1761,7 @@ impl App {
                     },
                 ),
             ];
-            // rung AB.6 (1.18.0): a closed cord (a belt) says so, `closed`: true, and no other
+            // 1.18.0: a closed cord (a belt) says so, `closed`: true, and no other
             // cable has the key, so every answer without a belt is what it was.  Its points
             // close the loop (the last is the first's place); `start` and `end` stay the
             // particle range.  A run's word is its meta's, which must be the scene's.
@@ -1812,7 +1812,7 @@ impl App {
                 cable.push(("color".into(), colour_json(colour)));
             }
             if display {
-                // rung AH.4: a tendon cord's display width (by name, as its colour); a particle
+                // 1.23.0: a tendon cord's display width (by name, as its colour); a particle
                 // cable's format has none
                 let width = match (&c, &name) {
                     (None, Json::Str(n)) => sc
@@ -1999,7 +1999,7 @@ impl App {
         let (buf, nf) = served.map_err(|e| {
             Stop(match e {
                 ServeError::Mesh(e) => Reply::detail(500, e.0),
-                // rung V.5: the decimation gate's refusals
+                // 1.0.0: the decimation gate's refusals
                 ServeError::Busy(why, after) => {
                     Reply::detail(503, why).header("retry-after", after.to_string())
                 }
@@ -2016,7 +2016,7 @@ impl App {
         .header("cache-control", "max-age=3600"))
     }
 
-    /// `/api/events`.  `cords` (rung M.4a, `&cords=1`, read as `bends` is)
+    /// `/api/events`.  `cords` (1.2.0, `&cords=1`, read as `bends` is)
     /// adds each event's tendon cord, `cord` (see
     /// [`crate::events::read_events`]); without it the answer is byte for
     /// byte what it was.
@@ -2038,7 +2038,7 @@ impl App {
             s.bodies.iter().map(|b| b.name.clone()).collect()
         });
         let txt = self.run_file(r, "events.csv")?.unwrap_or_default();
-        // rung V.3: a damaged events.csv is refused naming the file and the
+        // 1.0.0: a damaged events.csv is refused naming the file and the
         // row (the Python server raised: a bare 500)
         let at = self.file_label(r, "events.csv")?;
         let txt = String::from_utf8(txt)
@@ -2055,29 +2055,29 @@ impl App {
         Ok(Reply::json(200, &Json::Object(vec![("events".into(), ev)])))
     }
 
-    /// `/api/nodes` (rung N.4, an addition within protocol 1): the scene's
+    /// `/api/nodes` (1.1.0, an addition within protocol 1): the scene's
     /// tendon cords with their nodes in their bodies' frames
     /// ([`crate::lay::nodes_json`]), for a run or a scene alone - what the
     /// app draws a wrap or a drum from where its body has no mesh.
     ///
-    /// `bends` (rung N.3, `&bends=1`) adds each via's bend radius as the
+    /// `bends` (1.1.0, `&bends=1`) adds each via's bend radius as the
     /// scene gives it (`bend_radius`, null where it gives none), what the
-    /// app rounds the cord's corner with; without it the answer is N.4's,
+    /// app rounds the cord's corner with; without it the answer is 1.1.0's,
     /// byte for byte.
     ///
-    /// `springs` (rung E.3, 1.6.0, `&springs=1`, read as `bends` is) adds a
+    /// `springs` (1.6.0, `&springs=1`, read as `bends` is) adds a
     /// last field, `springs`: the scene's linear springs with their ends,
     /// stiffness, damping, travel and rest length at the lay
     /// ([`crate::lay::springs_json`]), what the app draws a spring from;
     /// without it the answer is byte for byte what it was.
     ///
-    /// `looks` (rung F.4, 1.7.0, `&looks=1`, read as `bends` is) adds to
+    /// `looks` (1.7.0, `&looks=1`, read as `bends` is) adds to
     /// each of those springs its `diameter`, `wire_diameter`, `turns` and
     /// `color` as the scene gives them, null for each it leaves out, after
     /// its other fields, counted in the same cap; without `springs` there is
     /// no spring to add them to and the answer is what it was.
     ///
-    /// `twists` (rung J.5, 1.9.0, `&twists=1`, read as `bends` is) adds a
+    /// `twists` (1.9.0, `&twists=1`, read as `bends` is) adds a
     /// last field, `twists` (after `springs` when both are asked): the
     /// scene's twisted segments with their cords, bodies, surface, laid
     /// turns, `max_stretch`, rest length at the lay and their cord's colour
@@ -2085,13 +2085,13 @@ impl App {
     /// from; bounded as the springs are; without it the answer is byte for
     /// byte what it was.
     ///
-    /// Since rung K.7 (1.10.0) a runner node answers as one (`type:
+    /// Since 1.10.0 a runner node answers as one (`type:
     /// "runner"`, its guide and laid place), a sleeve's every twisted
     /// segment is in `twists`, and each runner and twisted segment gives
     /// its `bears_on` when the scene names one anywhere: all of it only in
     /// a scene that has them, so every other answer is what it was.
     ///
-    /// `couplings` (rung U.6, 1.12.0, `&couplings=1`, read as `bends` is)
+    /// `couplings` (1.12.0, `&couplings=1`, read as `bends` is)
     /// adds a last field, `couplings` (after `twists` when both are asked):
     /// the scene's couplings with their bodies, joints, ratio as the run
     /// reads it, efficiency, backlash, pitch radii and each side's pitch
@@ -2099,7 +2099,7 @@ impl App {
     /// the app draws a coupling's pitch circles from; bounded as the
     /// springs are; without it the answer is byte for byte what it was.
     ///
-    /// `pins` (rung W.6, 1.13.0, `&pins=1`, read as `bends` is) adds, in a
+    /// `pins` (1.13.0, `&pins=1`, read as `bends` is) adds, in a
     /// scene with a pin, a last field `pins`, and in a scene with a slot a
     /// last field `slots` (after `couplings` and `pins` when asked): each
     /// pin's and slot's name, bodies by name and index, points in their
@@ -2108,7 +2108,7 @@ impl App {
     /// are; a scene with neither answers what it did without it, byte for
     /// byte, as does an answer without it.
     ///
-    /// `screws` (rung X.6, 1.14.0, `&screws=1`, read as `bends` is) adds,
+    /// `screws` (1.14.0, `&screws=1`, read as `bends` is) adds,
     /// in a scene with a screw, a last field `screws` (after `pins` and
     /// `slots` when asked): each screw's body by name and index, its axis
     /// and a point of it in the body's frame, its pitch, hand and thread
@@ -2121,7 +2121,7 @@ impl App {
     /// from.  Each bounded as the springs are; a scene without one answers
     /// what it did without it, byte for byte, as does an answer without it.
     ///
-    /// `contacts` (rung Y.7, 1.15.0, `&contacts=1`, read as `springs` is)
+    /// `contacts` (1.15.0, `&contacts=1`, read as `springs` is)
     /// adds a last field `contacts` (after `joint_springs` when both are
     /// asked): each contact's name, bodies by name and index, both guides as
     /// data in their bodies' frames and its friction coefficient
@@ -2130,7 +2130,7 @@ impl App {
     /// `springs` answers; bounded as the springs are; without it the answer
     /// is byte for byte what it was.
     ///
-    /// `laws` (rung Z.6, 1.16.0, `&laws=1`, read as `springs` is) adds a
+    /// `laws` (1.16.0, `&laws=1`, read as `springs` is) adds a
     /// last field `laws` (after `contacts` when both are asked): each law's
     /// name, bodies by name and index, `body_a`'s axis and a point of it in
     /// its frame, sense, interp, period, the follower's point on `body_b`,
@@ -2140,7 +2140,7 @@ impl App {
     /// springs are, the profile's points reckoned before any is laid;
     /// without it the answer is byte for byte what it was.
     ///
-    /// `forces` (rung AD.6, 1.20.0, `&forces=1`, read as `springs` is) adds
+    /// `forces` (1.20.0, `&forces=1`, read as `springs` is) adds
     /// a last field `forces` (after `laws` when both are asked): each force
     /// law's name, kind, ends (bodies by name and index, points in their
     /// frames) and its kind's law parameters (a magnet's `F0` and `g0` or
@@ -2151,7 +2151,7 @@ impl App {
     /// for a scene with none; bounded as the springs are; without it the
     /// answer is byte for byte what it was.
     ///
-    /// `stops` (rung AH.1, 1.23.0, `&stops=1`, read as `springs` is) adds a
+    /// `stops` (1.23.0, `&stops=1`, read as `springs` is) adds a
     /// last field `stops` (after `forces` when both are asked): each stop's
     /// name as the run names it, its bodies by name and index and both
     /// faces as data in their bodies' frames ([`crate::lay::stops_json`]),
@@ -2159,8 +2159,8 @@ impl App {
     /// none; bounded as the springs are; without it the answer is byte for
     /// byte what it was.
     ///
-    /// `display` (rung AH.4, 1.23.0, `&display=1`, read as `looks` is) adds
-    /// to each entry of every kind asked its display fields (rung AH.3), each
+    /// `display` (1.23.0, `&display=1`, read as `looks` is) adds
+    /// to each entry of every kind asked its display fields (1.23.0), each
     /// null where the scene gives none, after every other field of the
     /// entry: a `wrap` node's `width` and `color`, a `drum` node's `length`
     /// and `color` ([`crate::lay::nodes_json_with`]); a coupling's
@@ -2168,11 +2168,11 @@ impl App {
     /// and `color`; a pin's and a slot's `diameter`; a screw's `diameter`; a
     /// contact's `color`; a force law's `size` and `scene_color`; a stop's
     /// `depth` and `color`; each counted in its kind's cap.  The springs and
-    /// the joint springs already carry theirs (`looks`, rung F.4; rung X.6).
+    /// the joint springs already carry theirs (`looks`, 1.7.0; 1.14.0).
     /// Without it, or with `display=0`, the answer is byte for byte what it
     /// was.
     ///
-    /// `draw` (rung AN.8, 2.0.0's item 4, `&draw=1`, read as `display` is)
+    /// `draw` (2.0.0's item 4, `&draw=1`, read as `display` is)
     /// adds to each entry of every kind asked its scene `draw` (`true`,
     /// `false`, null where the scene gives none), as the entry's last field,
     /// after the display fields ([`crate::lay::with_draws`]): what the app's
@@ -2180,14 +2180,14 @@ impl App {
     /// each kind's cap; without it, or with `draw=0`, the answer is byte for
     /// byte what it was.
     ///
-    /// `form` (rung AN.9, 2.0.0's item 4, `&form=1`, read as `draw` is) adds
+    /// `form` (2.0.0's item 4, `&form=1`, read as `draw` is) adds
     /// to each spring and each joint spring its drawn `form`, `length`,
     /// `width` and `rod` (each null where the scene gives none), as its last
     /// fields, after `draw` when both are asked ([`crate::lay::with_forms`]).
     /// Counted in each list's cap; without it, or with `form=0`, the answer
     /// is byte for byte what it was.
     ///
-    /// `sizes` (rung AN.10, 2.0.0's item 4, `&sizes=1`, read as `form` is)
+    /// `sizes` (2.0.0's item 4, `&sizes=1`, read as `form` is)
     /// adds the sizes from the scene, each null where the scene gives none,
     /// as each entry's last fields, after `draw` when both are asked
     /// ([`crate::lay::with_sizes`]): a slot's `length`, a contact's and a
@@ -2195,7 +2195,7 @@ impl App {
     /// `z` and `point`.  Counted in each list's cap; without it, or with
     /// `sizes=0`, the answer is byte for byte what it was.
     ///
-    /// `loads` (rung AN.11, 2.0.0's item 4, `&loads=1`, read as `stops` is)
+    /// `loads` (2.0.0's item 4, `&loads=1`, read as `stops` is)
     /// adds a last field `loads` (after `stops` when both are asked): each
     /// load's name (`load 1`, `load 2`, ... by its place: the scene names
     /// none), its body by name and index, its point in the body's frame (the
@@ -2312,8 +2312,8 @@ impl App {
     }
 
     /// The passes that add each entry's last fields, in the protocol's
-    /// order: `draw` (rung AN.8), then `form` (rung AN.9), then `sizes`
-    /// (rung AN.10), each where asked.
+    /// order: `draw` (2.0.0), then `form` (2.0.0), then `sizes`
+    /// (2.0.0), each where asked.
     fn last_fields(r: &Run, sc: &Scene, ties: Ties, j: &mut Json) -> R<()> {
         if ties.draw {
             Self::with_draws(r, sc, j)?;
@@ -2327,7 +2327,7 @@ impl App {
         Ok(())
     }
 
-    /// `&sizes=1`'s pass over the answer `j` (rung AN.10): each slot's,
+    /// `&sizes=1`'s pass over the answer `j` (2.0.0): each slot's,
     /// contact's, law's, force law's and coupling's sizes from the scene as
     /// its last fields ([`crate::lay::with_sizes`]), bounded as each list is
     /// (`TURNS_VALUES_MAX` values), a list past it 422 naming `sizes`.
@@ -2344,7 +2344,7 @@ impl App {
         })
     }
 
-    /// `&form=1`'s pass over the answer `j` (rung AN.9): each spring's and
+    /// `&form=1`'s pass over the answer `j` (2.0.0): each spring's and
     /// joint spring's drawn form as its last fields
     /// ([`crate::lay::with_forms`]), bounded as each list is
     /// (`TURNS_VALUES_MAX` values), a list past it 422 naming `form`.
@@ -2361,7 +2361,7 @@ impl App {
         })
     }
 
-    /// `&draw=1`'s pass over the answer `j` (rung AN.8): each entry's scene
+    /// `&draw=1`'s pass over the answer `j` (2.0.0): each entry's scene
     /// `draw` as its last field ([`crate::lay::with_draws`]), bounded as each
     /// kind's list is (`TURNS_VALUES_MAX` values), a list past it 422 naming
     /// `draw`.
@@ -2378,7 +2378,7 @@ impl App {
         })
     }
 
-    /// `/api/turns` (rung N.3, an addition within protocol 1): each tendon
+    /// `/api/turns` (1.1.0, an addition within protocol 1): each tendon
     /// cord's wrap angles and drum wound lengths for frames `start ..
     /// start + count` from the run's `tendon.npz` ([`crate::turns`]): what
     /// the app needs, besides the frames and the nodes, to draw the whole
@@ -2387,38 +2387,38 @@ impl App {
     /// was removed: the app then draws the trajectory's points); 416 for a
     /// frame past the end; 422 for a file the reader refuses.
     ///
-    /// `joints` (rung N.6, `&joints=1`) adds `joints`: each moving body's
+    /// `joints` (1.1.0, `&joints=1`) adds `joints`: each moving body's
     /// drive and each stop's force over the same frames ([`Joints`]), what
     /// the app's read-out and plot show beside a body's coordinate.  The
     /// frames an answer may carry are then counted with those values too,
     /// so it stays within [`TURNS_VALUES_MAX`]; without it the answer is
-    /// N.3's, byte for byte.
+    /// 1.1.0's, byte for byte.
     ///
-    /// `rates` (rung M.6, `&rates=1`, read only with `joints`) adds to each
+    /// `rates` (1.2.0, `&rates=1`, read only with `joints`) adds to each
     /// of `joints.dofs` its `rate` over the same frames ([`Rates`]), counted
-    /// in the frames' values as well; without it the answer is N.6's, byte
+    /// in the frames' values as well; without it the answer is 1.1.0's, byte
     /// for byte.
     ///
-    /// `springs` (rung F.4, `&springs=1`) adds `springs`, each spring's
-    /// force and length ([`Springs`]); `twists` (rung J.5, 1.9.0,
+    /// `springs` (1.7.0, `&springs=1`) adds `springs`, each spring's
+    /// force and length ([`Springs`]); `twists` (1.9.0,
     /// `&twists=1`) adds `twists` after it, each twisted segment's angle and
     /// helix length ([`Twists`], matched by `meta.twists`, a mismatch
     /// refused naming the file); both counted in the frames' values; without
     /// either the answer is what it was, byte for byte.
     ///
-    /// `runners` (rung K.7, 1.10.0, `&runners=1`) adds `runners` after
+    /// `runners` (1.10.0, `&runners=1`) adds `runners` after
     /// them, each runner's place along its guide, normal force and friction
     /// ([`Runners`], matched by `meta.runners`, a mismatch refused naming
     /// the file), counted in the frames' values; without it the answer is
     /// what it was, byte for byte.
     ///
-    /// `couplings` (rung U.6, 1.12.0, `&couplings=1`) adds `couplings`
+    /// `couplings` (1.12.0, `&couplings=1`) adds `couplings`
     /// after them, each coupling's transmitted force or torque, its `d` and
     /// its loss ([`Couplings`], matched by `meta.couplings`, a mismatch
     /// refused naming the file), counted in the frames' values; without it
     /// the answer is what it was, byte for byte.
     ///
-    /// `pins` (rung W.6, 1.13.0, `&pins=1`) adds, in a run with a pin, a
+    /// `pins` (1.13.0, `&pins=1`) adds, in a run with a pin, a
     /// last field `pins`, and in a run with a slot a last field `slots`
     /// (after `couplings` and `pins` when asked): each one's reaction
     /// components a frame along its normals ([`Pins`], matched by
@@ -2426,7 +2426,7 @@ impl App {
     /// counted in the frames' values; a run with neither answers what it
     /// did without it, byte for byte, as does an answer without it.
     ///
-    /// `screws` (rung X.6, 1.14.0, `&screws=1`) adds, in a run with a
+    /// `screws` (1.14.0, `&screws=1`) adds, in a run with a
     /// screw, a last field `screws` (after the pins' when asked): each
     /// screw's turn and friction torque a frame ([`Screws`], matched by
     /// `meta.screws`); `joint_springs` (`&joint_springs=1`) adds, in a run
@@ -2437,7 +2437,7 @@ impl App {
     /// without one answers what it did without it, byte for byte, as does
     /// an answer without it.
     ///
-    /// `contacts` (rung Y.7, 1.15.0, `&contacts=1`) adds a last field
+    /// `contacts` (1.15.0, `&contacts=1`) adds a last field
     /// `contacts` (after `joint_springs` when both are asked): each
     /// contact's normal force, friction force, gap and contact point a
     /// frame ([`Contacts`], matched by `meta.contacts`, a mismatch refused
@@ -2445,7 +2445,7 @@ impl App {
     /// frames' values; `[]` for a run with none, as `springs` answers;
     /// without it the answer is what it was, byte for byte.
     ///
-    /// `laws` (rung Z.6, 1.16.0, `&laws=1`) adds a last field `laws` (after
+    /// `laws` (1.16.0, `&laws=1`) adds a last field `laws` (after
     /// `contacts` when both are asked): each law's force, gap, friction and
     /// `body_a`'s coordinate wrapped into its table a frame ([`Laws`],
     /// matched by `meta.laws` and `meta.dofs`, a mismatch refused naming the
@@ -2453,7 +2453,7 @@ impl App {
     /// for a run with none; without it the answer is what it was, byte for
     /// byte.
     ///
-    /// `reactions` (rung AA.6, 1.17.0, `&reactions=1`) adds a last field
+    /// `reactions` (1.17.0, `&reactions=1`) adds a last field
     /// `reactions` (after `laws` when both are asked, so after `runners`
     /// and every series asked): each body's joint reaction, force and
     /// moment, world vectors a frame ([`Reactions`], matched by
@@ -2462,7 +2462,7 @@ impl App {
     /// `[]` for a run that wrote none (no chain nor pin, or a run before
     /// 1.17.0); without it the answer is what it was, byte for byte.
     ///
-    /// `coords` (rung AC.8, 1.19.0, `&coords=1`) adds a last field `coords`
+    /// `coords` (1.19.0, `&coords=1`) adds a last field `coords`
     /// (after `reactions` when both are asked, so after every series asked):
     /// each body of more than one coordinate's `q` and `v`, an n-vector a
     /// frame ([`Coords`], named by `meta.coords`, a mismatch refused naming
@@ -2470,7 +2470,7 @@ impl App {
     /// `[]` for a run with none; without it the answer is what it was, byte
     /// for byte.
     ///
-    /// `forces` (rung AD.6, 1.20.0, `&forces=1`) adds a last field `forces`
+    /// `forces` (1.20.0, `&forces=1`) adds a last field `forces`
     /// (after `coords` when both are asked, so after every series asked):
     /// each force law's force and length a frame ([`Forces`], matched by
     /// `meta.forces`' names and kinds, a mismatch refused naming the file),
@@ -2549,27 +2549,27 @@ impl App {
         if let (Some(j), Json::Object(items)) = (&j, &mut body) {
             items.push(("joints".into(), j.json(start, count, v.as_deref())));
         }
-        // rung F.4: the springs' series, the last field, after the joints
+        // 1.7.0: the springs' series, the last field, after the joints
         // when both are asked
         if let (Some(sp), Json::Object(items)) = (&sp, &mut body) {
             items.push(("springs".into(), sp.json(start, count)));
         }
-        // rung J.5: the twisted segments' series, the last field, after
+        // 1.9.0: the twisted segments' series, the last field, after
         // the springs when both are asked
         if let (Some(tw), Json::Object(items)) = (&tw, &mut body) {
             items.push(("twists".into(), tw.json(start, count)));
         }
-        // rung K.7: the runners' series, the last field, after the twisted
+        // 1.10.0: the runners' series, the last field, after the twisted
         // segments when both are asked
         if let (Some(ru), Json::Object(items)) = (&ru, &mut body) {
             items.push(("runners".into(), ru.json(start, count)));
         }
-        // rung U.6: the couplings' series, the last field, after the
+        // 1.12.0: the couplings' series, the last field, after the
         // runners when both are asked
         if let (Some(co), Json::Object(items)) = (&co, &mut body) {
             items.push(("couplings".into(), co.json(start, count)));
         }
-        // rung W.6: the pins' and the slots' series, the last fields, after
+        // 1.13.0: the pins' and the slots' series, the last fields, after
         // the couplings when both are asked; neither for a run with none
         if let (Some(pi), Json::Object(items)) = (&pi, &mut body) {
             items.extend(pi.fields(start, count));
@@ -2582,10 +2582,10 @@ impl App {
 
     /// `/api/turns`' last series, each read when `on` asks it (the
     /// screws', the joint springs', the contacts', the laws', the
-    /// reactions'): rung Y.7 moved rung X.6's two here beside its own, the
-    /// turns' handler having grown past a page; rung Z.6 added the laws',
-    /// rung AA.6 the reactions', rung AC.8 the coordinates', rung AD.6 the
-    /// force laws' (rung AD.6 passes the parameters as asked, `solved`, the
+    /// reactions'): 1.15.0 moved 1.14.0's two here beside its own, the
+    /// turns' handler having grown past a page; 1.16.0 added the laws',
+    /// 1.17.0 the reactions', 1.19.0 the coordinates', 1.20.0 the
+    /// force laws' (1.20.0 passes the parameters as asked, `solved`, the
     /// turns' handler having grown past a page again).
     fn later_series(&self, r: &Run, sc: &Scene, frames: usize, solved: Solved) -> R<Later> {
         let Solved {
@@ -2626,12 +2626,12 @@ impl App {
         })
     }
 
-    /// `/api/nodes`' last fields, each when asked: rung Y.7's contacts,
-    /// then rung Z.6's laws, then rung AD.6's force laws (with `looks` each
-    /// one's colour), then rung AH.1's stops, then rung AN.11's loads (each
+    /// `/api/nodes`' last fields, each when asked: 1.15.0's contacts,
+    /// then 1.16.0's laws, then 1.20.0's force laws (with `looks` each
+    /// one's colour), then 1.23.0's stops, then 2.0.0's loads (each
     /// `[]` for a scene with none), each bounded as the
     /// springs are ([`TURNS_VALUES_MAX`] values an answer) and refused past
-    /// it naming its parameter; rung Z.6 moved the contacts' here beside its
+    /// it naming its parameter; 1.16.0 moved the contacts' here beside its
     /// own, the nodes' handler having grown past a page.
     fn touching_fields(r: &Run, sc: &Scene, ties: Ties, looks: bool) -> R<Vec<(String, Json)>> {
         let Ties {
@@ -2731,10 +2731,10 @@ impl App {
         Ok(out)
     }
 
-    /// `/api/nodes`' fields of rung X.6 (1.14.0): the screws, then the
+    /// `/api/nodes`' fields of 1.14.0: the screws, then the
     /// joint springs, each when asked and the scene has one, each bounded
     /// as the springs are ([`TURNS_VALUES_MAX`] values an answer) and refused
-    /// past it naming its parameter; with `display` (rung AH.4) each screw's
+    /// past it naming its parameter; with `display` (1.23.0) each screw's
     /// thread `diameter`.
     fn joints_fields(
         r: &Run,
@@ -2779,7 +2779,7 @@ impl App {
 
     /// [`App::tendon_cached`] when `on` (a parameter asked), `None`
     /// otherwise: what `/api/turns` joins to the turns, each read only when
-    /// asked (rung W.6 named it, the turns' series having grown to seven).
+    /// asked (1.13.0 named it, the turns' series having grown to seven).
     fn tendon_if<T>(
         &self,
         on: bool,
@@ -2798,7 +2798,7 @@ impl App {
     /// cached in `cache` keyed on the file (or the container with the
     /// member's name joined on: a container is a file, so the two never
     /// meet).  A container's member is read into memory, so its size is
-    /// bounded first (rung V.5, as a container's trajectory is).  A file
+    /// bounded first (1.0.0, as a container's trajectory is).  A file
     /// the reader refuses is 422 naming it.
     fn tendon_cached<T>(
         &self,
@@ -2892,7 +2892,7 @@ impl App {
     }
 }
 
-/// What an address the server does not have is answered with (rung M.3;
+/// What an address the server does not have is answered with (1.2.0;
 /// walk 6: `/nosuchpage` gave a browser the API's raw `{"detail":"Not
 /// Found"}`).  Under `/api` it is the API's answer as it always was, a
 /// program's to read; anywhere else a person typed or followed it, and

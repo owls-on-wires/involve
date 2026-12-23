@@ -20,5 +20,5 @@ involve-tendon.workspace = true
 # crate depends on this one; a test-only dependency back is no cycle in the
 # library graph).
 involve-output.workspace = true
-# Where the reference set is (rung V.0: one helper for every test).
+# Where the reference set is (1.0.0: one helper for every test).
 involve-testkit.workspace = true

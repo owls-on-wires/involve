@@ -1,10 +1,10 @@
-//! A scene's force laws in the viewer (rung AD.6, 1.20.0, goal-v1.20.0's
+//! A scene's force laws in the viewer (1.20.0, goal-v1.20.0's
 //! item 5, its server half): `/api/nodes?forces=1` and
 //! `/api/turns?forces=1`, as `springs.rs` and `laws.rs` hold theirs (the
 //! spring is the force laws' peer).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since rung AN.2, `common::case_isim`; AD.5's
+//! into a temp folder since 2.0.0, `common::case_isim`; 1.20.0's
 //! files), served from their containers: `magnet_latch` (a magnet in its
 //! closed form holding a door), `damper_terminal` (a damper under a falling
 //! part) and `bumper_settle` (a part dropped onto a bumper given its
@@ -66,7 +66,7 @@ fn ladder(name: &str) -> String {
 }
 
 /// The magnet latch's scene with its magnet's closed form (`F0`, `g0`)
-/// swapped for the table `rows`, in its document (rung AN.6: the scene is
+/// swapped for the table `rows`, in its document (2.0.0: the scene is
 /// version 19, written one item a line).
 fn by_table(text: &str, rows: &str) -> String {
     common::edited(text, |doc| {
@@ -745,7 +745,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     let name = "\"name\": \"catch\"";
     assert_eq!(text.matches(name).count(), 1);
     let renamed = text.replace(name, "\"name\": \"other\"");
-    // the law's kind and the section edited in the document (rung AN.6:
+    // the law's kind and the section edited in the document (2.0.0:
     // `forces` is a top-level section of version 19, written one item a
     // line)
     let damper = common::edited(&text, |doc| {
@@ -864,7 +864,7 @@ fn forged(src: &Path, dst: &Path, forces: &str) {
 }
 
 /// A forged `meta.forces`, refused naming the file and the entry, never a
-/// panic: a list of names (every series' list before AD.5's objects), an
+/// panic: a list of names (every series' list before 1.20.0's objects), an
 /// entry without its kind, a kind not a string, and the list not a list.
 #[test]
 fn a_forged_meta_entry_is_refused_naming_the_file() {
@@ -982,7 +982,7 @@ fn magnets_past_the_answers_cap_are_refused_by_name() {
     assert_eq!(per, 2 + 4 + 6 + 2 + 2 * rows);
     let n = TURNS_VALUES_MAX / per + 1;
     // the one law made `n`, each named for its place, in the document
-    // (rung AN.6: version 19's top-level `forces`)
+    // (2.0.0: version 19's top-level `forces`)
     let many = common::edited(&one, |doc| {
         let Json::Array(laws) = common::at(doc, "forces") else {
             panic!("forces")

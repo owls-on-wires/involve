@@ -33,7 +33,7 @@ fn pad(n: usize) -> usize {
 /// sizing chunks.  `None` when the size overflows `usize`: the counts are
 /// a trajectory's word, and a forged one must be refused, not wrapped (a
 /// panic in a checked build; in a release build a wrapped size, 0 among
-/// them, divided by; rung V.2).  Never 0 when it is `Some`: a record holds
+/// them, divided by; 1.0.0).  Never 0 when it is `Some`: a record holds
 /// at least its frame number and time.
 #[must_use]
 pub fn record_bytes(nb: usize, points_per_cable: &[usize]) -> Option<usize> {
@@ -158,7 +158,7 @@ mod tests {
         assert_eq!(record_bytes(1, &[3]), Some(92));
         assert_eq!(record_bytes(2, &[]), Some(72));
         assert_eq!(record_bytes(0, &[0]), Some(12));
-        // rung V.2: sizes a forged meta asks for overflow and are refused,
+        // 1.0.0: sizes a forged meta asks for overflow and are refused,
         // never wrapped (2170205185142300184 points and 3 bodies wrapped to
         // exactly 0 in a release build, which the chunk sizing divided by)
         assert_eq!(record_bytes(0, &[1 << 62]), None);

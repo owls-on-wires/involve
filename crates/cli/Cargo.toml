@@ -16,15 +16,15 @@ involve-scene.workspace = true
 involve-geom.workspace = true
 involve-tendon.workspace = true
 involve-monitors.workspace = true
-# The design check (rung V.7).
+# The design check (1.0.0).
 involve-design.workspace = true
 involve-output.workspace = true
 involve-viewer.workspace = true
-# The one-file formats (rung V.1).
+# The one-file formats (1.0.0).
 involve-container.workspace = true
-# The run's files written whole or not at all (rung V.4).
+# The run's files written whole or not at all (1.0.0).
 involve-atomic.workspace = true
-# Interruption (rung V.4): SIGINT, SIGTERM and SIGHUP on Unix, the console's
+# Interruption (1.0.0): SIGINT, SIGTERM and SIGHUP on Unix, the console's
 # Ctrl-C, Ctrl-Break and close on Windows, each a call to one handler on a
 # thread of its own - what `involve run` needs to finish its step and write
 # its files, without `unsafe` here (the workspace forbids it; signal(2) and
@@ -32,7 +32,7 @@ involve-atomic.workspace = true
 # `nix` (Unix) and `windows-sys`: no system library beyond libc/kernel32.
 # `termination` adds SIGTERM and SIGHUP to SIGINT.
 ctrlc = { version = "=3.5.2", features = ["termination"] }
-# Runs side by side (`involve run a.json b.json ... --jobs N`, rung R.8):
+# Runs side by side (`involve run a.json b.json ... --jobs N`, 0.2.0):
 # phase R's crate table names rayon for the sweeps, one run per thread.
 # Pure Rust; each run stays serial on its thread.
 rayon = "=1.12.0"
@@ -43,11 +43,11 @@ rayon = "=1.12.0"
 # Not the GL backend: it would add EGL / WGL loading for no adapter the
 # three native ones miss on the four targets.  No shader front end (wgsl):
 # the probe compiles nothing; R.P turns it on.
-# Optional (rung R.8): the `gpu` feature, on by default, off in the static
+# Optional (0.2.0): the `gpu` feature, on by default, off in the static
 # Linux release binaries, which cannot load a Vulkan loader (src/gpu.rs).
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "dx12"], optional = true }
 
-# The CPU check of the x86-64 binary (rung V.8, src/cpu.rs): the x86-64-v3
+# The CPU check of the x86-64 binary (1.0.0, src/cpu.rs): the x86-64-v3
 # build refuses by name a CPU without AVX2 and FMA.  std's
 # `is_x86_feature_detected!` is the constant `true` in a build compiled
 # for those features (it asks `cfg!(target_feature)` first), and the CPUID

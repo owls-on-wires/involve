@@ -11,7 +11,7 @@
 //! never a path the server joins blindly (the index is the only way from an
 //! id to a file).
 //!
-//! One-file runs and scenes (rung V.1): an `.isim` or `.iscene` file in a
+//! One-file runs and scenes (1.0.0): an `.isim` or `.iscene` file in a
 //! walked folder, or given as a root itself, is a run (an `.isim` holding a
 //! trajectory) or a scene (an `.iscene`, or an `.isim` of a refusal), read
 //! through the container's zip reader, never extracted.  Its id is
@@ -45,7 +45,7 @@ const SKIP_DIRS: [&str; 3] = ["ui-cache", "__pycache__", "node_modules"];
 const SKIP_JSON: [&str; 1] = ["expected.json"];
 const INDEX_FILE: &str = "index-rs.json";
 /// The details cache's version: 2 since a scene alone is read as opening
-/// it reads it (rung M.6, walk 3's finding 2), so a version 1 cache, whose
+/// it reads it (1.2.0, walk 3's finding 2), so a version 1 cache, whose
 /// entries for a refused scene hold no `error`, is read afresh.
 const INDEX_VERSION: i64 = 2;
 
@@ -107,7 +107,7 @@ pub struct Run {
     pub id: String,
     /// The root (its real path).
     pub root: PathBuf,
-    /// The trajectory or scene file (or the container, rung V.1).
+    /// The trajectory or scene file (or the container, 1.0.0).
     pub path: PathBuf,
     /// Which.
     pub kind: Kind,
@@ -117,7 +117,7 @@ pub struct Run {
     /// root, or, for a root that is a container file, the folder it is in.
     pub base: PathBuf,
     /// Whether `path` is a container (`.isim`, `.iscene`), its files its
-    /// members (rung V.1).
+    /// members (1.0.0).
     pub container: bool,
 }
 
@@ -235,7 +235,7 @@ impl Index {
     }
 
     /// Walks the roots for runs (`scan`): in each folder a trajectory.npz,
-    /// else its scene files; and every container file (rung V.1).  A root
+    /// else its scene files; and every container file (1.0.0).  A root
     /// that is a container file is that one run.
     pub fn scan(&mut self) {
         let mut runs = BTreeMap::new();
@@ -356,7 +356,7 @@ impl Index {
         Ok(d)
     }
 
-    /// A container's details (rung V.1), as a folder's are made: the
+    /// A container's details (1.0.0), as a folder's are made: the
     /// trajectory's head and the scene's light details read from its
     /// members, the events counted in its events.csv; cached on the
     /// container's size and mtime (its members cannot change apart).
@@ -583,7 +583,7 @@ impl Index {
     }
 }
 
-/// A container's run (rung V.1): the file `path`, found under root `i`,
+/// A container's run (1.0.0): the file `path`, found under root `i`,
 /// its id and name relative to `base`; a trajectory run when the
 /// container holds a trajectory, else a scene (an `.iscene`, or an `.isim`
 /// of a refusal).  Only the zip's directory is read; a file that is not one
@@ -619,7 +619,7 @@ enum Opened {
     /// The JSON, then the scene reader and the input rules, as opening it
     /// reads it (`Scene::load_valid`, a container's `scene()`): a scene
     /// alone that opening would refuse is listed with the refusal as its
-    /// `error`, and the tree greys it with the reason (rung M.6, walk 3's
+    /// `error`, and the tree greys it with the reason (1.2.0, walk 3's
     /// finding 2: the stranger's `typo3.json`, refused by `check`, was
     /// listed as "a scene alone, 2 bodies, 1 cable" and failed only once
     /// opened).  Every scene of the reference set's V runs reads, so no
@@ -658,7 +658,7 @@ fn scene_details_of(
         Some(sc) => sc.get("duration").cloned().unwrap_or(Json::Null),
         None => Json::Null,
     };
-    // a tendon scene's cords are `tendons.cables` (rung N.4, fault 1: the
+    // a tendon scene's cords are `tendons.cables` (1.1.0, fault 1: the
     // top-level list, which such a scene leaves empty, was counted, and
     // the listing said "0 cables"); read from the JSON as the rest of the
     // listing is, so listing a root stays light.  A trajectory's count is
@@ -668,7 +668,7 @@ fn scene_details_of(
         .and_then(|s| s.get("mode"))
         .and_then(Json::as_str)
         == Some("tendon");
-    // a scene of version 19 (rung AN.6) holds its cords at the top level
+    // a scene of version 19 (2.0.0) holds its cords at the top level
     let cables = match d.get("tendons") {
         _ if involve_scene::migrate::is_current(&d) => list_len(&d, "cords"),
         Some(td) if tendon => list_len(td, "cables"),

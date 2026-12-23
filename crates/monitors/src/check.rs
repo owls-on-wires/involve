@@ -1,11 +1,11 @@
 //! The checks a scene must pass before a run starts
 //! (the Python engine's `involve/check.py`): `path_invalid` (a particle cable laid
-//! through a body, rung P.2) and `guides_on_mesh` (a body's guides off its
-//! mesh, rung G.1), in that order, each on the CPU; the first that finds
+//! through a body, 1.3.1) and `guides_on_mesh` (a body's guides off its
+//! mesh, 1.7.1), in that order, each on the CPU; the first that finds
 //! events refuses the start.  Before them, each stop's faces are held to
-//! face each other ([`stops_opposed`], rung AF.7), so a flipped stop
+//! face each other ([`stops_opposed`], 1.21.1), so a flipped stop
 //! normal is refused by the stop's rule, not as a guide off its mesh.  The design check (`design_check`) is
-//! another crate's (`involve-design`, rung V.7, 1.0.0), run after these
+//! another crate's (`involve-design`, 1.0.0), run after these
 //! by the command line.
 //!
 //! Frames: `path_invalid` works in the world (each body's mesh posed where
@@ -53,7 +53,7 @@ use involve_scene::stl::Cause;
 /// sampled.  The cause
 /// says whose fault: a mesh file the system would not read is
 /// [`Cause::Io`], everything else (the scene's fields, a mesh's bytes)
-/// [`Cause::Data`] (the command line's 74 and 65, rung V.2).
+/// [`Cause::Data`] (the command line's 74 and 65, 1.0.0).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckError(pub String, pub Cause);
 
@@ -64,7 +64,7 @@ impl CheckError {
         CheckError(message, Cause::Data)
     }
 
-    /// The refusal of the scene's field at `path` (rung AK.10, 1.25.0's item 8, part 2) in the
+    /// The refusal of the scene's field at `path` (1.25.0's item 8, part 2) in the
     /// reader's own form, `path: expected X; found Y; adjust: Z` (`SceneError`'s `Display`, so
     /// the two never differ), with its cause.  Every message this module makes is made here.
     #[must_use]
@@ -87,7 +87,7 @@ impl CheckError {
 /// scene's, as a caller of the public [`load_body_mesh`] may pass; names
 /// are unique in a valid scene).  A body that is not the scene's by
 /// either is named without an index (`bodies(name)`), never given another
-/// body's (AK.10's verifier's note 3: it fell back to index 0).
+/// body's (1.25.0's verifier's note 3: it fell back to index 0).
 fn body_at(scene: &Scene, b: &involve_scene::Body) -> Path {
     let i = scene
         .bodies
@@ -117,7 +117,7 @@ pub enum Refusal {
     GuideOffMesh,
 }
 
-/// A body's mesh read (its file, or its container's member: rung V.1),
+/// A body's mesh read (its file, or its container's member: 1.0.0),
 /// the error naming it; None for a body without a mesh.
 fn load_mesh(
     scene: &Scene,
@@ -136,7 +136,7 @@ fn load_mesh(
                 } else {
                     format!("{label}: {e}")
                 };
-                // rung AK.10: the body's `mesh` named, and what to do by whose fault it is
+                // 1.25.0: the body's `mesh` named, and what to do by whose fault it is
                 let adjust = match cause {
                     Cause::Io => {
                         "point `mesh` at an STL file this user can read (a path relative to the \
@@ -160,7 +160,7 @@ fn load_mesh(
 
 /// A body's mesh read as the start checks read it (its file, or its
 /// container's member), the error naming it with its cause; None for a
-/// body without a mesh.  The design check's (rung V.7) way in.
+/// body without a mesh.  The design check's (1.0.0) way in.
 #[must_use]
 pub fn load_body_mesh(
     scene: &Scene,
@@ -194,7 +194,7 @@ pub struct Checked {
 
 /// `check.start_checks(scene)`: `path_invalid`, then `guides_on_mesh`;
 /// the events of the first that finds any refuse the start.  Before
-/// both, [`stops_opposed`] (rung AF.7): a stop whose faces do not face
+/// both, [`stops_opposed`] (1.21.1): a stop whose faces do not face
 /// each other is the scene's error, not an event.  The
 /// warnings are `guides_on_mesh`'s (none when `path_invalid` refused).
 ///
@@ -224,7 +224,7 @@ pub fn start_checks(scene: &Scene) -> Result<Checked, CheckError> {
 }
 
 /// Each stop's two faces facing each other at the scene's pose, judged
-/// before the guides are held to their meshes (rung AF.7, 1.21.1: the
+/// before the guides are held to their meshes (1.21.1: the
 /// owner's ruling Q5 (a)).  A stop's face whose normal is written flipped
 /// points into its part, so `guides_on_mesh` refused it first as
 /// `guide_off_mesh`, its numbers saying the guide lies on the mesh to the
@@ -260,7 +260,7 @@ pub fn stops_opposed(scene: &Scene) -> Result<(), CheckError> {
         if let (Some(na), Some(nb)) = (normal(&s.body_a, &s.face_a), normal(&s.body_b, &s.face_b))
             && dot(na, nb) > involve_geom::consts::STOP_OPPOSED
         {
-            // the model's own refusal, path and adjustment (rung AK.10): one text, two places
+            // the model's own refusal, path and adjustment (1.25.0): one text, two places
             return Err(CheckError::data(
                 involve_tendon::model::stop_not_opposed(scene, i).to_string(),
             ));
@@ -296,7 +296,7 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, C
         (c.points.clone(), s)
     } else {
         resample(&c.points, scene.solver.spacing).ok_or_else(|| {
-            // the spacing the cable's length needs to stay within the count (rung AK.10)
+            // the spacing the cable's length needs to stay within the count (1.25.0)
             let length: f64 = c.points.windows(2).map(|w| norm(sub(w[1], w[0]))).sum();
             #[expect(
                 clippy::cast_precision_loss,
@@ -355,7 +355,7 @@ pub fn particles(scene: &Scene, c: &involve_scene::Cable) -> Result<Particles, C
 /// `lay.resample(points, spacing)`: particles along a polyline, evenly
 /// spaced, the ends kept; `None` when the polyline is more than
 /// [`crate::guides::MAX_COUNT`] spacings long (a spacing of 1e-300, a
-/// point at 1e308: no count of particles to lay, rung V.2).
+/// point at 1e308: no count of particles to lay, 1.0.0).
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
@@ -818,7 +818,7 @@ pub const MIN_COVERAGE: f64 = 0.75;
 /// `mesh_deflection`), and the guide touches its mesh when its nearest
 /// sample is within this many declared deflections ([`guide_verdicts`]
 /// states the rule and its reason).  The literal of rung V.F, named for
-/// `involve limits` (rung D.3 of 1.2.1: `docs/model.md` quotes it);
+/// `involve limits` (1.2.1: `docs/model.md` quotes it);
 /// the same value, so no verdict moves.
 pub const TOLERANCE_DEFLECTIONS: f64 = 2.0;
 
@@ -1021,7 +1021,7 @@ pub fn guides_on_mesh(scene: &Scene) -> Result<Vec<Event>, CheckError> {
 /// event per guide that passes with samples off its mesh (a notch, a hole
 /// or a chamfer the patch spans), naming the guide, how many samples are
 /// uncovered and where (`uncovered_extent`); one `guide_not_resampled`
-/// per guide whose dense resampling would pass [`DENSE_MAX`] (rung V.4),
+/// per guide whose dense resampling would pass [`DENSE_MAX`] (1.0.0),
 /// naming the count.  A warning never refuses a start.
 ///
 /// # Errors
@@ -1156,7 +1156,7 @@ pub struct GuideVerdict {
     /// Whether the guide passes.
     pub on_mesh: bool,
     /// The samples the dense resampling would have taken, when it was not
-    /// made because they pass [`DENSE_MAX`] (rung V.4; `usize::MAX` for a
+    /// made because they pass [`DENSE_MAX`] (1.0.0; `usize::MAX` for a
     /// count past `usize`): the guide is judged at its first step.
     pub not_resampled: Option<usize>,
 }
@@ -1243,7 +1243,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
                 // the guide as the scene reader names a field
                 // (`bodies[2](drum).guides[0](top)`); the sampler's two refusals, an aperture with
                 // no outer radius and a guide out of all proportion to the step, each its fix
-                // (rung AK.10)
+                // (1.25.0)
                 let at = body_at(scene, b).key("guides").item(i, g.name.as_deref());
                 let (at, adjust) = if e.0.contains("radius_out") {
                     (
@@ -1275,7 +1275,7 @@ pub fn guide_verdicts(scene: &Scene) -> Result<Vec<GuideVerdict>, CheckError> {
     Ok(out)
 }
 
-/// A mesh ready to judge guides on (rung AK.2 of 1.25.0): its hierarchy
+/// A mesh ready to judge guides on (1.25.0): its hierarchy
 /// and each vertex's facets, built once.  [`MeshJudge::verdict`] is
 /// [`guide_verdicts`]' per-mesh core, the one rule the start check and the
 /// fitter (`crate::fit`) both judge a guide by.
@@ -1298,7 +1298,7 @@ impl MeshJudge {
     /// `g` at the particle spacing `sp` and the declared deflection
     /// `declared`, reckoned without making them (`None` when the guide
     /// cannot be sampled, or the count passes `usize`): the fitter
-    /// (`crate::fit`, rung AK.4) withholds a candidate past [`DENSE_MAX`]
+    /// (`crate::fit`, 1.25.0) withholds a candidate past [`DENSE_MAX`]
     /// before it is judged, so a mesh's patch the size of a field, at a
     /// float32 deflection, is said rather than sampled out of memory.
     #[must_use]
@@ -1336,7 +1336,7 @@ impl MeshJudge {
             && curvature_radius(&cg).is_finite()
         {
             let dense = declared * declared / (4.0 * j.deflection);
-            // the dense sampling's size before it is made (rung V.4): a
+            // the dense sampling's size before it is made (1.0.0): a
             // guide far from a coarse mesh asks for millions of samples
             // (V.F's verifier: 20.6 M, 2.7 GB for one cylinder 0.1 mm
             // off); past DENSE_MAX it is judged at the first step, where
@@ -1421,7 +1421,7 @@ pub fn round9(x: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    /// Rung AN.4 (2.0.0's item 3): the start checks of a scene with no cord
+    /// 2.0.0 (2.0.0's item 3): the start checks of a scene with no cord
     /// (the ladder's two `cordless_*` cases) pass with no event: the route
     /// check has no cord to judge, and the guides' check runs as for any
     /// scene.
@@ -1447,14 +1447,14 @@ mod tests {
         }
     }
 
-    /// `body_at` (AK.10's verifier's note 3, its test AK.11's verifier's
+    /// `body_at` (1.25.0's verifier's note 3, its test 1.25.0's verifier's
     /// note 4): the scene's own body at its index; a clone of it, not the
     /// same object, by its name at the same index; a body the scene does not
     /// hold, by its name and no index (never index 0).
     #[test]
     fn body_at_finds_by_identity_else_by_name_else_names_it_without_an_index() {
         let Ok(sc) = involve_scene::Scene::parse(
-            // rung AN.7: version 19, which reads bodies alone (through AN.6 version 3, the
+            // 2.0.0: version 19, which reads bodies alone (through 2.0.0 version 3, the
             // particle solver's, version 19's reader having refused them); a free body there
             // gives its inertia
             r#"{"involve_scene": 19, "bodies": [
@@ -1475,7 +1475,7 @@ mod tests {
         assert_eq!(super::body_at(&sc, &stranger).to_string(), "bodies(Ghost)");
     }
 
-    /// The fitter's bound on a groove's chord (rung AK.6) is this file's
+    /// The fitter's bound on a groove's chord (1.25.0) is this file's
     /// bound on a tessellation's turn, so a helix the fitter takes from a
     /// drum's sharp chords is one whose facets the start check reads as its
     /// tessellation (a change to either is a change to both).

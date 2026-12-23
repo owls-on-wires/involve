@@ -1,10 +1,10 @@
-//! `belt` (rung AB.5, 1.18.0's item 4): each closed cord's grip, at rest,
+//! `belt` (1.18.0's item 4): each closed cord's grip, at rest,
 //! against the torque its motor can put on it.
 //!
 //! A belt drives while the tension ratio across its binding pulley stays
 //! within the capstan law's `e = e^(mu theta)`; the torque it carries at the
 //! motor's pulley is `r_m dT`, `dT` the tension difference across it
-//! (AB.0-derive section 7, verified there).  The check reads the lay: each
+//! (1.18.0-derive section 7, verified there).  The check reads the lay: each
 //! wrap's `theta` at rest, the segments' rest lengths `L0_j` (`L` their
 //! sum) and the tension the belt is laid at, and judges
 //!
@@ -102,10 +102,10 @@ pub struct Grip {
     /// The tension the belt holds at rest (N): on fixed centres the lay's
     /// `S0 / L` (each segment's tension at its rest length, averaged over
     /// the loop), with a tensioner the `T0 = F / c` its slide holds (rung
-    /// AE.6: a grip of 0 is "laid slack" only when this is 0).
+    /// 1.21.0: a grip of 0 is "laid slack" only when this is 0).
     pub tension: f64,
     /// The belt's `mu` at the binding pulley (0 where both are toothed):
-    /// at 0, `e = 1` and no tension grips it (rung AE.6).
+    /// at 0, `e = 1` and no tension grips it (1.21.0).
     pub mu: f64,
 }
 
@@ -136,7 +136,7 @@ fn judge(md: &Model, c: &Cable, g: &Grip, found: &mut Findings) {
         let way = if sign > 0 { "forward" } else { "backward" };
         // the grip is proportional to the tension the belt holds at rest, so the factor that
         // clears the finding (and its safety_factor) is the drive over the grip, times sf; a grip
-        // of 0 is told by its cause (rung AE.6, AB.5's note 6): no tension at rest (laid slack),
+        // of 0 is told by its cause (1.21.0 and 1.18.0's note 6): no tension at rest (laid slack),
         // or no friction at the binding pulley (mu 0, so e = 1 and no tension grips it), where
         // it said "laid slack" for both
         let frictionless = cap <= 0.0 && g.tension > 0.0 && g.mu <= 0.0;
@@ -438,7 +438,7 @@ pub fn grip(st: &Stroke, ci: usize) -> Result<Option<Grip>, String> {
         let r_m = c.nodes[m].circle().map_or(0.0, |cc| cc.r);
         ways.push((sign, drive, r_m * dt.max(0.0)));
     }
-    // the tension at rest the grip scales with (rung AE.6): the tensioner's, or the lay's mean
+    // the tension at rest the grip scales with (1.21.0): the tensioner's, or the lay's mean
     let tension = tens.map_or(s0 / total, |tn| tn.t0);
     Ok(Some(Grip {
         motor: m,
@@ -590,7 +590,7 @@ mod tests {
     use crate::stroke::Stroke;
 
     /// A ladder case's scene text, on one line (`json.dumps`'s defaults):
-    /// rung AN.6 wrote the cases a field to a line, and the edits below name
+    /// 2.0.0 wrote the cases a field to a line, and the edits below name
     /// a field beside its neighbour.
     fn text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -612,7 +612,7 @@ mod tests {
         stroke_of(&text(case))
     }
 
-    /// The sprung tensioner (AB.0-derive section 7): `belt_tensioner` with
+    /// The sprung tensioner (1.18.0-derive section 7): `belt_tensioner` with
     /// each carriage's constant load replaced by a spring along its slide
     /// to a world point 0.1 m beyond it, of rate k and a preload of the
     /// load's force, so the carriage's force at the lay is the same and T0
@@ -644,7 +644,7 @@ mod tests {
             -row[3].as_f64().unwrap()
         };
         let load = force(&loads[1]);
-        // the loads gone (a top-level section since rung AN.6's version 19), the springs added
+        // the loads gone (a top-level section since 2.0.0's version 19), the springs added
         let involve_scene::json::Json::Object(fields) = &mut doc else {
             panic!("belt_tensioner's scene")
         };
@@ -710,7 +710,7 @@ mod tests {
         assert!(cap > drive);
     }
 
-    /// GitHub #31's item 23 (rung AJ.13): a belt whose every wrap is
+    /// GitHub #31's item 23 (1.23.1): a belt whose every wrap is
     /// toothed has no binding pulley, so its grip is not judged, and the
     /// class says nothing of it, neither a finding nor a note (model.md's
     /// `belt` bullet states it): `belt_ratio` with both wraps `teeth`.

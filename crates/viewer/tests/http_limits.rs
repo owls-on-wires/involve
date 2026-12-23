@@ -1,4 +1,4 @@
-//! The viewer bounded (rung V.5, 1.0.0), over HTTP: a request's head past
+//! The viewer bounded (1.0.0), over HTTP: a request's head past
 //! each bound refused with its status, a client that sends nothing, sends a
 //! head a byte at a time, declares a body it never sends or never reads
 //! its answer holding no worker for longer than its bound, the connections
@@ -6,7 +6,7 @@
 //! `involve_viewer::config`'s; the time bounds are shortened here (a
 //! [`Config`] of seconds) so the tests take seconds.
 //!
-//! **The time this file asserts** (rung B.4 of 1.5.0).  Every bound on a
+//! **The time this file asserts** (1.5.0).  Every bound on a
 //! measured time is computed from the server's configured times
 //! ([`quick`]'s, [`config`]'s) and the number of connections, and sits
 //! between what a correct server takes and what the fault the test exists
@@ -55,7 +55,7 @@ fn serve_counted(config: Config) -> (u16, usize) {
 /// ([`involve_viewer::server::WORKERS`] and the decimations' share) are as
 /// many on every host: `Decimation::default()` gives half the cores, and a
 /// test that must hold more requests than there are workers cannot depend
-/// on the machine it runs on (rung B.4).
+/// on the machine it runs on (1.5.0).
 fn quick() -> Config {
     let mut c = Config::default();
     c.http.idle = Duration::from_secs(1);
@@ -403,7 +403,7 @@ fn connections_past_the_cap_are_answered_503() {
     // once the accept loop has taken the four, a fifth is answered 503.
     // Asked until it is (each asked before is answered and closed, its
     // place freed), never longer than `GIVE_UP`: a fixed wait for the
-    // accept loop (200 ms until rung B.4) is a race a slow runner can
+    // accept loop (200 ms until 1.5.0) is a race a slow runner can
     // lose, a fifth taken as one of the four
     let t0 = Instant::now();
     let text = loop {
@@ -469,7 +469,7 @@ fn the_status_reports_the_bounds_and_the_load() {
         Some(Json::Int(n)) => *n,
         other => panic!("{sect}.{key}: {other:?}"),
     };
-    // the version and the commit, for the app's title (rung N.7): a
+    // the version and the commit, for the app's title (1.1.0): a
     // server whose config names no commit says "unknown"
     assert_eq!(
         j.get("involve"),

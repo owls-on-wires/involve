@@ -1,9 +1,9 @@
-//! The sizes from the scene in the viewer (rung AN.10, 2.0.0's item 4, its
+//! The sizes from the scene in the viewer (2.0.0's item 4, its
 //! transport): one new parameter, `sizes=1`, on `/api/nodes`, as `form`
-//! (rung AN.9) was added.
+//! (2.0.0) was added.
 //!
 //! The scenes are the fuzz root that gives every display field
-//! (`fuzz/scenes/every_display/scene.json`, which since AN.10 gives each
+//! (`fuzz/scenes/every_display/scene.json`, which since 2.0.0 gives each
 //! size too) and the scene of every size (`sizes_scene`, the one the app's
 //! e2e spec draws).
 //!
@@ -45,7 +45,7 @@ fn every_display() -> String {
     read("fuzz/scenes/every_display/scene.json")
 }
 
-/// The scene of every size (rung AN.10): a compound arbor's two gear pairs
+/// The scene of every size (2.0.0): a compound arbor's two gear pairs
 /// (the second at its `z`), a belt, a worm, a bevel pair placed by a
 /// `point`, a rack of a given `length`, a coaxial typed ratio, a slot, a
 /// law, a damper and a contact, each given its size.  The app's e2e spec
@@ -347,7 +347,7 @@ fn sizes_counts_in_each_lists_cap() {
 fn the_protocol_names_the_parameter() {
     let page = read("ui/PROTOCOL.md");
     for word in [
-        // rung AN.11: `[&loads=1]` after it
+        // 2.0.0: `[&loads=1]` after it
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`sizes=1` (since 2.0.0, an addition within protocol 1)",
         "422 naming `sizes`",

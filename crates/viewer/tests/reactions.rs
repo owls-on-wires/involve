@@ -1,11 +1,11 @@
-//! The joints' reactions in the viewer (rung AA.6, 1.17.0, goal-v1.17.0's
+//! The joints' reactions in the viewer (1.17.0, goal-v1.17.0's
 //! item 6, its server half): `/api/turns?reactions=1`, as `contacts.rs`
 //! and `laws.rs` hold their series (the reactions are world vectors a
 //! frame, as a contact's friction and point are).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since rung AN.2, `common::case_isim`; AA.3's
-//! and AA.4's files), served from their containers: `chain_reactions` (a
+//! into a temp folder since 2.0.0, `common::case_isim`; 1.17.0's
+//! and 1.17.0's files), served from their containers: `chain_reactions` (a
 //! two-link chain, Link2 on Link1, held by cords) and `pin_friction` (a
 //! world hinge with a pin and friction); a run with neither a chain nor a
 //! pin is the smoke subset's spring run.

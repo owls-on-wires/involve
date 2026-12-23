@@ -1,16 +1,16 @@
-//! A scene's contacts in the viewer (rung Y.7, 1.15.0, goal-v1.15.0's item
+//! A scene's contacts in the viewer (1.15.0, goal-v1.15.0's item
 //! 5, its server half): `/api/nodes?contacts=1` and `/api/turns?contacts=1`,
 //! as `screws.rs` holds the screws.
 //!
-//! The scenes are the ladder's (`tests/cases/`, Y.1): `contact_latch` (a
+//! The scenes are the ladder's (`tests/cases/`, 1.15.0): `contact_latch` (a
 //! bar's nose, a face's point, on a hinged hook's tooth face: the point on a
 //! face) and `contact_lever_drag` (a lever's cylinder tip on a sliding
 //! block's top face: the cylinder on a face), each run in the test with the
 //! tendon mode and written with the run's own writers beside a copy of the
-//! scene (Y.3 to Y.6's `contact_normal`, `contact_gap`, `contact_friction`
+//! scene (1.15.0 to 1.15.0's `contact_normal`, `contact_gap`, `contact_friction`
 //! and `contact_point`, named by `meta.contacts`); and the packed
 //! `contact_pin_slot.isim` (a cylinder in a bore; run from its case into a
-//! temp folder since rung AN.2, `common::case_isim`), served
+//! temp folder since 2.0.0, `common::case_isim`), served
 //! from its container.
 //!
 //! - `/api/nodes?contacts=1` adds a last field `contacts`: each pair's name,
@@ -249,7 +249,7 @@ const CONTACT_KEYS: [&str; 9] = [
 /// its kind, its shape's word and parameters, its point as written, its
 /// directions as the solver takes them (a normal or axis made unit, a
 /// face's `u` and a guide's `ref` their part off it made unit, `ref` the
-/// solver's default where the scene gives none; rung Y.7, attempt 2), its
+/// solver's default where the scene gives none; 1.15.0, attempt 2), its
 /// span's end at most a turn past its start.
 fn check_guide(g: &Json, want: &involve_scene::guides::Guide) {
     assert_eq!(g.get("name").and_then(Json::as_str), want.name.as_deref());
@@ -374,7 +374,7 @@ fn a_contact_scene_alone_and_its_run_answer_the_same_contacts() {
 #[test]
 fn a_guide_is_in_its_bodys_frame_and_mu_falls_back_to_the_table() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    // the scene's document edited (rung AN.6: version 19, `contacts` a
+    // the scene's document edited (2.0.0: version 19, `contacts` a
     // top-level section, each body written with its `material` and
     // `quaternion`)
     let scene = common::edited(&case_text("contact_latch"), |doc| {
@@ -416,14 +416,14 @@ fn a_guide_is_in_its_bodys_frame_and_mu_falls_back_to_the_table() {
 }
 
 /// A face's `u` and a cylinder's `ref` tilted off their face and axis (the
-/// reader takes any with a part off them; rung Y.7, attempt 2, the
+/// reader takes any with a part off them; 1.15.0, attempt 2, the
 /// verifier's probe): each answers the part the solver uses, made unit,
 /// not the scene's vector made unit, so the page's rectangle puts the
 /// tooth's corners on its face; and a span past a turn answers its end a
 /// turn past its start, as the solver clamps it.
 #[test]
 fn a_tilted_u_or_ref_answers_the_direction_the_solver_takes() {
-    // the scenes' documents edited (rung AN.6: version 19, written one item
+    // the scenes' documents edited (2.0.0: version 19, written one item
     // a line)
     let latch = common::edited(&case_text("contact_latch"), |doc| {
         let tooth = "bodies.Hook.guides.tooth";
@@ -753,7 +753,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     let latch = case_text("contact_latch");
     assert_eq!(latch.matches("\"nose_on_tooth\"").count(), 1);
     let renamed = latch.replace("\"nose_on_tooth\"", "\"other\"");
-    // the section taken out of the document (rung AN.6: `contacts` is a
+    // the section taken out of the document (2.0.0: `contacts` is a
     // top-level section of version 19)
     let none = common::edited(&latch, |doc| {
         common::take(doc, "", "contacts");
@@ -832,7 +832,7 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
     let list: Vec<String> = (0..many)
         .map(|i| one.replace("\"c\"", &format!("\"c{i}\"")))
         .collect();
-    // the latch's one contact replaced in its document (rung AN.6: version
+    // the latch's one contact replaced in its document (2.0.0: version
     // 19's top-level `contacts`)
     let scene = common::edited(&case_text("contact_latch"), |doc| {
         let Json::Array(had) = common::at(doc, "contacts") else {
@@ -856,8 +856,8 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
     ok(&app, "/api/nodes", &format!("run={id}"));
 }
 
-/// The ladder's run packed (`contact_pin_slot.isim`, rung Y.6's file: a
-/// cylinder in a bore; since rung AN.2 run here from its case into a temp
+/// The ladder's run packed (`contact_pin_slot.isim`, 1.15.0's file: a
+/// cylinder in a bore; since 2.0.0 run here from its case into a temp
 /// folder, `common::case_isim`), served from its container: its guides
 /// a cylinder and a bore, its series its member tendon.npz's arrays bit for
 /// bit.

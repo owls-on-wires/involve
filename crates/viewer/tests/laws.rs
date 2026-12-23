@@ -1,9 +1,9 @@
-//! A scene's laws in the viewer (rung Z.6, 1.16.0, goal-v1.16.0's item 5,
+//! A scene's laws in the viewer (1.16.0, goal-v1.16.0's item 5,
 //! its server half): `/api/nodes?laws=1` and `/api/turns?laws=1`, as
 //! `contacts.rs` holds the contacts (the law's peer).
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since rung AN.2, `common::case_isim`; Z.5's
+//! into a temp folder since 2.0.0, `common::case_isim`; 1.16.0's
 //! files), served from their containers: `cam_lift` (a spline cam under a
 //! slide follower), `cam_liftoff` (two cams, frictionless: the run writes no
 //! `law_friction`), `ratchet_clicks_mu` (a periodic sawtooth with friction
@@ -723,7 +723,7 @@ fn the_series_hold_to_their_bound_at_its_edge() {
 fn a_mismatch_with_the_file_is_refused_naming_it() {
     let base = packed("cam_lift", "laws-mismatch-src");
     let text = ladder("cam_lift");
-    // the law renamed and the section taken out in the document (rung AN.6:
+    // the law renamed and the section taken out in the document (2.0.0:
     // `laws` is a top-level section of version 19, written one item a line)
     let renamed = common::edited(&text, |doc| {
         common::put(doc, "laws.profile", "name", common::json("\"other\""));
@@ -810,7 +810,7 @@ fn the_nodes_answer_holds_to_its_cap_at_its_edge() {
         Ok(vec![("laws".to_string(), Json::Array(Vec::new()))])
     );
     // the endpoint past its cap
-    // the cam's table replaced in its document (rung AN.6: version 19's
+    // the cam's table replaced in its document (2.0.0: version 19's
     // top-level `laws`)
     let wide = common::edited(&ladder("cam_lift"), |doc| {
         common::put(

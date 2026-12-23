@@ -1,4 +1,4 @@
-//! The decimation's time, cut without moving a byte (rung M.4a, 1.2.0,
+//! The decimation's time, cut without moving a byte (1.2.0,
 //! "Decimation time"): mk2's drum (the V reference's
 //! `runs/meshes/Drum-t7e9579f9aaa6.stl`, 218,762 faces welded, the
 //! largest mesh of the mk2 cycle) decimated to the display level (50,000
@@ -11,7 +11,7 @@
 //! on this host at load 3-5 and counted [`BEFORE`]; its `IVM1` bytes are
 //! [`SHA256`] (the example `decimate` printed the same FNV-1a digest
 //! before and after, and every one of the V reference's 33 decimations
-//! gave the same bytes; 1.2.0's record of M.4a).
+//! gave the same bytes; 1.2.0's record of 1.2.0).
 //!
 //! - The bytes are the ones before the cut.
 //! - The decisions are: the heap's pops, the collapses, the placements,
@@ -55,7 +55,7 @@ const BEFORE: Work = Work {
     boxes: 2_361_565_862,
 };
 
-/// The closest points the cut takes (rung M.4a, as it landed).
+/// The closest points the cut takes (1.2.0, as it landed).
 const CLOSEST_AT_M4A: u64 = 659_174_748;
 
 #[test]

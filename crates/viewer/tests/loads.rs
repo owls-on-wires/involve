@@ -1,9 +1,9 @@
-//! The loads in the viewer (rung AN.11, 2.0.0's item 4, its transport): one
-//! new parameter, `loads=1`, on `/api/nodes`, as `stops` (rung AH.1) was
+//! The loads in the viewer (2.0.0's item 4, its transport): one
+//! new parameter, `loads=1`, on `/api/nodes`, as `stops` (1.23.0) was
 //! added.
 //!
 //! The scenes are the fuzz root that gives every display field
-//! (`fuzz/scenes/every_display/scene.json`, which since AN.11 gives a load's
+//! (`fuzz/scenes/every_display/scene.json`, which since 2.0.0 gives a load's
 //! `draw` and `color`) and the loads fixture (`ui/e2e/fixtures/loads.json`,
 //! the one the app's e2e spec draws: two loads, one coloured, and a modelled
 //! drum whose node says `draw: true`).
@@ -50,7 +50,7 @@ fn every_display() -> String {
 /// The loads fixture's folder (its scene and its drum's mesh).
 const FIXTURES: &str = "ui/e2e/fixtures";
 
-/// The loads fixture (rung AN.11): a weight hung from a modelled drum, a
+/// The loads fixture (2.0.0): a weight hung from a modelled drum, a
 /// load on each, the drum's node `draw: true`.
 fn loads_scene() -> String {
     read(&format!("{FIXTURES}/loads.json"))

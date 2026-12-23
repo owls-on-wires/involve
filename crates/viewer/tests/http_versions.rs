@@ -1,4 +1,4 @@
-//! A request line naming an HTTP version past 1.1 (rung V.3, found by the
+//! A request line naming an HTTP version past 1.1 (1.0.0, found by the
 //! `http` fuzz target): the server answers 505 and closes, where `tiny_http`
 //! 0.12.0 deadlocked the connection (unanswered, never closed: a thread
 //! lost per request).  The fix is the vendored `tiny_http`'s

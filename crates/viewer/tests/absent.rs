@@ -1,4 +1,4 @@
-//! F-1's absent quantities (rung M.4a, 1.2.0; v1.1's N.6 part 2 ruled
+//! F-1's absent quantities (1.2.0; v1.1's 1.1.0 part 2 ruled
 //! that what no output file holds is named, not added): `ui/README.md`'s
 //! "Absent" item names them, and this holds the list to the files.
 //!

@@ -1,12 +1,12 @@
-//! A sleeve's runners in the viewer (rung K.7, 1.10.0, goal-v1.10.0's item
+//! A sleeve's runners in the viewer (1.10.0, goal-v1.10.0's item
 //! 6, its server half): `/api/nodes` and `/api/turns?runners=1`, as
 //! `twists.rs` holds the twisted segments.
 //!
-//! The scene is the ladder's `sleeve_friction` (`tests/cases/`, K.1): four
+//! The scene is the ladder's `sleeve_friction` (`tests/cases/`, 1.10.0): four
 //! twisted segments over three runners on a fixed core's `cylinder` guide,
 //! the tip end on a slide.  The test runs it with the tendon mode and writes
 //! its trajectory.npz and tendon.npz with the run's own writers beside a copy
-//! of the scene (K.6's `runner_z`, `runner_friction` and `runner_normal`,
+//! of the scene (1.10.0's `runner_z`, `runner_friction` and `runner_normal`,
 //! named by `meta.runners`); a second root holds the scene alone.
 //!
 //! - `/api/nodes`: a runner node answers `type: "runner"` with its
@@ -329,7 +329,7 @@ fn bears_on_appears_on_its_segment_or_runner_only_in_a_scene_that_has_them() {
     assert!(!body.contains("\"runner\""), "{body}");
     // a runner's: a second cord through a via on the core, the middle
     // runner bearing on it
-    // (in the document: rung AN.6's version 19, the cords a top-level
+    // (in the document: 2.0.0's version 19, the cords a top-level
     // `cords`, the scene written one item a line)
     let strings = r#"{"name": "strings", "EA": 2000, "diameter": 0.001,
     "nodes": [
@@ -638,7 +638,7 @@ fn the_runners_series_holds_to_its_bound_at_its_edge() {
 /// the twisted segments alone still answer.
 #[test]
 fn a_mismatch_with_the_file_is_refused_naming_it() {
-    // the guide renamed in the document (rung AN.6: the scene is version
+    // the guide renamed in the document (2.0.0: the scene is version
     // 19, written one item a line), and each runner's name for it
     let renamed = common::edited(&ladder("sleeve_friction"), |doc| {
         common::put(
@@ -663,7 +663,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 }
 
 /// The ladder's run, a container (`sleeve_friction.isim`, packed and run by
-/// `tools/run_examples.sh` at K.6; since rung AN.2 run here from its case
+/// `tools/run_examples.sh` at 1.10.0; since 2.0.0 run here from its case
 /// into a temp folder, `common::case_isim`): its member
 /// `tendon.npz` answers the runners' series as a loose file does, the same
 /// three runners by name, a value a frame of the run.

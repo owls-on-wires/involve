@@ -1,37 +1,37 @@
 //! What a WARN of a configuration the rigid step may not settle says of the run
-//! (rung AI.5, goal-v1.24.0's item 6 and its decision 6: "the design check WARNs at the
+//! (1.24.0, goal-v1.24.0's item 6 and its decision 6: "the design check WARNs at the
 //! lay on the configurations that will need the fallback ..., naming the setting").
 //!
 //! Five WARNs judge such a configuration at the lay, the first four written in 1.23.1 before the
-//! fallback existed (rung AJ.7): a holding face past the jam angle (`law NAME: holding
+//! fallback existed (1.23.1): a holding face past the jam angle (`law NAME: holding
 //! jam`, GitHub #19), a free body on two friction faces of a moving part (`contacts A|B:
 //! friction faces`, #21), four or more coplanar contacts (`contacts A|B|C|D: coplanar`, #23)
 //! and one patch on two near-coplanar faces (`contacts A|B: handover`, #29, narrowed at rung
-//! AM.12 to faces parted in their plane, below).  Rung AM.15 added a fifth, GitHub #44's
+//! 1.27.0 to faces parted in their plane, below).  1.27.0 added a fifth, GitHub #44's
 //! item 7: a law and a contact both closed at the lay on the law's follower coordinate
 //! (`law NAME|contact CONTACT: both closed`, `crate::laws`), two normal rows on one
 //! coordinate, a stall of [`Reach::Normal`].  An older fifth, rung
-//! AJ.8's loop laid at a dead point with friction on it (`loop PINS: friction of ELEMENT`,
-//! #22), was retired at rung AI.7: the determined-row rule settles #22's dead point rigidly,
+//! 1.23.1's loop laid at a dead point with friction on it (`loop PINS: friction of ELEMENT`,
+//! #22), was retired at 1.24.0: the determined-row rule settles #22's dead point rigidly,
 //! no step regularized, so a WARN predicting its stop was a wrong one (the owner's ruling on
-//! AI.7, as AJ.10's pin WARN at AI.6).  Since 1.24.0 a step whose rigid solve and rescue
-//! fail is solved once more with every friction row regularized (rungs AI.1 and AI.2),
-//! unless the scene's `solver.strict` is true (rung AI.3).  Each WARN now ends with [`words`]: what
+//! 1.24.0, as 1.23.1's pin WARN at 1.24.0).  Since 1.24.0 a step whose rigid solve and rescue
+//! fail is solved once more with every friction row regularized (1.24.0),
+//! unless the scene's `solver.strict` is true (1.24.0).  Each WARN now ends with [`words`]: what
 //! that fallback does for its configuration, and the setting, as the scene gives it.
 //!
-//! What the fallback does is measured, not assumed (AI.5's notes, `involve run` on each
+//! What the fallback does is measured, not assumed (1.24.0's notes, `involve run` on each
 //! warned fixture at a5550ada): it finishes those whose stall is in friction rows
 //! ([`Reach::Friction`]: #19's minimal with 1 regularized step, #21's with 851; #22's took
-//! 12 until rung AI.7's determined-row rule, since which it runs rigid and is not warned),
+//! 12 until 1.24.0's determined-row rule, since which it runs rigid and is not warned),
 //! and not the two whose stall is in normal rows ([`Reach::Normal`]: #23's minimal stopped at
-//! 0.350303 s and #29's at 0.143010 s, both attempts named), the redundant rows of AI.0's
-//! bin (b), which the fallback leaves rigid.  Since rung AI.8 the step solves those two
+//! 0.350303 s and #29's at 0.143010 s, both attempts named), the redundant rows of 1.24.0's
+//! bin (b), which the fallback leaves rigid.  Since 1.24.0 the step solves those two
 //! rigidly (coplanar parallel-normal contacts on one pair one patch, a handover between two
 //! coplanar faces of one pair taken by the face the patch is over), and the coplanar and
 //! handover rules leave such sets unwarned (`involve_tendon::solver::patch::one_patch` and
 //! `handed_over`, the step's own predicates): #23's and #29's minimals are among the clean
 //! fixtures, and the normal reach's words stand for the sets the coplanar rule still warns
-//! of.  Rung AM.12 narrowed the handover's rule: the step takes a handover between faces of
+//! of.  1.27.0 narrowed the handover's rule: the step takes a handover between faces of
 //! two bodies that move apart too (#25's plate, #29's trap on its hinge) where the faces meet
 //! or overlap, so the rule warns only of faces parted in their plane by more than `STOP_PAST`,
 //! a gap the patch rounds a corner across (a normal row: the normal reach's words), and no
@@ -48,7 +48,7 @@ pub const STRICT: &str = "solver.strict";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     /// In its friction rows (a stuck friction no rigid answer settles): the regularized
-    /// step takes the place of the rigid one there (#19's and #21's minimals run through, and #19's jam at every friction AI.2 found it stopping at since rung AI.6's
+    /// step takes the place of the rigid one there (#19's and #21's minimals run through, and #19's jam at every friction 1.24.0 found it stopping at since 1.24.0's
     /// per-row gam).
     Friction,
     /// In its normal rows (a row the others fix, a share through zero): the fallback
@@ -57,7 +57,7 @@ pub enum Reach {
 }
 
 /// The sentence a WARN of a configuration the rigid step may not settle ends with (rung
-/// AI.5): the regularized fallback and [`STRICT`], as `strict` (the scene's value) leaves
+/// 1.24.0): the regularized fallback and [`STRICT`], as `strict` (the scene's value) leaves
 /// them, for a stall of reach `reach`.  It starts with a capital and ends with no stop, as a
 /// finding's reason does.
 #[must_use]
@@ -118,18 +118,18 @@ mod tests {
                 f.region.ends_with(": holding jam")
                     || f.region.ends_with(": friction faces")
                     || f.region.ends_with(": coplanar")
-                    // the handover's, narrowed at rung AM.12 to faces parted: held to none
+                    // the handover's, narrowed at 1.27.0 to faces parted: held to none
                     || f.region.ends_with(": handover")
-                    // the law and the contact both closed (rung AM.15, #44's item 7)
+                    // the law and the contact both closed (1.27.0, #44's item 7)
                     || f.region.ends_with(": both closed")
-                    // rung AJ.8's dead point, retired at AI.7: held to none
+                    // 1.23.1's dead point, retired at 1.24.0: held to none
                     || f.region.contains(": friction of ")
             })
             .collect()
     }
 
-    /// The warned fixtures of the family (rung AJ.7), each its one WARN's region, class and
-    /// reach; #23's coplanar pads and #29's handover left at rung AI.8 (the step settles
+    /// The warned fixtures of the family (1.23.1), each its one WARN's region, class and
+    /// reach; #23's coplanar pads and #29's handover left at 1.24.0 (the step settles
     /// both, and they are among the clean below).
     const WARNED: [(&str, &str, Class, Reach); 3] = [
         (
@@ -144,7 +144,7 @@ mod tests {
             Class::Stop,
             Reach::Friction,
         ),
-        // rung AM.15 (#44's item 7): a cam's law and a seat's contact both holding a gate
+        // 1.27.0 (#44's item 7): a cam's law and a seat's contact both holding a gate
         (
             "law/closed_beside",
             "law cam|contact seated: both closed",
@@ -156,7 +156,7 @@ mod tests {
     /// Each warned fixture's WARN names `strict` and the regularized fallback, in the words
     /// of its reach and of the scene's `strict`: as laid (strict left out) the fallback, and
     /// with `strict` set true the stop.  Each clean twin (the triage's one change) has none of
-    /// the family, nor has #22's dead point (`singular/dead_friction`), whose WARN rung AI.7
+    /// the family, nor has #22's dead point (`singular/dead_friction`), whose WARN 1.24.0
     /// retired.
     #[test]
     fn each_fallback_warn_names_strict_and_the_fallback() {
@@ -202,7 +202,7 @@ mod tests {
         }
     }
 
-    /// The family's five configurations as their regions are written (rung AM.15): the
+    /// The family's five configurations as their regions are written (1.27.0): the
     /// regions [`family`] filters by, each with the words a page writes it in.
     const REGIONS: [&str; 5] = [
         "`law NAME: holding jam`",
@@ -212,7 +212,7 @@ mod tests {
         "`law NAME|contact CONTACT: both closed`",
     ];
 
-    /// The pages name the five (rung AM.15, GitHub #44's item 7, the pass line's "the design
+    /// The pages name the five (1.27.0, GitHub #44's item 7, the pass line's "the design
     /// check's list in `docs/model.md` and README's table name five configurations"):
     /// `docs/model.md`'s list under "Where the step cannot settle them yet", which says five,
     /// and `tests/design/README.md`'s table, one row a region (its `|` escaped there, as a
@@ -252,8 +252,8 @@ mod tests {
     }
 
     /// The four sentences differ where they must: the friction reach's says what the run
-    /// gives near the step (`its answer near that step`, since rung AI.5's 411a3c45 took
-    /// "goes on" out of it; AI.5's verifier's minor note 3, fixed at AI.12), the normal
+    /// gives near the step (`its answer near that step`, since 1.24.0's 411a3c45 took
+    /// "goes on" out of it; 1.24.0's verifier's minor note 3, fixed at 1.24.0), the normal
     /// reach's that it can still stop, and a strict scene's that the fallback is not tried.
     #[test]
     fn the_words_say_what_the_run_does() {
@@ -267,24 +267,24 @@ mod tests {
         }
     }
 
-    /// The ladder's cases of the configurations the family judges (rung AI.2: the fallback's,
+    /// The ladder's cases of the configurations the family judges (1.24.0: the fallback's,
     /// `REGULARIZED` in `crates/involve/tests/ladders.rs`), each its issue's configuration,
     /// and the WARN its scene draws, in the folders' order.  #22's dead point was the
-    /// fallback's `soft_dead_point` until rung AI.7, whose determined-row rule settles it
+    /// fallback's `soft_dead_point` until 1.24.0, whose determined-row rule settles it
     /// rigidly (`dead_point_rub`, no step regularized) and whose ruling retired its WARN, so
     /// its scene draws none.
     const FALLBACK_CASES: [(&str, &str); 3] = [
-        // (rung AM.2) #32's recliner: its ratchet's faces past the jam angle at mu 0.15
+        // (1.27.0) #32's recliner: its ratchet's faces past the jam angle at mu 0.15
         ("law_pawl_recatch", "law ratchet: holding jam"),
         ("soft_cup", "contacts cup_wall|cup_floor: friction faces"),
         ("soft_jam", "law click: holding jam"),
     ];
 
     /// No WARN of the family fires on a docs example or a ladder case but the ladder's two
-    /// fallback cases (rung AI.5, the pass line's "no WARN fires on any docs example or
+    /// fallback cases (1.24.0, the pass line's "no WARN fires on any docs example or
     /// ladder scene"): those two are #21's and #19's scenes, which the fallback finishes,
     /// and each draws its own issue's WARN, which is the WARN being right; every other scene
-    /// draws none (`dead_point_rub` among them since rung AI.7).  Each scene's design check
+    /// draws none (`dead_point_rub` among them since 1.24.0).  Each scene's design check
     /// is the crate's own ([`crate::design_check`]), its meshes where the scene has them (a
     /// case with no mesh is judged without, as its run is).
     #[test]

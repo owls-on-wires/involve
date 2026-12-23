@@ -1,11 +1,11 @@
-//! A scene's linear springs in the viewer (rung E.3, 1.6.0):
+//! A scene's linear springs in the viewer (1.6.0):
 //! `/api/nodes?springs=1`.
 //!
 //! The scene is written here: a weight on a vertical slide hung from the
 //! world by a preloaded, damped spring with a travel, and held sideways to
 //! a fixed frame by a second spring given its rest length, and a cord
 //! between the two fixed bodies, which a tendon section needed before
-//! 2.0.0 (rung AN.4) and which nothing moves.  The test runs
+//! 2.0.0 and which nothing moves.  The test runs
 //! it with the tendon mode and writes its trajectory.npz with the run's own
 //! writer beside a copy of the scene; a second root holds the scene alone.
 //!
@@ -248,7 +248,7 @@ fn no_springs_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let id = id_of(&app, "scene");
     assert!(springs(&ok(&app, &format!("run={id}&springs=1"))).is_empty());
     // the smoke subset's runs: each answers its scene's springs, none for
-    // the tendon scenes before E.5 and the spring run's own (E.5 added it,
+    // the tendon scenes before 1.6.0 and the spring run's own (1.6.0 added it,
     // so the first run listed is no longer the only kind to ask)
     let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
     if t1.is_dir() {
@@ -370,11 +370,11 @@ fn springs_past_the_answers_cap_are_refused_by_name() {
     assert!(!plain.contains("\"springs\""));
 }
 
-/// The scene with its looks (rung F.3's optional fields, rung F.4's
+/// The scene with its looks (1.7.0's optional fields, 1.7.0's
 /// `looks=1`): the hanging spring sized and coloured, the side one left
 /// bare, a body and the cord coloured.  Version 5 was the first that read
 /// them (`APPEARANCE_SCENE_VERSION`); the scene is version 19's, which reads
-/// them as every field (rung AN.6), so its version is left as it is.
+/// them as every field (2.0.0), so its version is left as it is.
 fn looks_text() -> String {
     let mut text = scene_text(true, true);
     for (from, to) in [
@@ -423,7 +423,7 @@ fn keys(j: &Json) -> Vec<String> {
     o.iter().map(|(k, _)| k.clone()).collect()
 }
 
-/// `/api/nodes?springs=1&looks=1` (rung F.4): each spring gains, after
+/// `/api/nodes?springs=1&looks=1` (1.7.0): each spring gains, after
 /// `max_length`, its `diameter`, `wire_diameter`, `turns` and `color` as
 /// the scene gives them, null for each it leaves out; the same for the
 /// scene alone and its run.  Without `looks`, or with `looks=0`, the answer
@@ -474,7 +474,7 @@ fn looks_adds_each_springs_sizes_and_colour_the_same_for_the_scene_alone_and_its
     assert_eq!(answers[0], answers[1], "the scene alone and its run");
 }
 
-/// `/api/run?looks=1` (rung F.4): each body and each cable gains a last
+/// `/api/run?looks=1` (1.7.0): each body and each cable gains a last
 /// field, `color`, the scene's own (`bodies[].color`,
 /// `tendons.cables[].color`) or null; the protocol's `colour` (the kind's)
 /// is unchanged.  With `chain=1` too, `color` comes after `parent`.  The
@@ -541,7 +541,7 @@ fn looks_is_refused_by_name_as_bends_is() {
     }
 }
 
-/// `/api/turns?springs=1` (rung F.4) on this scene's run: both springs in
+/// `/api/turns?springs=1` (1.7.0) on this scene's run: both springs in
 /// the scene's order, a value a frame each, the file's own columns; its
 /// scene alone has no frames to give them (404), and a run of the scene
 /// with no springs answers an empty list.
@@ -599,7 +599,7 @@ fn a_spring_runs_series_and_its_scene_alone() {
     assert!(b.ends_with(",\"springs\":[]}"), "{b}");
 }
 
-/// The answers `ui/src/api.ts`'s decoders are tested on (rung F.4,
+/// The answers `ui/src/api.ts`'s decoders are tested on (1.7.0,
 /// `ui/src/decode.test.ts`): each fixture under `ui/src/fixtures/` is this
 /// server's answer to its request, byte for byte, so the app's decoder and
 /// the server cannot drift apart unseen (ground rule 5: a file a test

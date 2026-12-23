@@ -1,4 +1,4 @@
-//! The fitter's verdict (rung AK.2 of 1.25.0): the patches
+//! The fitter's verdict (1.25.0): the patches
 //! `involve_geom::fit` proposes for a mesh, each written as the `guides[]`
 //! entry a user would paste, read back by the scene's own reader, and
 //! judged on the mesh it came from by the start check's own rule
@@ -66,14 +66,14 @@ pub struct Guides {
     pub curved: bool,
     /// What the fitter found no kind for.
     pub unfitted: Vec<Unfitted>,
-    /// Every patch the fitter found, whatever `--kinds` keeps (rung AK.7):
+    /// Every patch the fitter found, whatever `--kinds` keeps (1.25.0):
     /// `involve guides` asks of them whether the whole mesh is one body
     /// `shape`.  That question is the command's (`involve_cli::guides`),
     /// not this crate's: no start check, solver or output names a body's
     /// shape (`crates/scene/tests/shapes.rs` holds it).
     pub patches: Vec<Patch>,
     /// The mesh's facet count, which the patches must cover whole, and
-    /// whether the facets close (rung AK.7, attempt 3: a shape is offered
+    /// whether the facets close (1.25.0, attempt 3: a shape is offered
     /// for a closed mesh only).  Closedness is found only where a shape
     /// could be offered at all (no unfitted region, three or six surface
     /// patches), so the largest mesh's budget pays no sort of its edges;
@@ -295,11 +295,11 @@ pub fn entry(p: &Patch, name: &str) -> String {
 /// A scene holding `entries` as its one body's guides, at `deflection`:
 /// what a user pasting them gets, read by the scene's reader and held to
 /// the format's rules by its validator, as `involve check` holds it before
-/// any guide is judged on a mesh (rung AK.4, attempt 2: a guide's numbers
+/// any guide is judged on a mesh (1.25.0, attempt 2: a guide's numbers
 /// are bounded by `validate::GUIDE` while the STL reader takes vertices
 /// far past it, so a patch of a mesh that straddles the bound read back
 /// whole, was judged on its mesh, printed, and `check` then refused it).
-/// The scene is the format's own version (rung AN.7; through AN.6 version
+/// The scene is the format's own version (2.0.0; through 2.0.0 version
 /// 3, read by the old reader, the new one having refused bodies alone).
 ///
 /// # Errors
@@ -336,8 +336,8 @@ fn read_guide(entry: &str, deflection: f64) -> Result<(Guide, f64), String> {
 /// path (`bodies[0](Part).guides[0](withheld-3).point[2]`) said as the
 /// patch it is, by kind and facet count (`the face of 2 facets, its
 /// point[2]`): the scene is the judge's own, not the user's, so its body
-/// and its provisional name are nothing the user can find (AK.4's third
-/// verifier's note 5, rung AK.13b: the name repeated across withheld lines
+/// and its provisional name are nothing the user can find (1.25.0's third
+/// verifier's note 5, 1.25.0: the name repeated across withheld lines
 /// and could read as a printed guide's).
 fn unnamed(why: &str, provisional: &str, p: &Patch) -> String {
     let at = format!("bodies[0](Part).guides[0]({provisional})");
@@ -367,12 +367,12 @@ fn declared(d: f64) -> f64 {
 }
 
 /// The most samples the start check's first pass may make of one candidate
-/// before the fitter withholds it unjudged (rung AK.4): four times the
+/// before the fitter withholds it unjudged (1.25.0): four times the
 /// check's own [`DENSE_MAX`](crate::check::DENSE_MAX), so a cylinder of
 /// 65536 sides judged at its float32 floor (about 5.8 M samples, 2.5 GB
-/// and 43 s in release, measured at AK.4) is judged, and a facet a
+/// and 43 s in release, measured at 1.25.0) is judged, and a facet a
 /// kilometre wide at that deflection, which the STL reader takes (1e12
-/// samples), is withheld and said.  Measured at AK.4, a sample costs 130
+/// samples), is withheld and said.  Measured at 1.25.0, a sample costs 130
 /// B (a face 2 m square, 44 M samples, 5.8 GB) to 430 B (that cylinder),
 /// so one judgement at the bound takes some 2 to 7 GB; the face 2 m
 /// square is past it and withheld (a reference mesh's, `r26`'s plane).
@@ -401,16 +401,16 @@ pub fn judge_at_most(
     let (mut kept, mut withheld): (Vec<Kept>, Vec<Withheld>) = (Vec::new(), Vec::new());
     for p in candidates {
         // judged under the name its entry prints with if withheld, never a
-        // kept guide's name it would have taken (AK.4's verifier's note 5,
-        // ruled for AK.7), and a refusal's path names the patch by kind
-        // and facet count, not by that provisional name (rung AK.13b,
+        // kept guide's name it would have taken (1.25.0's verifier's note 5,
+        // ruled for 1.25.0), and a refusal's path names the patch by kind
+        // and facet count, not by that provisional name (1.25.0,
         // [`unnamed`]); a kept one is written again under its own (the
         // verdict does not read the name)
         let provisional = format!("withheld-{}", withheld.len() + 1);
         let e = entry(p, &provisional);
         let verdict = read_guide(&e, d).and_then(|(g, spacing)| {
             // a candidate whose first pass alone passes `most` samples is
-            // withheld before any is made (rung AK.4: a facet a kilometre
+            // withheld before any is made (1.25.0: a facet a kilometre
             // wide, which the STL reader takes, at a float32 deflection
             // asked for 1e12 of them; the fuzz target `guides`)
             match MeshJudge::first_samples(&g, spacing, d) {
@@ -452,8 +452,8 @@ pub fn judge_at_most(
     (kept, withheld)
 }
 
-/// Why a mesh's guides are not printed (rung AK.4, the owner's ruling 1
-/// on AK.2's verifier's note 1): the deflection inferred for it is past
+/// Why a mesh's guides are not printed (1.25.0, the owner's ruling 1
+/// on 1.25.0's verifier's note 1): the deflection inferred for it is past
 /// the format's bound, so no scene could hold the guides it would print.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unbounded {
@@ -466,7 +466,7 @@ pub struct Unbounded {
 
 impl std::fmt::Display for Unbounded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // only the remedy that moves the source (AK.4 attempt 1's
+        // only the remedy that moves the source (1.25.0 attempt 1's
         // verifier, note 2: a coarse curve's sagitta is no nearer the
         // bound for a mesh moved to its origin)
         let (source, remedy) = if self.floor {
@@ -499,7 +499,7 @@ impl std::fmt::Display for Unbounded {
 ///
 /// An inferred deflection past [`DEFLECTION`]'s bound ([`Unbounded`]): a
 /// mesh far from its origin infers the float32 floor, `2 U32 |p|max`, and
-/// at 100 km that is 2e-2 m (AK.2's verifier's note 1).
+/// at 100 km that is 2e-2 m (1.25.0's verifier's note 1).
 pub fn guides(mesh: &Mesh, deflection: Option<f64>, kinds: &[&str]) -> Result<Guides, Unbounded> {
     guides_at_most(mesh, deflection, kinds, FIT_SAMPLES_MAX)
 }
@@ -563,7 +563,7 @@ pub fn guides_at_most(
 #[must_use]
 pub fn count_words(c: Count) -> String {
     match c {
-        // one facet, one edge (AK.4 attempt 1's verifier, note 3)
+        // one facet, one edge (1.25.0 attempt 1's verifier, note 3)
         Count::Facets(1) => "1 facet".into(),
         Count::Edges(1) => "1 edge".into(),
         Count::Facets(n) => format!("{n} facets"),
@@ -572,14 +572,14 @@ pub fn count_words(c: Count) -> String {
 }
 
 /// The most samples of a refused guide [`hints`] measures against each
-/// fitted patch (rung AK.5): the guide resampled at the particle spacing,
+/// fitted patch (1.25.0): the guide resampled at the particle spacing,
 /// the step doubled until its count is at most this, so a face a metre
 /// square is not measured at millions of points against every face the
 /// mesh has.  4096 = 2^12 points bound a patch's misplacement to well
 /// under its own size, which is the distance printed to one figure.
 pub const HINT_SAMPLES: usize = 1 << 12;
 
-/// What `involve check` says after a `guide_off_mesh` event (rung AK.5 of
+/// What `involve check` says after a `guide_off_mesh` event (1.25.0 of
 /// 1.25.0, the batch's item 3): the patch of the guide's kind the fitter
 /// finds nearest it on its body's mesh, or that none is near.
 #[derive(Clone, Debug)]
@@ -607,7 +607,7 @@ pub struct Hint {
     /// fitter's refusal), when it gave none.
     pub unfitted: Option<String>,
     /// Whether the guide lies on the fitted patch's surface and its range
-    /// runs past the patch (rung AK.13b, AK.5's verifier's note 3: 8-mesh's
+    /// runs past the patch (1.25.0's verifier's note 3: 8-mesh's
     /// `bar` with `z1` 0.05 runs past the post's end): then `off` is how
     /// far, and the line says the range overruns rather than the place.
     pub overrun: bool,
@@ -825,7 +825,7 @@ impl Hint {
                 )
             }
             (None, Some(why)) => format!("{head}; no {kind} is fitted on its mesh: {why}"),
-            // "kept", not "fitted" (AK.5's verifier's note 5, rung AK.13b): a
+            // "kept", not "fitted" (1.25.0's verifier's note 5, 1.25.0): a
             // patch the fitter found there and the start check's rule withheld
             // (L5's face `top`) is fitted all the same, and not offered
             (None, None) if self.near.is_finite() => format!(
@@ -879,9 +879,9 @@ fn jstr(s: &str) -> String {
 
 /// `x`'s distance to a compiled patch's surface (m): its axial and
 /// in-plane extents clamped when `clamp` (else its whole unbounded
-/// surface, rung AK.13b), its angle ranges never (a patch is measured as
+/// surface, 1.25.0), its angle ranges never (a patch is measured as
 /// the whole turn of its surface); a helix's the distance from its
-/// groove's tube about its centre line over its z range (rung AK.6), its
+/// groove's tube about its centre line over its z range (1.25.0), its
 /// extent not clamped.
 #[expect(
     clippy::many_single_char_names,
@@ -893,7 +893,7 @@ fn surface_distance(g: &Compiled, x: V3, clamp: bool) -> f64 {
     let rho = norm(sub(d, scale(h, g.ax)));
     // with `clamp` false the extents are not clamped either: the distance
     // to the patch's whole surface, of which an overrun is told (rung
-    // AK.13b)
+    // 1.25.0)
     let out = |v: f64, lo: f64, hi: f64| {
         if clamp {
             (lo - v).max(v - hi).max(0.0)
@@ -965,7 +965,7 @@ fn half_diagonal(x: &[V3]) -> f64 {
     0.5 * norm(sub(hi, lo))
 }
 
-/// One hint per event (rung AK.5), `None` for an event that is not a
+/// One hint per event (1.25.0), `None` for an event that is not a
 /// `guide_off_mesh`: each refused guide's body's mesh fitted once, as
 /// `involve guides MESH` fits it (its inferred deflection, the kinds
 /// refused on that body), and the kept patch of the guide's kind whose
@@ -1061,7 +1061,7 @@ pub fn hints(scene: &Scene, events: &[Event]) -> Vec<Option<Hint>> {
                 let d = largest(&|p| surface_distance(&pc, p, true));
                 // on the patch's surface, its extents not clamped, within
                 // the tolerance it was judged at, and past it clamped: the
-                // guide's range overruns the patch by `d` (rung AK.13b), a
+                // guide's range overruns the patch by `d` (1.25.0), a
                 // patch offered however far the overrun reaches, since the
                 // surface it lies on is the one it was meant for
                 let on = largest(&|p| surface_distance(&pc, p, false)) <= k.verdict.tolerance;
@@ -1165,7 +1165,7 @@ mod tests {
             surface_distance(&rim, [0.013, 0.0, 0.009], true),
             0.005
         ));
-        // a helix (rung AK.6): its centre line at a quarter turn is (0,
+        // a helix (1.25.0): its centre line at a quarter turn is (0,
         // 0.01, 0.001); along the inward radial from it the tube is 1 mm
         // off, then 3 mm off its centre (the next turn is 5 mm away); past
         // its lower end the end of its centre line is the nearest

@@ -1,4 +1,4 @@
-//! A chained run in the viewer (rung M.4b, 1.2.0, the viewer's item).
+//! A chained run in the viewer (1.2.0, the viewer's item).
 //!
 //! The scene, `tests/fixtures/chain/moved_start.json`, is a chain of three: Arm, a
 //! hinge on the world; Carriage, a slide on Arm; Tip, a hinge on Carriage;

@@ -1,4 +1,4 @@
-//! `stop` (1.0.0's V.7 scope, class 7): each stop's gap at rest and
+//! `stop` (1.0.0's scope, class 7): each stop's gap at rest and
 //! along the stroke, whether any joint closes it, and whether its faces
 //! meet where it closes.
 //!
@@ -59,7 +59,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         let xb = rest.poses[sm.b].point(sm.pb);
         let na = rest.poses[sm.a].dir(sm.na);
         // (through every coordinate that moves each face, its parents' with serial joints, rung
-        // M.4b: a stop between a body and its parent closes by the child's coordinate alone)
+        // 1.2.0: a stop between a body and its parent closes by the child's coordinate alone)
         let mut rate = vec![0.0; md.nq()];
         let joints = md.tree.at(&rest.q);
         let kin = md.tree.kin(&joints);

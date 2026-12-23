@@ -1,4 +1,4 @@
-//! The V reference set (rung R.7, 0.2.0): every response the Python
+//! The V reference set (0.2.0): every response the Python
 //! server gave on the frozen viewer runs, asked of this server.
 //!
 //! `reference/V/api/index.json` lists 150 requests with their status,
@@ -7,7 +7,7 @@
 //! provenance).  The runs are served from `reference/V/runs` wherever the
 //! set lives: the index's `root` is where they were when frozen, and the
 //! one response that names its root (`/api/runs`) is compared with that
-//! path read as the root served now (rung V.0).  Each is asked of [`App::handle`]
+//! path read as the root served now (1.0.0).  Each is asked of [`App::handle`]
 //! and must be the same to the byte, with the same status, type and
 //! headers - with one exception the rung names: a decimated mesh (a budget
 //! under the mesh's face count) is VTK's quadric decimation in Python and

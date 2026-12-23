@@ -1,5 +1,5 @@
 //! `involve export RUN [--table NAME] [--columns a,b] [--frames F..T] -o
-//! x.csv` (rung AG.4, release 1.22.0's item 2: a number out of a run
+//! x.csv` (1.22.0, release 1.22.0's item 2: a number out of a run
 //! without NumPy): one table of a run's outputs, or named columns of it,
 //! as the viewer's CSV, from an `.isim` or a run folder alike.
 //!
@@ -164,16 +164,16 @@ impl Run {
     }
 }
 
-// ---- the resolver (moved from docs_examples.rs, rung AG.4) -------------------------
+// ---- the resolver (moved from docs_examples.rs, 1.22.0) -------------------------
 
 /// An array of the outputs: its shape and its elements as f64, C order.
 pub type Table = (Vec<usize>, Vec<f64>);
 
 /// A run's outputs as the claims notation names them (moved here from
-/// `crates/involve/tests/docs_examples.rs` at rung AG.4, so the docs'
+/// `crates/involve/tests/docs_examples.rs` at 1.22.0, so the docs'
 /// claims and `involve export` read one resolver): every table of both
 /// files by name (its shape, its f64 elements), and the column names their
-/// metas give; `alias`, a second name for a table's columns (rung AC.10:
+/// metas give; `alias`, a second name for a table's columns (1.19.0:
 /// `q`, `v` and `drive` by `meta.coords`, in a run that writes it), read
 /// where the first names none.  A table read with [`Outputs::read`]'s
 /// `only` set to another name has its shape and columns and no elements.
@@ -192,7 +192,7 @@ pub struct Outputs {
 /// The arrays a body of more than one coordinate shares with every body,
 /// a column a coordinate, named by `meta.coords` (`Gimbal:a`) beside
 /// `meta.dofs`, which repeats the body's name once a coordinate (rung
-/// AC.7's layout; rung AC.10, the gimbal's claims).
+/// 1.19.0's layout; 1.19.0, the gimbal's claims).
 const COORD_ARRAYS: [&str; 3] = ["q", "v", "drive"];
 
 /// `tendon.npz`'s arrays and the meta list that names their columns.
@@ -215,8 +215,8 @@ const TENDON_COLUMNS: [(&str, &str); 14] = [
 
 /// `tendon.npz`'s optional families whose entries are names, each pair the
 /// array and the meta list that names its columns, every array of a family
-/// written exactly when its meta list is (rung E.3, the springs; J.4, the
-/// twisted segments; K.6, the runners; U.5, the couplings).
+/// written exactly when its meta list is (1.6.0, the springs; 1.9.0, the
+/// twisted segments; 1.10.0, the runners; 1.12.0, the couplings).
 const FAMILIES: [(&str, &[&str]); 4] = [
     ("springs", &["spring_force", "spring_length"]),
     ("twists", &["twist_angle", "twist_length"]),
@@ -227,7 +227,7 @@ const FAMILIES: [(&str, &[&str]); 4] = [
     ),
 ];
 
-/// `tendon.npz`'s screws' and joint springs' arrays (rung X.5, 1.14.0),
+/// `tendon.npz`'s screws' and joint springs' arrays (1.14.0),
 /// each pair written only by a run with a screw or a joint spring, and the
 /// meta list that names their columns.
 const SCREW_COLUMNS: [(&str, &str); 4] = [
@@ -237,7 +237,7 @@ const SCREW_COLUMNS: [(&str, &str); 4] = [
     ("joint_spring_q", "joint_springs"),
 ];
 
-/// `tendon.npz`'s laws' arrays (rung Z.4, 1.16.0), written only by a run
+/// `tendon.npz`'s laws' arrays (1.16.0), written only by a run
 /// with a law (`law_friction` only where one of its laws has friction).
 const LAW_ARRAYS: [&str; 6] = [
     "law_force",
@@ -248,7 +248,7 @@ const LAW_ARRAYS: [&str; 6] = [
     "law_friction",
 ];
 
-/// `tendon.npz`'s force laws' arrays (rung AD.4, 1.20.0), written only by
+/// `tendon.npz`'s force laws' arrays (1.20.0), written only by
 /// a run with a force law, named by `meta.forces`' `{name, kind}` entries.
 const FORCE_ARRAYS: [&str; 2] = ["force_law_force", "force_law_length"];
 
@@ -337,7 +337,7 @@ fn names(meta: &Json, key: &str, label: &str) -> Result<Vec<String>, Failure> {
 }
 
 /// The names of `meta`'s list `key` whose entries are objects with a
-/// `name` (`pins`, `slots`, `forces`: rungs W.4, AD.4).
+/// `name` (`pins`, `slots`, `forces`: 1.13.0 and 1.20.0).
 fn object_names(meta: &Json, key: &str, label: &str) -> Result<Vec<String>, Failure> {
     match meta.get(key) {
         Some(Json::Array(xs)) => xs
@@ -387,7 +387,7 @@ fn xyz(list: &[String]) -> Vec<String> {
 /// A body's tilt (rad) from its orientation quaternion (x, y, z, w): the
 /// angle between its frame's z axis and the world's, `2 asin(sqrt(x^2 +
 /// y^2))`, since the z axis' z component is `1 - 2 (x^2 + y^2)` (rung
-/// AC.10: the gimbal's level camera).
+/// 1.19.0: the gimbal's level camera).
 #[must_use]
 pub fn tilt_of(q: &[f64]) -> f64 {
     match q {
@@ -449,7 +449,7 @@ impl Outputs {
             self.insert(a, table, names(meta, key, &label)?);
         }
         // a body of more than one coordinate's columns by their
-        // coordinates' names (rung AC.10)
+        // coordinates' names (1.19.0)
         if meta.get("coords").is_some() {
             for a in COORD_ARRAYS {
                 self.alias
@@ -467,7 +467,7 @@ impl Outputs {
                 }
             }
         }
-        // the screws' and joint springs' arrays (rung X.8), each pair by its list
+        // the screws' and joint springs' arrays (1.14.0), each pair by its list
         for (a, key) in SCREW_COLUMNS {
             let table = r.load(a)?;
             family(meta.get(key).is_some(), a, key, table.is_some())?;
@@ -477,7 +477,7 @@ impl Outputs {
         }
         self.loops(r, meta)?;
         self.contacts(r, meta)?;
-        // the laws' arrays (rung Z.8): every one but law_friction, or none
+        // the laws' arrays (1.16.0): every one but law_friction, or none
         let lawful = meta.get("laws").is_some();
         for a in LAW_ARRAYS {
             let table = r.load(a)?;
@@ -489,7 +489,7 @@ impl Outputs {
             }
         }
         self.reactions(r, meta)?;
-        // the force laws' arrays (rung AD.8), both or neither
+        // the force laws' arrays (1.20.0), both or neither
         let forced = meta.get("forces").is_some();
         for a in FORCE_ARRAYS {
             let table = r.load(a)?;
@@ -501,7 +501,7 @@ impl Outputs {
         Ok(())
     }
 
-    /// `tendon.npz`'s loop arrays (rung W.8, 1.13.0), only in a run whose
+    /// `tendon.npz`'s loop arrays (1.13.0), only in a run whose
     /// meta names a pin or a slot, every one or none (`docs/outputs.md`):
     /// `pin_force` (F x 3 loops, the pins then the slots) as `NAME.x`,
     /// `.y`, `.z`, with each loop's size `NAME` after them, `pin_reaction`
@@ -559,7 +559,7 @@ impl Outputs {
         Ok(())
     }
 
-    /// `tendon.npz`'s contacts' arrays (rung Y.6, 1.15.0), only in a run
+    /// `tendon.npz`'s contacts' arrays (1.15.0), only in a run
     /// whose meta names one: `contact_normal` and `contact_gap` (F x
     /// contacts) as `NAME`, `contact_friction` (F x contacts x 3) as
     /// `NAME.x`, `.y`, `.z` with each one's size `NAME` after them, and
@@ -617,7 +617,7 @@ impl Outputs {
         Ok(())
     }
 
-    /// `tendon.npz`'s joints' reactions (rung AA.3, 1.17.0), only in a run
+    /// `tendon.npz`'s joints' reactions (1.17.0), only in a run
     /// whose meta names them: `reaction_force` (N) and `reaction_moment` (N
     /// m), each F x bodies x 3, as `BODY.x`, `.y`, `.z` with each body's
     /// size `BODY` after them.
@@ -861,7 +861,7 @@ fn scientific(text: &str) -> (String, i64) {
 /// ECMAScript's choice among them: the one closest to `x`, and of two as
 /// close the even one.  Rust's shortest mode (`{:e}`) gives the closest
 /// but breaks that tie upward: 577750129299967.25 is `...967.3` to Rust and
-/// `...967.2` to JavaScript (246 of 200 000 random doubles at rung AG.4,
+/// `...967.2` to JavaScript (246 of 200 000 random doubles at 1.22.0,
 /// each such a tie).  A tie is `x` exactly halfway between two candidates
 /// of the shortest length k: its exact expansion is those k digits and a
 /// 5.  The k + 1 digit rounding finds a candidate tie cheaply; the exact
@@ -1220,7 +1220,7 @@ fn export(args: &Args, stdout: &mut dyn Write) -> Result<String, Failure> {
     ))
 }
 
-/// `involve export` (rung AG.4).
+/// `involve export` (1.22.0).
 pub fn export_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let a = match parse_args(args) {
         Ok(a) => a,
@@ -1256,7 +1256,7 @@ mod tests {
 
     /// ECMAScript's `Number::toString`, case by case: the exponent's edges
     /// (1e21 the first with one, 1e-7 too, 1e-6 the last without), -0, and
-    /// the empty cell for a value not finite (rung AG.4's pass line).
+    /// the empty cell for a value not finite (1.22.0's pass line).
     #[test]
     fn numbers_are_written_as_javascript_writes_them() {
         let cases: [(f64, &str); 20] = [

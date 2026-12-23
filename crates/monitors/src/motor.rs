@@ -1,5 +1,5 @@
-//! The motor monitors (rung S.3, 1.3.0's item 6), as the particle
-//! solver's `Monitors._motors` (rung P.5 of the Python engine) defines
+//! The motor monitors (1.3.0's item 6), as the particle
+//! solver's `Monitors._motors` (1.3.1 of the Python engine) defines
 //! them, checked at every output frame with the route monitor's events:
 //!
 //! - `motor_stall`: a motor whose duty (its table's value at the frame) is
@@ -19,24 +19,24 @@
 //!   limit a stalled motor's current is `i_stall` only to rounding, and a
 //!   limit declared at `i_stall` is passed by a rounding's width at frame
 //!   after frame, an event each (as the particle solver's own definition
-//!   does: rung S.4, S.3's verifier's fault 4).  The rating a run is
+//!   does: 1.3.0's verifier's fault 4).  The rating a run is
 //!   judged against is declared, the driver's continuous current for one.
 //!
 //! The speed is the rate the motor's shaft turns at, the rate its line
 //! reads: the joint's own rate `|v|` (rad/s; relative to its parent for a
 //! hinge in a chain) and on a screw its rate of turn `|k v|`, k its turn
 //! per metre ([`involve_tendon::model::Body::turn`]), never the travel's
-//! m/s (rung AJ.2, GitHub #11: a screw lifting at 29 rad/s of turn moved
+//! m/s (1.23.1, GitHub #11: a screw lifting at 29 rad/s of turn moved
 //! 0.0185 m/s, under a 1.5 rad/s threshold, and was called stalled); and
 //! the torque the motor's own on its line
-//! ([`involve_tendon::Solver::motor_applied`]; rung S.4: while a no-back
+//! ([`involve_tendon::Solver::motor_applied`]; 1.3.0: while a no-back
 //! holds the joint, the hold's reaction is not the motor's torque, and a
 //! false `motor_current` at duty 0 came of reading it).
 //! A monitor sees only the frames: a stall shorter than a frame's
 //! interval is caught only if a frame falls in it, so a run that must time
 //! one finely writes more frames.  Each event's values, in this order:
 //! `motor_stall` speed, threshold, noload (rad/s), duty, since, window (s),
-//! torque (N m), current (A; left out without a current line, rung AM.13); `motor_current`
+//! torque (N m), current (A; left out without a current line, 1.27.0); `motor_current`
 //! current, limit (A), torque (N m), duty, speed (rad/s).
 
 use involve_tendon::Solver;
@@ -94,8 +94,8 @@ impl MotorMonitor {
             };
             let body = &md.bodies[w.body].name;
             let duty = m.duty(t);
-            // the motor's line on a screw reads its turn k v (rung X.3), so the stall and the
-            // current's speed do too (rung AJ.2, #11); a hinge or a slide has no turn
+            // the motor's line on a screw reads its turn k v (1.14.0), so the stall and the
+            // current's speed do too (1.23.1, #11); a hinge or a slide has no turn
             let k = md.bodies[w.body].turn().unwrap_or(1.0);
             let speed = (k * sol.v[w.dof]).abs();
             let (tq, cur) = (tau[w.body], current[w.body]);
@@ -115,7 +115,7 @@ impl MotorMonitor {
                             ("window".into(), Value::Float(window)),
                             ("torque".into(), Value::Float(tq)),
                         ];
-                        // the current only for a motor with a current line (rung AM.13, GitHub
+                        // the current only for a motor with a current line (1.27.0, GitHub
                         // #43, triage 0049): without one its column is NaN, which a row wrote
                         // as `current=nan` until 1.26.0; left out as `contact_open` leaves out
                         // its normal
@@ -190,7 +190,7 @@ mod tests {
         events
     }
 
-    /// Rung AM.13 (GitHub #43, triage 0049): a stall of a motor with no current line writes
+    /// 1.27.0 (GitHub #43, triage 0049): a stall of a motor with no current line writes
     /// its row without `current` (1.26.0 wrote `current=nan`), its other seven values in their
     /// order; with a current line the stall writes `current`, last, a finite number past the
     /// line's `i0` (the cord holding the motor near its stall torque, `i_stall`).

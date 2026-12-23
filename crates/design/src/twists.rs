@@ -1,4 +1,4 @@
-//! `twist` (rung J.4, 1.9.0): each twisted segment's stretch, its helix's
+//! `twist` (1.9.0): each twisted segment's stretch, its helix's
 //! length over its rest length, at rest and at every pose of the stroke,
 //! against the `max_stretch` its twist declares
 //! (`cords[].nodes[0].twist`).  The model holds a twisted segment
@@ -23,20 +23,20 @@
 //! the scene's drives (`crate::stroke`): a slack spell or a stretch between
 //! two judged poses is the run's to find.
 //!
-//! A sleeve (rung K.6, goal-v1.10.0's item 5: a cord of twisted segments
+//! A sleeve (1.10.0, goal-v1.10.0's item 5: a cord of twisted segments
 //! over runners on a `cylinder` guide) is judged segment by segment as
 //! above, each against its own `max_stretch`, its region `cable/segment
 //! j`, and two things more are reported, as notes:
 //!
 //! - **its pressure profile** at rest and at each judged pose: each
 //!   runner's normal force on the core, `N_k = T_{k-1} th_{k-1} + T_k
-//!   th_k`, `th = r phi^2 / (2 P)` (K.0 §4, `involve_tendon::runner`), at
+//!   th_k`, `th = r phi^2 / (2 P)` (1.10.0 §4, `involve_tendon::runner`), at
 //!   its place along the guide, and each end's half segment's;
 //! - **the friction it adds** to each node a `bears_on` names: `mu N`, mu
 //!   the node's own capstan coefficient (the friction table's for its cord
 //!   and its body) and N the pressures that bear on it (a 1.9.0 twisted
 //!   segment's whole `T r phi^2 / P`, a sleeve segment's, a runner's
-//!   `N_k`), the term a run's node row adds to its holding bound (K.4).
+//!   `N_k`), the term a run's node row adds to its holding bound (1.10.0).
 //!
 //! The check does not solve, so it cannot move a runner: at every pose
 //! the runners stand where they were laid (`Solver::rz` at the lay) and
@@ -83,7 +83,7 @@ pub fn poses(s: &Stroke) -> Result<Vec<TwistSeries>, String> {
     Ok(judge(s)?.series)
 }
 
-/// One sleeve's pressure on its core at one judged pose (rung K.6).
+/// One sleeve's pressure on its core at one judged pose (1.10.0).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PressurePose {
     /// The stroke's time (s; 0 at rest).
@@ -98,7 +98,7 @@ pub struct PressurePose {
     pub ends: [f64; 2],
 }
 
-/// One sleeve over the stroke (rung K.6, [`judge`]): its cable, its
+/// One sleeve over the stroke (1.10.0, [`judge`]): its cable, its
 /// guide's body and name, and its pressure profile at each judged pose,
 /// rest first.
 #[derive(Clone, Debug, PartialEq)]
@@ -115,7 +115,7 @@ pub struct SleevePressure {
     pub at: Vec<PressurePose>,
 }
 
-/// The friction a `bears_on` adds to one node over the stroke (rung K.6,
+/// The friction a `bears_on` adds to one node over the stroke (1.10.0,
 /// [`judge`]): every pressure that bears on the node, summed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AddedFriction {
@@ -144,9 +144,9 @@ pub struct Judged {
     /// Each twisted segment's stretch over the stroke: a 1.9.0 cord's
     /// segment 0, then a sleeve's each, in the model's cable order.
     pub series: Vec<TwistSeries>,
-    /// Each sleeve's pressure profile over the stroke (rung K.6).
+    /// Each sleeve's pressure profile over the stroke (1.10.0).
     pub sleeves: Vec<SleevePressure>,
-    /// The friction each `bears_on`'s node gains over the stroke (rung K.6).
+    /// The friction each `bears_on`'s node gains over the stroke (1.10.0).
     pub added: Vec<AddedFriction>,
 }
 
@@ -343,7 +343,7 @@ pub struct TwistSeries {
     /// Its cable's name.
     pub cable: String,
     /// Its index in the cable's route (0 for a 1.9.0 twisted segment;
-    /// a sleeve's segment j, rung K.6).
+    /// a sleeve's segment j, 1.10.0).
     pub segment: usize,
     /// Its first node's body (the one the twist's axis is in).
     pub body: String,
@@ -353,7 +353,7 @@ pub struct TwistSeries {
     /// 0 for a 1.9.0 twisted segment (strict, as 1.9.0 judged it), a
     /// sleeve segment's rounding and its runners' resolution
     /// (`involve_tendon::run::sleeve_slack_tol` at its rest length) for a
-    /// sleeve's (rung K.6).
+    /// sleeve's (1.10.0).
     pub slack_tol: f64,
     /// Its stretch at each judged pose, rest first.
     pub at: Vec<TwistPose>,
@@ -420,7 +420,7 @@ pub fn check(s: &Stroke, found: &mut Findings, notes: &mut Vec<String>) {
             notes.push(note);
         }
     }
-    // a sleeve's pressure on its core and the friction it adds (rung K.6): notes, nothing for a
+    // a sleeve's pressure on its core and the friction it adds (1.10.0): notes, nothing for a
     // scene without a sleeve or a bears_on
     for sp in &judged.sleeves {
         notes.extend(pressure_notes(sp));
@@ -447,7 +447,7 @@ fn newtons(v: &[f64]) -> String {
         .join(", ")
 }
 
-/// A sleeve's pressure profile's notes (rung K.6): one a judged pose, rest
+/// A sleeve's pressure profile's notes (1.10.0): one a judged pose, rest
 /// first, each runner's normal force at its place and each end's.
 #[must_use]
 pub fn pressure_notes(sp: &SleevePressure) -> Vec<String> {
@@ -478,7 +478,7 @@ pub fn pressure_notes(sp: &SleevePressure) -> Vec<String> {
         .collect()
 }
 
-/// The note for the friction a `bears_on` adds to a node (rung K.6): mu N
+/// The note for the friction a `bears_on` adds to a node (1.10.0): mu N
 /// at rest and at each judged pose, and the largest.
 #[must_use]
 pub fn added_note(a: &AddedFriction) -> String {
@@ -589,7 +589,7 @@ mod tests {
     /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
     /// edited by `edit`, and its stroke.  The text `edit` gets is the
     /// scene on one line (`json.dumps`'s defaults), each object `{"key":
-    /// value, ...}`: rung AN.6 wrote the cases a field to a line.
+    /// value, ...}`: 2.0.0 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> crate::stroke::Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
@@ -604,12 +604,12 @@ mod tests {
         crate::stroke::Stroke::new(&sc).unwrap().unwrap()
     }
 
-    /// Rung K.6: a sleeve's pressure profile, from the scene's constants.
+    /// 1.10.0: a sleeve's pressure profile, from the scene's constants.
     /// `sleeve_bunch`'s rough sleeve: four segments of reach 0.1 m on a
     /// 10 mm core, turns `n_j`, laid at 25 N (`EA` 500 N), its tip retreating
     /// by its table.  At rest each segment carries 25 N on its helix `P_j =
     /// sqrt(0.1^2 + (r 2 pi n_j)^2)` and runner k's normal force is
-    /// `25 (th_{k-1} + th_k)`, `th = r phi^2 / (2 P)` (K.0 §4) - and the
+    /// `25 (th_{k-1} + th_k)`, `th = r phi^2 / (2 P)` (1.10.0 §4) - and the
     /// solver's own at its lay (`runner_f`, the run's frame 0).  At each
     /// judged pose the runners stand as laid, so only the last segment's
     /// reach moves, to 0.1 m plus the tip's coordinate there, its tension
@@ -698,7 +698,7 @@ mod tests {
         );
     }
 
-    /// Rung K.6: the friction a `bears_on` adds, from the scene's
+    /// 1.10.0: the friction a `bears_on` adds, from the scene's
     /// constants.  `sleeve_strings`: a 1.9.0 sleeve of reach S = 0.168 m on
     /// a 13.7 mm core, laid untwisted at rest (L0 = S, no pretension),
     /// bearing on the strings' via, whose mu is the table's 0.3 (thread on
@@ -754,7 +754,7 @@ mod tests {
         )), "{note}");
     }
 
-    /// Rung K.6: a sleeve's stretch is judged segment by segment.
+    /// 1.10.0: a sleeve's stretch is judged segment by segment.
     /// `sleeve_friction` (four segments of 0.1 m on a 10 mm core, turns
     /// n each, laid at rest) has its tip drawn 2 mm out by its table, so
     /// with its runners as laid only segment 3 stretches, to P / L0 =

@@ -1,10 +1,10 @@
-//! The coordinates of a body of more than one in the viewer (rung AC.8,
+//! The coordinates of a body of more than one in the viewer (1.19.0,
 //! 1.19.0's item 5, its server half): `/api/run`'s `joint` on such a body,
 //! `/api/turns?coords=1`, and `joints=1` (with `rates=1` and `laws=1`)
 //! reading a `meta.dofs` that repeats a body's name once a coordinate.
 //!
 //! The runs are the ladder's packed ones (`<case>.isim`, run from the case
-//! into a temp folder since rung AN.2, `common::case_isim`; AC.7's
+//! into a temp folder since 2.0.0, `common::case_isim`; 1.19.0's
 //! files), served from their containers: `gimbal` (a universal on the
 //! world, both its angles driven by tables), `conical_pendulum` (a ball on
 //! a driven spindle: a body of one coordinate before one of three) and
@@ -98,7 +98,7 @@ enum Held {
 /// A packed run unpacked into a folder of its own (its scene, trajectory
 /// and events as the container holds them), its `tendon.npz` rewritten
 /// with its meta edited by `edit`, served as a folder run.
-/// The folder is a temp one (rung AN.2), removed when the returned `Temp`
+/// The folder is a temp one (2.0.0), removed when the returned `Temp`
 /// drops, and the packed run is made beside it from the case.
 fn unpacked_with_meta(case: &str, name: &str, edit: &MetaEdit) -> common::Temp {
     let packed = common::Temp::new(&format!("{name}-packed"));
@@ -437,7 +437,7 @@ fn a_run_without_a_body_of_several_answers_an_empty_list() {
     );
     let open = plain.trim_end().strip_suffix('}').unwrap();
     assert_eq!(with, format!("{open},\"coords\":[]}}"));
-    // a one-coordinate run's joints carry no `coord`: N.6's answer
+    // a one-coordinate run's joints carry no `coord`: 1.1.0's answer
     assert!(!plain.contains("\"coord\""), "{plain}");
 }
 
@@ -674,13 +674,13 @@ fn the_protocol_names_the_parameter() {
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/PROTOCOL.md"))
             .unwrap();
     for word in [
-        // the header goes on past it since rung AD.6 (`[&forces=1]`)
+        // the header goes on past it since 1.20.0 (`[&forces=1]`)
         "[&reactions=1][&coords=1]",
         "### The coordinates (`/api/turns?coords=1`)",
         "`meta.coords`",
         "`coords: []`",
         "joints: { dofs: [{body, coord?, driven, drive, rate?}...], stops: [...] }",
-        // the body's list goes on past it since rung AH.8 (`shape?}],`, display=1's)
+        // the body's list goes on past it since 1.23.0 (`shape?}],`, display=1's)
         "joint?,",
         "joint: {kind,",
         "axis_a, axis_b}",

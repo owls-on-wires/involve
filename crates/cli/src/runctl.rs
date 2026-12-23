@@ -1,4 +1,4 @@
-//! Runs that fail well (rung V.4): where a run may write (the output
+//! Runs that fail well (1.0.0): where a run may write (the output
 //! policy), the interrupt handler, the progress line, the caps and the
 //! memory reckoning of `involve run`.  How the files themselves are
 //! written whole or not at all is `involve_atomic`'s.
@@ -9,7 +9,7 @@
 //!   files, a refusal's two, their `.part` files, the hidden folder an
 //!   `.isim` is run in - and never the folder or anything else in it.  A
 //!   `.part` left by a run that did not finish is named in the refusal and
-//!   in what `--force` removes.  A folder run that packs (rung AG.2) also
+//!   in what `--force` removes.  A folder run that packs (1.22.0) also
 //!   writes `DIR/NAME.isim`: `--force` replaces that one file (and its
 //!   `.part`), and an `.isim` of another name in DIR is named in a note and
 //!   left as it is.
@@ -19,7 +19,7 @@
 //!   finishes, every file is written and summary.md says `stopped:
 //!   interrupted at t = ...`, exit 1.  A second one ends the process at
 //!   once with [`EXIT_KILLED`]: whatever was being written stays a `.part`.
-//!   The `ctrlc` crate (1.0.0's V.4 record) does both platforms' work
+//!   The `ctrlc` crate (1.0.0's record) does both platforms' work
 //!   without `unsafe` here.
 //! - **Progress** ([`Progress`]): one line on stderr, rewritten in place
 //!   four times a second - simulated time, steps, Newton iterations,
@@ -40,7 +40,7 @@
 //! `INVOLVE_TEST_REPORT_PEAK=1` prints the process's peak resident memory
 //! after the run (Linux); `INVOLVE_TEST_NO_POSITIONS_REACH=1` (read by the solver itself) leaves
 //! the body positions' reach out of the float floor's acceptance (rung
-//! S.4: a test shows a run that needs it).  Each pause gives up after two
+//! 1.3.0: a test shows a run that needs it).  Each pause gives up after two
 //! minutes.
 
 use std::io::Write;
@@ -55,8 +55,8 @@ use crate::{Failure, Target};
 /// names are whole; one being written is left as `.part`.
 pub const EXIT_KILLED: i32 = 130;
 
-/// `--max-frames`' default, the most frames a run keeps (10^8, rung V.4;
-/// a flag from rung V.9, the owner's ruling during V.7): a duration and
+/// `--max-frames`' default, the most frames a run keeps (10^8, 1.0.0;
+/// a flag from 1.0.0, the owner's ruling during 1.0.0): a duration and
 /// an output rate past it are refused before anything is built.  At a few
 /// hundred bytes a frame 10^8 is tens of gigabytes, so `--max-memory`
 /// refuses most such runs anyway; this cap is on the count, and a count
@@ -79,7 +79,7 @@ pub const DEFAULT_MAX_MEMORY: u64 = 4 << 30;
 /// The longest `--max-wall` takes: 1e9 s (31 years).  Past it a
 /// `Duration::from_secs_f64` of the flag still holds, but the cap could
 /// never be reached, so a number that large is a slip (a unit, a missing
-/// decimal point) and is refused (64) with this bound (rung M.4b, M.4a's
+/// decimal point) and is refused (64) with this bound (1.2.0's
 /// verifier's fault 3: it was a literal in the flag's parser, not in
 /// `involve limits`).
 pub const MAX_WALL_MOST: f64 = 1e9;
@@ -320,7 +320,7 @@ impl Progress {
 /// The `.part` files of ours (and, for an `.isim`, its hidden run
 /// folders) in `dir`, for the target `fname` (an `.isim`'s name) or the
 /// four outputs (a folder target), and `packed`'s, the `NAME.isim` a
-/// folder run packs into (rung AG.2).
+/// folder run packs into (1.22.0).
 fn leftovers(dir: &Path, sim: Option<&str>, packed: Option<&str>) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -371,7 +371,7 @@ fn writable(dir: &Path, probe: &str) -> Result<(), Failure> {
 /// the `.part` files and run folders a run that did not finish left are
 /// removed, each named on `err`.  The folder is made, and checked to take
 /// a file.  `packed` is the `NAME.isim` a folder run also writes (rung
-/// AG.2; `None` under `--no-pack` or for an `.isim` target): its `.part`
+/// 1.22.0; `None` under `--no-pack` or for an `.isim` target): its `.part`
 /// is ours too, and with `force` every other `.isim` in the folder is
 /// named on `err` as left alone; under `--no-pack` (a folder, `packed`
 /// `None`) every `.isim` there, `NAME.isim` included, is named so, since
@@ -487,12 +487,12 @@ pub fn claim(
 }
 
 /// Names on `err` each `.isim` among `entries` (a folder run's `dir`)
-/// that is not `packed`, the one this run packs (rung AG.2): an earlier
+/// that is not `packed`, the one this run packs (1.22.0): an earlier
 /// run's under another scene name, or a file put there, is never removed.
 /// With `packed` `None` (`--no-pack`) every `.isim` is named, the one an
 /// earlier packed run left under this scene's name too: the run replaces
 /// the four files and not that `.isim`, which then holds the earlier run
-/// (AG.2 attempt 3, the verifier's defect 1).
+/// (1.22.0 attempt 3, the verifier's defect 1).
 fn note_other_isims(dir: &Path, entries: &[String], packed: Option<&str>, err: &mut dyn Write) {
     let mut others: Vec<&String> = entries
         .iter()
@@ -528,7 +528,7 @@ pub fn remove_stale(dir: &Path, written: &[&str]) {
 
 /// The progress line's words: the simulated time, steps, Newton
 /// iterations, steps a second and the time left (`involve help run`
-/// names each, in this order; rung M.6, the stranger's walk 3, finding
+/// names each, in this order; 1.2.0, the stranger's walk 3, finding
 /// 12: the help left out the Newton iterations).
 fn progress_line(t: f64, t_end: f64, steps: usize, newton: usize, rate: f64, eta: &str) -> String {
     format!(
@@ -554,7 +554,7 @@ mod tests {
     }
 
     /// `involve help run` names each part of the progress line, in its
-    /// order (rung M.6, the stranger's walk 3, finding 12).
+    /// order (1.2.0, the stranger's walk 3, finding 12).
     #[test]
     fn the_help_names_each_part_of_the_progress_line() {
         let line = progress_line(0.25, 1.0, 120, 360, 480.0, "2 s");

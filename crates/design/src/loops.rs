@@ -1,4 +1,4 @@
-//! The closed loops in the design check (rung W.5, goal-v1.13.0's item 2's
+//! The closed loops in the design check (1.13.0, goal-v1.13.0's item 2's
 //! design half and item 5's design check): the stroke closes each loop at
 //! every pose ([`Closer`], called from [`crate::stroke`]), and two classes
 //! judge what the closure found ([`check`]):
@@ -9,11 +9,11 @@
 //!   drives give, or on the way to it: the drives over-constrain the loop
 //!   (two joints of a one-joint linkage driven by tables that disagree) or
 //!   drive it past its reach (a toggle pushed past straight).  Its region
-//!   `pin NAME` or `slot NAME`, at the first pose found.  Rung AJ.10
+//!   `pin NAME` or `slot NAME`, at the first pose found.  1.23.1
 //!   (1.23.1, GitHub #25) added a WARN for one laid open within `eps_p` at
 //!   the run's start beside a law laid at gap 0 on a joint of the loop
 //!   (region `pin NAME: law LAW`), predicting a stop in the first step;
-//!   rung AI.6 (1.24.0, each row's gam in its own units) retired it: the
+//!   1.24.0 (1.24.0, each row's gam in its own units) retired it: the
 //!   law's row read the scene's largest mass and stopped on the pin's
 //!   closing, and at its own scale the step settles it (#25's minimal, its
 //!   closed twin and its drive-opened twin all run, the ladder's
@@ -21,21 +21,21 @@
 //! - **`singular`** (WARN): the first pose where a loop's rows, the columns
 //!   of the coordinates a drive gives there removed, have a scaled least
 //!   singular value under `sigma_s` = sqrt(`eps_p` / L) (the owner's
-//!   rulings 2 (a) and 3 (a), W.0-derive's sections 8 and 9): a dead point
+//!   rulings 2 (a) and 3 (a), 1.13.0-derive's sections 8 and 9): a dead point
 //!   of the loop as those drives move it (the toggle at straight), where
 //!   the drive no longer determines the other joints and a run takes
 //!   least-norm steps (`loop_singular`).  Its region `loop PINS: COORDS`,
 //!   naming the loop's pins and slots and the driven coordinates.  Rung
-//!   AJ.8 (1.23.1, GitHub #22) also warned a loop laid within that bound
+//!   1.23.1 (1.23.1, GitHub #22) also warned a loop laid within that bound
 //!   of a dead point with friction on it (region `loop PINS: friction of
 //!   ELEMENT`), predicting the stop #22's minimal made 2.7 ms in; rung
-//!   AI.7 (1.24.0, the determined-row rule) retired it: the stuck row
+//!   1.24.0 (1.24.0, the determined-row rule) retired it: the stuck row
 //!   repeats a rate the loop's rows and the pad's normal fix, so it takes
 //!   the slip at its rate's sign and the step settles it rigidly (#22's
 //!   minimal and its twins run, the ladder's `dead_point_rub`), and a WARN
 //!   predicting that stop would be a wrong one.
 //!
-//! **The loops as the run watches them.**  A loop here is rung W.4's
+//! **The loops as the run watches them.**  A loop here is 1.13.0's
 //! `LoopSet`: the pins and slots joined by a coordinate either one's rows
 //! read, its span L (the largest distance at the scene's pose from a joint
 //! of its coordinates to a loop's point `x_a`, at least `eps_p`), its
@@ -91,7 +91,7 @@ fn fine_mm(x: f64) -> String {
 /// not finite.
 const SWEEPS: usize = 64;
 
-/// A loop as the run watches it (rung W.4's `LoopSet`; the module doc).
+/// A loop as the run watches it (1.13.0's `LoopSet`; the module doc).
 #[derive(Clone, Debug)]
 pub struct LoopSet {
     /// Its loops' indices in `Model::loops` (pins first).
@@ -226,7 +226,7 @@ pub fn least_singular(a: &[f64], m: usize, n: usize) -> f64 {
 
 /// The `m` singular values of the `m` x `n` row-major matrix `a`, `m` no
 /// more than `n`, least first (one-sided Jacobi on its rows, as
-/// [`least_singular`]; rung AJ.8 reads the largest too, for the dead
+/// [`least_singular`]; 1.23.1 reads the largest too, for the dead
 /// point's ratio).  Empty with no row, and with more rows than columns
 /// (whose least is 0, [`least_singular`]'s answer): Jacobi on the rows
 /// finds the values only where they are at most as many as the columns.
@@ -310,7 +310,7 @@ pub struct Closer {
 
 impl Closer {
     /// The closure of `model`'s loops; None for a model with none (the
-    /// stroke then takes its path of before rung W.5, untouched).
+    /// stroke then takes its path of before 1.13.0, untouched).
     #[must_use]
     pub fn new(model: &Model, prescribed: &[bool]) -> Option<Closer> {
         if model.loops.is_empty() {
@@ -562,7 +562,7 @@ mod tests {
     /// A ladder case's scene (`tests/cases/CASE/scene.json`), edited by
     /// `edit`, and its stroke.  The text `edit` gets is the scene on one
     /// line (`json.dumps`'s defaults), each object `{"key": value, ...}`:
-    /// rung AN.6 wrote the cases a field to a line.
+    /// 2.0.0 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases")
@@ -610,7 +610,7 @@ mod tests {
         (0..st.poses.len()).map(err).fold(0.0, f64::max)
     }
 
-    /// Rung W.5's closure, held to each ladder loop's closed form at every
+    /// 1.13.0's closure, held to each ladder loop's closed form at every
     /// pose of its stroke (decision rule 3): the four-bar's rocker end the
     /// intersection of its two circles on the branch it is laid on (the
     /// four-bar's Freudenstein equation solved for the rocker), the
@@ -744,7 +744,7 @@ mod tests {
         );
     }
 
-    /// The design check's loops are the run's (rung W.4's `LoopWatch`,
+    /// The design check's loops are the run's (1.13.0's `LoopWatch`,
     /// whose builder is the tendon crate's own): the same sets, spans and
     /// bounds, and at each pose of the toggle's stroke (its jaw driven to
     /// the dead point and back past its holds) the same least singular

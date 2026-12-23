@@ -1,4 +1,4 @@
-//! The viewer on a trajectory whose meta is forged (rung V.2, 1.0.0's
+//! The viewer on a trajectory whose meta is forged (1.0.0's
 //! third pass): a run's `trajectory.npz` with `cables[0].end` rewritten
 //! is refused by name (422, the file named), never a panic, served from
 //! its folder and from its `.isim` (the file passed between people).

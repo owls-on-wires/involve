@@ -1,4 +1,4 @@
-//! `spring` (rung E.3, 1.6.0): each spring's length at rest and at every
+//! `spring` (1.6.0): each spring's length at rest and at every
 //! pose of the stroke against its travel, `min_length` to `max_length`
 //! (`springs[]`).  The model does not hold a spring to its travel
 //! (a travel is a part's, a compression spring's solid length or an
@@ -14,7 +14,7 @@
 //! only the scene's drives (`crate::stroke`): a spring on a joint no drive
 //! moves is judged at its lay alone, and the run's monitor says the rest.
 //!
-//! Its sizes (rung F.3, 1.7.0: `diameter`, `wire_diameter`, `turns`, each
+//! Its sizes (1.7.0: `diameter`, `wire_diameter`, `turns`, each
 //! optional and read by no solver) are judged as a part, from the scene
 //! alone ([`sizes`]), each a WARN: a wire not under half the coil's outer
 //! diameter leaves no bore (the spring index, mean diameter over wire, at
@@ -23,7 +23,7 @@
 //! the model does not hold a spring to its sizes (its stiffness is the
 //! scene's `k`), so a run is not wrong, only the part it stands for.
 //!
-//! A joint spring (rung X.5, 1.14.0: a `springs[]` entry naming a
+//! A joint spring (1.14.0: a `springs[]` entry naming a
 //! `joint`) has no length: its travel is its `max_deflection` from its rest
 //! (the owner's ruling 9 (a)), rad on a hinge and m on a slide or a screw.
 //! It is judged as the point spring is, by [`joints`]: its deflection
@@ -58,19 +58,19 @@ use crate::{Class, Finding, Findings, Level, mm};
 pub const END_COILS: f64 = 2.0;
 
 /// The share of the coil's outer diameter a wire must be under to leave a
-/// bore (rung F.3): `wire_diameter >= diameter x WIRE_SHARE` is warned.  At
+/// bore (1.7.0): `wire_diameter >= diameter x WIRE_SHARE` is warned.  At
 /// one half the coil's mean diameter, `diameter - wire_diameter`, equals the
 /// wire's: a spring index of 1, a helix with no hole along its axis.
 pub const WIRE_SHARE: f64 = 0.5;
 
 /// A spring's solid height (m): its active coils and [`END_COILS`], each a
-/// wire's diameter (rung F.3).
+/// wire's diameter (1.7.0).
 #[must_use]
 pub fn solid_height(turns: f64, wire_diameter: f64) -> f64 {
     (turns + END_COILS) * wire_diameter
 }
 
-/// `spring`'s sizes (rung F.3, 1.7.0), from the scene alone: a WARN for a
+/// `spring`'s sizes (1.7.0), from the scene alone: a WARN for a
 /// wire not under [`WIRE_SHARE`] of the coil's outer diameter, and one for
 /// a travel's `min_length` under the [`solid_height`], each judged only
 /// when the sizes it needs are given.  Each has its own region (`spring
@@ -207,7 +207,7 @@ pub fn check(s: &Stroke, found: &mut Findings) {
 }
 
 /// A joint spring's deflection or travel as a finding prints it: degrees
-/// on a hinge, millimetres on a slide or a screw (rung X.5).
+/// on a hinge, millimetres on a slide or a screw (1.14.0).
 fn deflection_text(hinge: bool, x: f64) -> String {
     if hinge {
         format!("{x:.4} rad ({})", crate::deg(x))
@@ -216,7 +216,7 @@ fn deflection_text(hinge: bool, x: f64) -> String {
     }
 }
 
-/// `spring` over the stroke for the joint springs (rung X.5): a REFUSE for
+/// `spring` over the stroke for the joint springs (1.14.0): a REFUSE for
 /// each whose scene gives a `max_deflection` and whose deflection from its
 /// rest is beyond it at rest or at a pose, its worst pose kept (the
 /// finding's severity is how far beyond, rad or m).  The travel is the
@@ -283,7 +283,7 @@ pub fn joints(scene: &Scene, s: &Stroke, found: &mut Findings) {
 mod tests {
     use super::{END_COILS, beyond, deflection_text, solid_height};
 
-    /// A joint spring's deflection prints in its joint's unit (rung X.5):
+    /// A joint spring's deflection prints in its joint's unit (1.14.0):
     /// rad beside degrees on a hinge, millimetres on a slide or a screw.
     #[test]
     fn a_joint_springs_deflection_prints_in_its_joints_unit() {
@@ -296,7 +296,7 @@ mod tests {
     }
 
     /// The solid height is (active + end coils) x wire, `END_COILS` the
-    /// squared-and-ground ends' 2 (rung F.3).
+    /// squared-and-ground ends' 2 (1.7.0).
     #[test]
     fn the_solid_height_counts_the_end_coils() {
         assert!((END_COILS - 2.0).abs() < f64::EPSILON);

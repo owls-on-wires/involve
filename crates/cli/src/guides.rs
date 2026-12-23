@@ -1,4 +1,4 @@
-//! `involve guides MESH` (rung AK.2 of 1.25.0, item 2's first part): a
+//! `involve guides MESH` (1.25.0, item 2's first part): a
 //! mesh's analytic patches as ready `guides[]` entries.  The STL is read
 //! by the reader a scene's meshes are (`load_stl_valid`), segmented by
 //! `involve_geom::fit`, and every patch judged by the start check's own
@@ -11,10 +11,10 @@
 //! `guides`, `mesh_deflection`, `inferred`, `patches` (a guide each, in
 //! its order: `name`, `kind`, `facets` or `edges`, `residual`),
 //! `withheld` and `unfitted`, and `shape` where the whole mesh is one
-//! cylinder or one box (rung AK.7).  Standard error: the deflection and
+//! cylinder or one box (1.25.0).  Standard error: the deflection and
 //! how it was found, then a line a patch, then the shape's line.  A flag
 //! given twice is refused.  The exit statuses are `involve
-//! check`'s: 0, 2 a mesh past `mesh.memory_most` (rung AL.13, counted
+//! check`'s: 0, 2 a mesh past `mesh.memory_most` (1.26.0, counted
 //! from its header before it is read), 64 usage, 65 the mesh is not
 //! valid, 74 not read.
 
@@ -22,7 +22,7 @@ use std::io::Write;
 
 use involve_geom::fit::Count;
 use involve_monitors::fit::count_words;
-/// The command's path from a read mesh (rung AK.4: the `guides` fuzz
+/// The command's path from a read mesh (1.25.0: the `guides` fuzz
 /// target runs it as the command does): the fitter, each patch's entry
 /// written, read back by the scene's reader and validator, and judged on
 /// its mesh; `scene_with` reads the printed set back as one scene.
@@ -56,10 +56,10 @@ fn vec3(v: [f64; 3]) -> String {
     format!("[{}, {}, {}]", num(v[0]), num(v[1]), num(v[2]))
 }
 
-/// The whole mesh as a body's `shape` (rung AK.7).  It lives here, in the
+/// The whole mesh as a body's `shape` (1.25.0).  It lives here, in the
 /// command, and not beside the fitter's verdict in `involve_monitors`: no
 /// start check, solver or output names a body's shape
-/// (`crates/scene/tests/shapes.rs`, AK.7 attempt 1's gate).
+/// (`crates/scene/tests/shapes.rs`, 1.25.0 attempt 1's gate).
 #[derive(Clone, Debug)]
 pub struct Whole {
     /// The solid and its place, as derived from the patches.
@@ -79,7 +79,7 @@ impl Whole {
     }
 }
 
-/// What `involve guides` offers for the whole mesh (rung AK.7).
+/// What `involve guides` offers for the whole mesh (1.25.0).
 #[derive(Clone, Debug, Default)]
 pub struct Offer {
     /// The body's `shape` the whole mesh is: one cylinder closed by its two
@@ -94,7 +94,7 @@ pub struct Offer {
 
 /// The shape the whole mesh is, from every patch the fitter found whatever
 /// `--kinds` keeps, at the deflection the guides are judged at; none where
-/// any region went unfitted or the mesh is open (AK.7 attempt 2's
+/// any region went unfitted or the mesh is open (1.25.0 attempt 2's
 /// verifier: a box missing a triangle was offered whole; `body_shape`
 /// holds the mesh's [`Cover`]).  A withheld surface patch alone does not
 /// refuse it: a box past `GUIDE`'s bound has its faces withheld by the
@@ -146,9 +146,9 @@ pub fn shape_entry(s: &BodyShape) -> String {
 }
 
 /// A scene whose one body has no mesh and `shape` as its shape, read by
-/// the scene's reader and held to its validator (rung AK.7: the shape
+/// the scene's reader and held to its validator (1.25.0: the shape
 /// printed is one a scene with the mesh removed takes).  The scene is the
-/// format's own version (rung AN.7; through AN.6 it said version 3 and was
+/// format's own version (2.0.0; through 2.0.0 it said version 3 and was
 /// read by the old reader, version 19's having refused a scene of bodies
 /// alone, a refusal now the input commands'): what a user pasting the
 /// shape gets.  It is the program's own scene, never a file: no input
@@ -226,7 +226,7 @@ pub fn document(g: &Guides) -> String {
             format!("[\n{}\n  ]", v.join(",\n"))
         }
     };
-    // a body's `shape` only where the whole mesh is one (rung AK.7): the
+    // a body's `shape` only where the whole mesh is one (1.25.0): the
     // key is absent otherwise, so a program reads its presence
     let shape = offer(g)
         .shape
@@ -244,7 +244,7 @@ pub fn document(g: &Guides) -> String {
     )
 }
 
-/// The indefinite article a kind's name takes (`an edge`, `a face`: AK.2's
+/// The indefinite article a kind's name takes (`an edge`, `a face`: 1.25.0's
 /// verifier's minor note).
 fn article(kind: &str) -> &'static str {
     if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -256,9 +256,9 @@ fn article(kind: &str) -> &'static str {
 /// Standard error's report: the deflection and how it was found, then a
 /// line a printed guide, a withheld candidate and an unfitted region.
 fn report(g: &Guides, err: &mut dyn Write) {
-    // AK.2's verifier (minor): a mesh with no curve infers no deflection
+    // 1.25.0's verifier (minor): a mesh with no curve infers no deflection
     // from its dihedral angles, so the line names the float32 floor it is;
-    // AK.3's third verifier (note 6): a fine cylinder whose sagitta is
+    // 1.25.0's third verifier (note 6): a fine cylinder whose sagitta is
     // under that floor is fitted all the same, so the words say the
     // sagitta, not the patch, is what is missing
     let how = match (g.inferred, g.curved) {
@@ -293,7 +293,7 @@ fn report(g: &Guides, err: &mut dyn Write) {
     for u in &g.unfitted {
         let _ = writeln!(err, "unfitted: {}: {}", count_words(u.count), u.why);
     }
-    // rung AK.7: the whole mesh as a body's `shape`, said in text mode
+    // 1.25.0: the whole mesh as a body's `shape`, said in text mode
     // here (stdout stays the guides' array) and keyed under --json
     let offered = offer(g);
     if let Some(w) = &offered.shape {
@@ -312,7 +312,7 @@ fn report(g: &Guides, err: &mut dyn Write) {
     }
 }
 
-/// `--kinds`' list (rung AK.4): each a guide kind the format names, once;
+/// `--kinds`' list (1.25.0): each a guide kind the format names, once;
 /// another word is refused by name, with the list.
 fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
     let mut kinds: Vec<&'static str> = Vec::new();
@@ -330,8 +330,8 @@ fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
     Ok(kinds)
 }
 
-/// A mesh given alone held to the cap a scene's meshes are (rung AL.13,
-/// AL.11's verifier's note 2): its facets counted from its header before
+/// A mesh given alone held to the cap a scene's meshes are (1.26.0,
+/// 1.26.0's verifier's note 2): its facets counted from its header before
 /// it is read, refused past `mesh.memory_most` in run's words; the fitter
 /// holds the mesh's tree and more, so a mesh no run could take is refused
 /// (2) before it is read.  A file that cannot be counted passes here and is
@@ -371,7 +371,7 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
     let mut it = args.iter();
     while let Some(a) = it.next() {
         // a flag given twice is refused by name, not the last one taken
-        // (AK.4's first verifier's note, ruled for AK.7)
+        // (1.25.0's first verifier's note, ruled for 1.25.0)
         if matches!(a.as_str(), "--deflection" | "--kinds" | "--json") {
             if seen.contains(&a.as_str()) {
                 return usage(err, &format!("{a} given twice"));
@@ -439,7 +439,7 @@ pub fn guides_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> 
         Ok(g) => g,
         Err(e) => {
             // past the format's bound: no scene could hold what would
-            // print (rung AK.4, AK.2's verifier's note 1)
+            // print (1.25.0's verifier's note 1)
             let _ = writeln!(err, "involve guides: {mesh}: {e}");
             return EXIT_DATA;
         }
@@ -501,7 +501,7 @@ mod tests {
         assert!(!out.contains("cylinder"), "{out}");
     }
 
-    /// AK.2's verifier's minor notes: `an edge`, and a mesh with no curve
+    /// 1.25.0's verifier's minor notes: `an edge`, and a mesh with no curve
     /// says its deflection is the float32 floor, not its dihedral angles'.
     #[test]
     fn the_stderr_lines_say_an_edge_and_name_the_floor() {

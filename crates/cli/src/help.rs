@@ -1,4 +1,4 @@
-//! `involve --help` and `involve help COMMAND` (rung V.9): the command
+//! `involve --help` and `involve help COMMAND` (1.0.0): the command
 //! line documented where it is used.  Each flag says what it does, its
 //! default and why it is there, so a person never needs the README to read
 //! a command line; the README and `docs/` say the rest.
@@ -11,7 +11,7 @@
 
 /// The overview: `involve`, `involve --help`, `involve help`.  Its last
 /// two lines name the documentation folder and where it is: until rung
-/// AN.15b the release's tarball of it (rung D.1 of 1.2.1), since AN.15b
+/// 2.0.0 the release's tarball of it (1.2.1), since 2.0.0
 /// (2.0.0's item 6b) the folder `docs/` beside the binary in the release's
 /// one folder, with `examples/` (`tools/pack_release.sh` lays it out so).
 pub const OVERVIEW: &str = "\
@@ -306,7 +306,7 @@ would, 2 it would be refused, 64 usage, 65 the scene is not valid, 74 a
 file not read (or --lay-svg's not written).
 ";
 
-/// `involve help guides` (rung AK.2 of 1.25.0).
+/// `involve help guides` (1.25.0).
 pub const GUIDES: &str = "\
 involve guides: a mesh's analytic patches as ready guides[] entries.
 
@@ -494,7 +494,7 @@ exit status: 0 written, 64 usage, 65 not a container, 74 a file not read
 or written, or DIR not empty.
 ";
 
-/// `involve help export` (rung AG.4).
+/// `involve help export` (1.22.0).
 pub const EXPORT: &str = "\
 involve export: write a table of a run's outputs as CSV, without NumPy.
 
@@ -551,7 +551,7 @@ so).
                     lines of text.
 ";
 
-/// `involve help limits` (rung M.4a).
+/// `involve help limits` (1.2.0).
 pub const LIMITS: &str = "\
 involve limits: the binary's constants, for a person, an agent or a scene
 builder to read instead of guessing.
@@ -577,7 +577,7 @@ renamed or dropped.
                     section a block and a constant a line.
 ";
 
-/// `involve help schema` (rung AK.8 of 1.25.0).
+/// `involve help schema` (1.25.0).
 pub const SCHEMA: &str = "\
 involve schema: the scene format as a JSON Schema document (the draft
 its $schema names), for an editor's completion and for validating a
@@ -597,7 +597,7 @@ It takes no flags.
 exit status: 0 printed, 64 usage, 74 standard output not written.
 ";
 
-/// `involve help migrate` (rung AN.5 of 2.0.0).  Its table of moves and its
+/// `involve help migrate` (2.0.0).  Its table of moves and its
 /// list of dropped fields are held to `involve_scene::migrate`'s
 /// (`the_migrate_text_names_every_move_and_drop` below).
 pub const MIGRATE: &str = "\
@@ -667,7 +667,7 @@ and why.
 
 /// The flags no text documents: hidden test hooks, which only make the
 /// binary fail on purpose (`involve version --panic-for-test`, the panic
-/// hook's test, rung V.2).
+/// hook's test, 1.0.0).
 pub const HIDDEN: [&str; 1] = ["--panic-for-test"];
 
 /// The commands, each with its text, in the overview's order.
@@ -806,7 +806,7 @@ mod tests {
 
     /// The overview ends naming the documentation folder, its first page
     /// and where the release puts it: beside the binary, with the examples
-    /// (rung AN.15b; from rung D.1 of 1.2.1 to AN.15b it named the docs
+    /// (2.0.0; from 1.2.1 to 2.0.0 it named the docs
     /// tarball, a separate asset `tools/pack_release.sh` no longer makes).
     #[test]
     fn the_overview_ends_naming_the_docs_folder_beside_the_binary() {
@@ -828,7 +828,7 @@ mod tests {
     /// particle cable through a part (`path_invalid`), which no scene has
     /// since 2.0.0, never a cord, which the run reports as
     /// `route_through_body` and the design check as `cord_clearance` (1.2.1,
-    /// D.3's oddity 1, reworded in D.4; rung AN.7: one solver, its cords no
+    /// 1.2.1's oddity 1, reworded in 1.2.1; 2.0.0: one solver, its cords no
     /// longer called tendon cords).
     #[test]
     fn the_start_checks_are_said_to_judge_particle_cables_only() {
@@ -850,10 +850,10 @@ mod tests {
     }
 
     /// `involve help migrate` names every move and every drop
-    /// `involve_scene::migrate` makes (rung AN.5): each element list of the
+    /// `involve_scene::migrate` makes (2.0.0): each element list of the
     /// old `tendons` section by its old and new name, the settings' move to
     /// `solver`, each of the scenario's lists that rises, the old solver's
-    /// `mode` (rung AN.7: in those words, the old path left to
+    /// `mode` (2.0.0: in those words, the old path left to
     /// docs/migrating.md's table, so the pages' grep for it finds nothing),
     /// and each particle field of a body; so the text cannot drift from the
     /// migration.

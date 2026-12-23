@@ -1,4 +1,4 @@
-//! Locking the viewer's shared state (rung V.2 of 1.0.0).
+//! Locking the viewer's shared state (1.0.0).
 //!
 //! A request handler that panics is caught at the handler boundary
 //! (`server.rs`) so that one bad request cannot stop the server; a mutex it

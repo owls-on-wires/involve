@@ -1,4 +1,4 @@
-//! The viewer's bounds (rung V.5, 1.0.0), in one place: what a request may
+//! The viewer's bounds (1.0.0), in one place: what a request may
 //! be, how long reading it, answering it and writing the answer may take,
 //! how many decimations run at once, how much a run's frames and text files
 //! may hold in memory, and how long a shutdown waits for the requests in
@@ -114,7 +114,7 @@ pub struct Config {
     pub shutdown_grace: Duration,
     /// The commit the program was built from, as `involve version` prints
     /// it (the CLI's build script reads it; this crate has none): named in
-    /// `/api/status` beside the version, for the app's title (rung N.7).
+    /// `/api/status` beside the version, for the app's title (1.1.0).
     /// "unknown" where nothing set it (a test's server).
     pub commit: String,
 }

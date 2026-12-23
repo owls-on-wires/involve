@@ -12,7 +12,7 @@
 //! CPU" with the reason, after at most [`PROBE_TIMEOUT`].
 //!
 //! A driver's panic is caught by the probe thread's `catch_unwind`, the
-//! second of Involve's two boundaries (1.0.0's record, "Ruling during V.2: the
+//! second of Involve's two boundaries (1.0.0's record, "Ruling during 1.0.0: the
 //! GPU probe's `catch_unwind` stays"): a wall around code Involve does not
 //! own, as the viewer's request boundary is around a request.  The panic
 //! hook, which ends the process with 70 on any other thread, asks
@@ -21,12 +21,12 @@
 
 //!
 //! The probe is the `gpu` feature (on by default).  The static Linux
-//! release binaries are built without it (rung R.8): a statically linked
+//! release binaries are built without it (0.2.0): a statically linked
 //! executable cannot load the Vulkan loader safely (musl's cannot `dlopen`
 //! at all; glibc's can, but the loader brings the system's shared libc
 //! into a process that already holds a static one), so there `involve
 //! version` prints `gpu: none (static build, no probe)` ([`NO_PROBE`],
-//! rung V.8's wording) and wgpu is not linked.  The
+//! 1.0.0's wording) and wgpu is not linked.  The
 //! dynamically linked build (`cargo build --release`) keeps it; R.P, which
 //! needs the GPU, builds on that.
 
@@ -57,7 +57,7 @@ thread_local! {
 }
 
 /// Whether the calling thread is the GPU probe's, where a panic is caught
-/// and reported as "none" (the panic hook asks; rung V.2, 1.0.0).
+/// and reported as "none" (the panic hook asks; 1.0.0).
 #[must_use]
 pub fn in_probe() -> bool {
     // `try_with`: the panic hook calls this, and a hook that panicked
@@ -120,7 +120,7 @@ impl Probe {
     }
 }
 
-/// What a build without the `gpu` feature reports after "gpu: " (rung V.8).
+/// What a build without the `gpu` feature reports after "gpu: " (1.0.0).
 /// Why it has no probe: a statically linked binary cannot load a Vulkan
 /// loader (the module's documentation); the dynamically linked build has it.
 pub const NO_PROBE: &str = "none (static build, no probe)";

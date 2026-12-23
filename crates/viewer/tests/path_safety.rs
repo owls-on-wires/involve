@@ -1,5 +1,5 @@
 //! Path safety through the whole server (`App::handle`), on the escape the
-//! first R.7 attempt let through: a scene's mesh path that goes through a
+//! first 0.2.0 attempt let through: a scene's mesh path that goes through a
 //! symlink and then `..` (`lnk/../A.stl`, `lnk -> ../../outside/sub`).
 //! `os.path.realpath` resolves the link before the `..`, so the Python
 //! server sees `<outside>/A.stl` and refuses it: `/api/run` lists the body's

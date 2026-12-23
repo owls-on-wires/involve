@@ -2,32 +2,32 @@
 //! (phase R's plan, 0.2.0, "Boundary": the CLI).
 //!
 //! ```text
-//! involve run scene.json --out DIR [--duration S] [--no-check]   (rungs R.3 - R.6)
-//! involve run a.json b.json ... --out DIR [--jobs N] [...]       (rung R.8: runs side by side)
-//! involve check scene.json [--out DIR]                            (rung R.5)
-//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]   (rung R.7; files: V.1; bounds: V.5)
-//! involve version                                                 (rung R.0)
-//! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (rung V.1)
-//! involve unpack x.iscene|x.isim -o DIR                           (rung V.1)
-//! involve view FILE [--port P]                                    (rung V.1)
-//! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (rung AG.4)
-//! involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]   (rung AK.2: the fitter; AK.4: --kinds)
+//! involve run scene.json --out DIR [--duration S] [--no-check]   (0.2.0 - 0.2.0)
+//! involve run a.json b.json ... --out DIR [--jobs N] [...]       (0.2.0: runs side by side)
+//! involve check scene.json [--out DIR]                            (0.2.0)
+//! involve serve [--port P] [--root DIR|FILE ...] [--cache DIR] [--host H] [--decimate-jobs N]   (0.2.0; files: 1.0.0; bounds: 1.0.0)
+//! involve version                                                 (0.2.0)
+//! involve pack SCENE_DIR_OR_JSON -o x.iscene|x.isim [--name N]    (1.0.0)
+//! involve unpack x.iscene|x.isim -o DIR                           (1.0.0)
+//! involve view FILE [--port P]                                    (1.0.0)
+//! involve export RUN [--table T] [--columns a,b] [--frames F..T] -o x.csv   (1.22.0)
+//! involve guides MESH.stl [--deflection D] [--kinds K,...] [--json]   (1.25.0: the fitter; 1.25.0: --kinds)
 //! involve run ... [--force] [--max-steps N] [--max-wall S] [--max-memory SIZE]
-//!                 [--dry-run] [-q|--quiet] [--progress]            (rung V.4: runctl)
+//!                 [--dry-run] [-q|--quiet] [--progress]            (1.0.0: runctl)
 //! ```
 //!
 //! Wherever a scene is taken (`run`, `check`), it may be a loose scene file
 //! or a one-file container (`.iscene`, `.isim`: the `involve-container`
 //! crate), read in memory, never extracted.  `involve run x.iscene` writes
 //! `x.isim` beside it, and a loose scene `<name>.isim` in its folder (rung
-//! B.1); `--out y.isim` writes that file, `--out DIR` the four loose files
+//! 1.5.0); `--out y.isim` writes that file, `--out DIR` the four loose files
 //! as before.
 //!
 //! The arguments are parsed here by hand: four commands and a handful of
 //! flags do not need a parser crate, and every crate the binary links is one
 //! phase R's table names.
 //!
-//! Exit statuses (rung V.2; `involve --help` lists them): the Python
+//! Exit statuses (1.0.0; `involve --help` lists them): the Python
 //! runner's where it has one (the Python engine's `involve/run.py`: 0 ran,
 //! 1 the run stopped, 2 refused to start), and sysexits.h's for the rest,
 //! so a script can tell whose fault a failure is: 64 the command line
@@ -37,7 +37,7 @@
 //! (`EX_IOERR`: a file not there or not readable, a folder not writable, a
 //! port taken), 69 this CPU cannot run this build (`EX_UNAVAILABLE`: an
 //! x86-64 binary built for x86-64-v3 on a CPU without AVX2 and FMA, rung
-//! V.8, [`cpu`]); and 130 a run ended by a second interrupt (rung V.4,
+//! 1.0.0, [`cpu`]); and 130 a run ended by a second interrupt (1.0.0,
 //! [`runctl::EXIT_KILLED`]).
 
 use std::io::Write;
@@ -56,18 +56,18 @@ pub mod runctl;
 /// The version of this binary (the workspace's `version`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The git commit the binary was built from (12 hex digits; `-dirty` after
-/// them when its sources differed from that commit, rung S.2), or
+/// them when its sources differed from that commit, 1.3.0), or
 /// "unknown".
 pub const COMMIT: &str = env!("INVOLVE_GIT_COMMIT");
 /// The target triple the binary was built for.
 pub const TARGET: &str = env!("INVOLVE_TARGET");
 
 /// Exit status of a run that stopped (the step failed, an interrupt, a
-/// cap: rung V.4; its frames up to then are written): `involve.run`'s 1.
+/// cap: 1.0.0; its frames up to then are written): `involve.run`'s 1.
 pub const EXIT_STOPPED: i32 = 1;
 /// Exit status of a run refused to start (`involve.run`'s 2): the start
 /// checks refused the scene, or its frames would pass `--max-frames` or
-/// `--max-memory` (rungs V.4, V.9).
+/// `--max-memory` (1.0.0).
 pub const EXIT_REFUSED: i32 = 2;
 /// Exit status of a usage error (sysexits.h's `EX_USAGE`).
 pub const EXIT_USAGE: i32 = 64;
@@ -75,7 +75,7 @@ pub const EXIT_USAGE: i32 = 64;
 /// container, a mesh (sysexits.h's `EX_DATAERR`).
 pub const EXIT_DATA: i32 = 65;
 /// Exit status of a binary this CPU cannot run (sysexits.h's
-/// `EX_UNAVAILABLE`, rung V.8): built for CPU features this one lacks
+/// `EX_UNAVAILABLE`, 1.0.0): built for CPU features this one lacks
 /// (x86-64-v3's AVX2 and FMA); [`cpu::refuse`] names them and the
 /// build-from-source route. Checked by `main` before anything else.
 pub const EXIT_UNAVAILABLE: i32 = 69;
@@ -210,7 +210,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
         return EXIT_USAGE;
     };
     // `involve COMMAND --help` (or -h), wherever it stands: the command's
-    // documentation on stdout, and nothing run (rung V.9)
+    // documentation on stdout, and nothing run (1.0.0)
     if let Some(text) = help::of(cmd.as_str())
         && help::asked(&args[1..])
     {
@@ -263,7 +263,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
 }
 
-/// `involve limits [--json]` (rung M.4a): the binary's constants as text,
+/// `involve limits [--json]` (1.2.0): the binary's constants as text,
 /// or as one JSON document ([`limits`]).
 fn limits_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut json = false;
@@ -288,7 +288,7 @@ fn limits_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
     0
 }
 
-/// `involve schema` (rung AK.8 of 1.25.0): the scene format as a JSON
+/// `involve schema` (1.25.0): the scene format as a JSON
 /// Schema 2020-12 document, written from the format's own tables
 /// (`involve_scene::schema::text`), as `docs/scene.schema.json` holds it.
 /// It takes no argument; a table the schema's generator cannot map is a bug
@@ -303,7 +303,7 @@ fn schema_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
     }
     match involve_scene::schema::text(involve_geom::consts::ref_fallback_deg()) {
         Ok(text) => {
-            // `main` says why stdout failed, once (attempt 2 of AK.8: a
+            // `main` says why stdout failed, once (attempt 2 of 1.25.0: a
             // line of the command's own beside it said it twice, where
             // `involve limits` says it once)
             if write!(out, "{text}").and_then(|()| out.flush()).is_err() {
@@ -320,7 +320,7 @@ fn schema_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
 
 /// `involve version [--json]`: the version, the commit, the target and
 /// the GPU probe's line ([`version_text`]), or the same as a JSON document
-/// ([`version_json`], rung V.9).
+/// ([`version_json`], 1.0.0).
 fn version_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
         let _ = writeln!(
@@ -372,7 +372,7 @@ pub fn bug_report(message: &str, location: &str, args: &[String]) -> String {
     )
 }
 
-/// Installs the panic hook (rung V.2): a panic is a bug, and the hook
+/// Installs the panic hook (1.0.0): a panic is a bug, and the hook
 /// says so on stderr ([`bug_report`]) and ends the process with
 /// [`EXIT_BUG`] (70), whatever thread it was on (a run on a pool thread
 /// included), but the GPU probe's ([`gpu::in_probe`]): there a driver's
@@ -383,7 +383,7 @@ pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         // the GPU probe's thread: a driver's panic (code Involve does not
         // own) unwinds to the probe's boundary, which reports "none" with
-        // its message; no bug report (the ruling during rung V.2, 1.0.0)
+        // its message; no bug report (the ruling during 1.0.0)
         if gpu::in_probe() {
             return;
         }
@@ -433,7 +433,7 @@ pub fn version_text(probe: &gpu::Probe) -> String {
     )
 }
 
-/// What `involve version --json` prints (rung V.9), given the GPU probe's
+/// What `involve version --json` prints (1.0.0), given the GPU probe's
 /// result: one JSON object, indented, a newline after it -
 ///
 /// - `version`, `commit`, `target`: as the text's first three lines;
@@ -554,7 +554,7 @@ type Hinted = (
     Vec<Option<involve_monitors::fit::Hint>>,
 );
 
-/// [`checks`], and with `hint` (`involve check`'s, rung AK.5 of 1.25.0)
+/// [`checks`], and with `hint` (`involve check`'s, 1.25.0)
 /// each `guide_off_mesh` event's line followed by its hint: the patch of
 /// the guide's kind the fitter finds nearest it on its mesh, or that none
 /// is near, and that patch as a guides[] entry named as the guide.  The
@@ -596,7 +596,7 @@ fn checks_hinted(
             print_warnings(err, &warnings);
             if let Some(dir) = dir {
                 let notes = vec![format!("scene: {}", scene_path(sc))];
-                // whole or not at all (rung V.4); the error names the file
+                // whole or not at all (1.0.0); the error names the file
                 if let Err(e) = involve_output::events::write_refusal(
                     &events,
                     dir,
@@ -627,13 +627,13 @@ fn checks_hinted(
     }
 }
 
-/// Whether the design check is enforced on `sc` (rung V.7): the scene's
+/// Whether the design check is enforced on `sc` (1.0.0): the scene's
 /// `design_check: true`, or `--design`.
 fn design_enforced(sc: &involve_scene::Scene, flag: bool) -> bool {
     flag || sc.design_check
 }
 
-/// The design check of `sc` (rung V.7); Err(status) when it could not be
+/// The design check of `sc` (1.0.0); Err(status) when it could not be
 /// made (a mesh that exists and does not read: 65, or 74 for the system's
 /// refusal), the message naming the scene.
 fn design_report(
@@ -652,12 +652,12 @@ fn design_report(
 }
 
 /// `involve check` on a scene the tendon model cannot be built from (rung
-/// U.5): when the design report refuses (its `coupling` class judges from
+/// 1.12.0): when the design report refuses (its `coupling` class judges from
 /// the scene alone, so a rack not across its pinion, which the model
 /// refuses by name too, is reached here), the whole report is written to
 /// `out` first, as `check` writes it on a scene that builds.  Then, as
-/// `involve run` would (N.6's rule: what run refuses, check refuses with
-/// run's words and status; U.5 attempt 1's verifier's defect 1): enforced
+/// `involve run` would (1.1.0's rule: what run refuses, check refuses with
+/// run's words and status; 1.12.0 attempt 1's verifier's defect 1): enforced
 /// (`--design` or the scene's `design_check`), run's design gate refuses
 /// before the model is built, so check gives `Some(2)`, its refusal's
 /// events.csv and summary.md written into `dir` when given; not enforced,
@@ -689,7 +689,7 @@ fn unbuilt_design_refusals(
     Some(design_refused(sc, scene, dir, refusing, err))
 }
 
-/// `involve check`'s status for an enforced design REFUSE (rung V.7):
+/// `involve check`'s status for an enforced design REFUSE (1.0.0):
 /// the refusal written into `dir` as `involve run` writes it (when given),
 /// the count on stderr, and 2 - or the status of a refusal that could not
 /// be written.
@@ -742,7 +742,7 @@ fn design_line(f: &involve_design::Finding) -> String {
     s
 }
 
-/// The enforced design check before a run (rung V.7): Ok(lines) when it
+/// The enforced design check before a run (1.0.0): Ok(lines) when it
 /// may start (its WARN and NOTED findings as summary.md's notes, printed
 /// on stderr too); Err(status) when it refuses (2, the refusal written
 /// into `dir` as the start checks write theirs) or cannot be made.
@@ -814,7 +814,7 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// not one the tendon mode runs), 74 a file not read or written.
 ///
 /// Several scenes (`involve run a.json b.json ... --out DIR [--jobs N]`,
-/// rung R.8: phase R's sweeps, "parallelism is across runs") are run
+/// 0.2.0: phase R's sweeps, "parallelism is across runs") are run
 /// side by side on a pool of N threads (default: one per core), each run
 /// on one thread from start to end, exactly as it runs alone: nothing is
 /// shared between runs but the read-only command line, so each run's files
@@ -826,14 +826,14 @@ fn scene_path(sc: &involve_scene::Scene) -> String {
 /// output does not depend on which finished first.  The exit status is the
 /// largest of the runs'.
 ///
-/// The scene may be a container (rung V.1): `involve run x.iscene` writes
+/// The scene may be a container (1.0.0): `involve run x.iscene` writes
 /// `x.isim` beside it, `--out y.isim` writes that file, `--out DIR` the
 /// loose files as for a scene file ([`target_of`]); a loose scene with no
-/// `--out` writes `<name>.isim` in its folder (rung B.1).  A run into an
+/// `--out` writes `<name>.isim` in its folder (1.5.0).  A run into an
 /// `.isim` runs into a hidden folder beside it, which is packed and
 /// removed; a refusal is packed the same way.  Several scenes with no
 /// `--out` each get their `.isim`, two that would write one file refused.
-/// `--duration S`: a time within the scene's own bound (rung V.3: a
+/// `--duration S`: a time within the scene's own bound (1.0.0: a
 /// duration of 1e300 s ran until it was killed), or the usage message.
 fn duration_arg(raw: Option<&String>) -> Result<f64, String> {
     let bound = &involve_scene::validate::DURATION;
@@ -868,7 +868,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out" => match it.next() {
-                // the next option, not a folder (rung AK.13b, as check's --out)
+                // the next option, not a folder (1.25.0, as check's --out)
                 Some(d) if d.starts_with('-') => {
                     return usage(err, &format!("--out needs a folder, not the option {d:?}"));
                 }
@@ -935,7 +935,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if quiet && progress {
         return usage(err, "--quiet and --progress ask for opposite things");
     }
-    // the progress line (rung V.4): one run's, on a terminal unless
+    // the progress line (1.0.0): one run's, on a terminal unless
     // --quiet, or wherever with --progress; several runs print theirs after
     // all have finished, so no line is drawn for them
     {
@@ -971,7 +971,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         };
     }
     // several: into folders under --out DIR as before, or, without --out,
-    // each its .isim (rung V.1; a loose scene's in its folder, rung B.1)
+    // each its .isim (1.0.0; a loose scene's in its folder, 1.5.0)
     let targets: Vec<Target> = if let Some(dir) = &dir {
         let folders = match run_folders(&scenes) {
             Ok(f) => f,
@@ -1034,7 +1034,7 @@ fn run_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// `--no-pack`'s usage error when the run would write the `.isim` `f`:
 /// the flag keeps a folder run's `NAME.isim` out of `--out DIR` (rung
-/// AG.2), and a run into an `.isim` is nothing but the pack.
+/// 1.22.0), and a run into an `.isim` is nothing but the pack.
 fn no_pack_for(f: &std::path::Path) -> String {
     format!(
         "--no-pack is for --out DIR (it leaves the four files alone); this run writes {}",
@@ -1059,13 +1059,13 @@ struct RunOpts {
     /// `--no-check`: the start checks (and the design check) skipped.
     no_check: bool,
     /// `--no-pack`: a run into `--out DIR` leaves the four files (or a
-    /// refusal's two) and no `DIR/NAME.isim` (rung AG.2).
+    /// refusal's two) and no `DIR/NAME.isim` (1.22.0).
     no_pack: bool,
     /// `--design`: the design check enforced, as a scene's
-    /// `design_check: true` enforces it (rung V.7).
+    /// `design_check: true` enforces it (1.0.0).
     design: bool,
     /// `--force`: a target that is not empty is written into, only the
-    /// files a run writes replaced (rung V.4, [`runctl::claim`]).
+    /// files a run writes replaced (1.0.0, [`runctl::claim`]).
     force: bool,
     /// `--max-steps N`: the run stopped after N steps.
     max_steps: Option<usize>,
@@ -1076,7 +1076,7 @@ struct RunOpts {
     /// `--max-memory SIZE`: the most the frames and their writing may take
     /// (bytes).
     max_memory: u64,
-    /// `--max-frames N`: the most output frames a run may make (rung V.9;
+    /// `--max-frames N`: the most output frames a run may make (1.0.0;
     /// [`runctl::DEFAULT_MAX_FRAMES`]).
     max_frames: usize,
     /// `--dry-run`: the estimate printed, nothing run or written.
@@ -1151,7 +1151,7 @@ pub fn run_folders(scenes: &[String]) -> Result<Vec<String>, String> {
 /// Where one run's outputs go.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
-    /// The four files, loose, in this folder (as before rung V.1).
+    /// The four files, loose, in this folder (as before 1.0.0).
     Folder(std::path::PathBuf),
     /// One `.isim`: the scene, its meshes and the four files (or the
     /// refusal's two) in this file.
@@ -1166,10 +1166,10 @@ impl std::fmt::Display for Target {
     }
 }
 
-/// Where a run of `scene` goes, given `--out` (rung V.1): `--out y.isim`
+/// Where a run of `scene` goes, given `--out` (1.0.0): `--out y.isim`
 /// that file; `--out DIR` that folder; no `--out`, for an `x.iscene`,
 /// `x.isim` beside it, and for a loose scene (a scene file, or a folder
-/// holding one) `<name>.isim` in the scene file's folder (rung B.1,
+/// holding one) `<name>.isim` in the scene file's folder (1.5.0,
 /// `loose_target`).  An `.isim`'s scene is never run over its own file,
 /// so it needs `--out`.
 ///
@@ -1205,7 +1205,7 @@ pub fn target_of(scene: &str, out: Option<&str>) -> Result<Target, String> {
     }
 }
 
-/// The `.isim` a loose scene runs into without `--out` (rung B.1,
+/// The `.isim` a loose scene runs into without `--out` (1.5.0,
 /// goal-v1.5.0 item 1; 1.4.1 refused the run, 64): in the scene file's
 /// folder, named as `involve pack` names the scene when `--name` is not
 /// given ([`involve_container::default_name`]: the file's name without
@@ -1228,7 +1228,7 @@ fn loose_target(scene: &std::path::Path) -> std::path::PathBuf {
     file.with_file_name(format!("{name}.isim"))
 }
 
-/// A scene as `run` and `check` take it (rung V.1): a container
+/// A scene as `run` and `check` take it (1.0.0): a container
 /// (`.iscene`, `.isim`: read in memory, its meshes members), a folder
 /// holding one scene file, or a scene file.  Returns the scene, its
 /// container if it came from one, and the scene's path as messages and
@@ -1251,7 +1251,7 @@ pub fn load_scene(
     let p = std::path::Path::new(scene);
     if involve_container::is_container(p) {
         let c = involve_container::Container::open(p)?;
-        // an input command's scene (rung AN.6, decision 9): versions 1 to 18
+        // an input command's scene (2.0.0, decision 9): versions 1 to 18
         // refused by name, with the remedy `involve migrate`
         let sc = c.input_scene()?;
         return Ok((sc, Some(c), scene.to_string()));
@@ -1268,10 +1268,10 @@ pub fn load_scene(
     if let Err(e) = std::fs::File::open(&file) {
         return Err(Failure::io(format!("{file}: {e}")));
     }
-    // the reader, then Involve's input rules (rung V.3): a NaN, a zero
+    // the reader, then Involve's input rules (1.0.0): a NaN, a zero
     // mass or a step of 1e-30 s refused here, by field, not at t = 0; a
     // scene of versions 1 to 18 is refused first, by name, with the remedy
-    // `involve migrate` (rung AN.6, decision 9)
+    // `involve migrate` (2.0.0, decision 9)
     let sc = involve_scene::Scene::load_input(&file)
         .and_then(|s| {
             s.validate().map_err(|e| e.in_file(&file))?;
@@ -1283,7 +1283,7 @@ pub fn load_scene(
 
 /// The notes `check` and `run` print for a scene's top-level keys that the
 /// format does not have and that are within two edits of a field it has
-/// (`involve_scene::format::near_misses`; M.6, the stranger's walk 2: a
+/// (`involve_scene::format::near_misses`; 1.2.0, the stranger's walk 2: a
 /// misspelled `desgin_check` was kept unread and the run went on with no
 /// design check and no word of why).  A note only: the scene is read and
 /// run as written, and no output file changes.  `scene` is the path
@@ -1332,9 +1332,9 @@ fn setup_status(e: &involve_tendon::Error) -> i32 {
 /// left there: a run's four files, or a refusal's two; nothing when the
 /// run failed before writing.
 ///
-/// Rung V.4's order: the scene read; its frame count against
+/// 1.0.0's order: the scene read; its frame count against
 /// `--max-frames`; the
-/// meshes' bytes against `mesh.memory_most` (rung AL.11, sized from their
+/// meshes' bytes against `mesh.memory_most` (1.26.0, sized from their
 /// files: `meshes_within_cap`); the
 /// target claimed under the output policy ([`runctl::claim`]); the start
 /// checks; the model built and the frames' memory reckoned against
@@ -1358,7 +1358,7 @@ fn run_one(
             return f.status;
         }
     };
-    // the scene as run (rung AG.1): a --duration other than the scene's
+    // the scene as run (1.22.0): a --duration other than the scene's
     // own is what the .isim records, and the run's every reader (the start
     // checks, the design check's stroke and laws, the solver) sees that
     // scene, so a rerun of the record judges what this run judged; the
@@ -1377,14 +1377,14 @@ fn run_one(
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
     }
-    // the meshes' memory from their headers, before any mesh is read (rung AL.11)
+    // the meshes' memory from their headers, before any mesh is read (1.26.0)
     let meshes = sc.mesh_bytes();
     if let Err(msg) = meshes_within_cap(&sc, &meshes) {
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
     }
     // the address space they and the process need against `ulimit -v`, before any mesh is
-    // read (rung AL.12, the owner's Q4 (a)): past the limit an allocation aborts (134)
+    // read (1.26.0, the owner's Q4 (a)): past the limit an allocation aborts (134)
     if let Err(msg) = address_within_limit(&sc, &meshes, !opts.no_check) {
         let _ = writeln!(err, "involve run: {scene}: {msg}");
         return EXIT_REFUSED;
@@ -1392,7 +1392,7 @@ fn run_one(
     if opts.dry_run {
         return dry_run(&sc, &scene, &meshes, opts, out, err);
     }
-    // a run into --out DIR also leaves DIR/NAME.isim (rung AG.2), NAME the
+    // a run into --out DIR also leaves DIR/NAME.isim (1.22.0), NAME the
     // manifest's name the .isim records, unless --no-pack
     let packed_as = match target {
         Target::Folder(_) if !opts.no_pack => {
@@ -1446,7 +1446,7 @@ fn run_one(
         out,
         err,
     );
-    // the scene recorded is the scene as run (rung AG.1): a --duration that
+    // the scene recorded is the scene as run (1.22.0): a --duration that
     // differs from the scene's own is written in; an equal one, or none,
     // leaves the recorded bytes as they are
     let packed = files::pack_run(&work, file, &scene, container.as_deref(), as_run);
@@ -1461,7 +1461,7 @@ fn run_one(
     }
 }
 
-/// The pack of a folder run (rung AG.2): the four files (or a refusal's
+/// The pack of a folder run (1.22.0): the four files (or a refusal's
 /// two) this run just wrote into `dir`, packed into `file`
 /// (`DIR/NAME.isim`) as `--out x.isim` packs them, the last write.  A
 /// `NAME.isim` already there (`--force`) is removed first, so a pack that
@@ -1517,7 +1517,7 @@ fn frames_within_cap(
 }
 
 /// Refuses a scene whose meshes would take more than
-/// [`involve_scene::stl::MESHES_MOST`] read and indexed (rung AL.11,
+/// [`involve_scene::stl::MESHES_MOST`] read and indexed (1.26.0,
 /// 1.26.0's item 4; the owner's Q2 (a): a fixed cap, no flag), naming the
 /// total, the cap, the largest mesh and what to do.  `meshes` is
 /// [`involve_scene::Scene::mesh_bytes`]: sized from the files' headers (an
@@ -1554,7 +1554,7 @@ pub(crate) fn meshes_within_cap(
 }
 
 /// The meshes' memory, as `--dry-run` prints it and a refusal names it
-/// ("1 mesh", "2 meshes": rung AL.13, AL.11's verifier's note 4).
+/// ("1 mesh", "2 meshes": 1.26.0's verifier's note 4).
 pub(crate) fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
     use involve_output::estimate::human;
     let facets = meshes.iter().fold(0u64, |t, m| t.saturating_add(m.facets));
@@ -1576,7 +1576,7 @@ pub(crate) fn meshes_text(meshes: &[involve_scene::MeshSize]) -> String {
 }
 
 /// Refuses a run whose meshes and floor would need more address space than
-/// the process may map (rung AL.12, 1.26.0's item 5; the owner's Q4 (a)):
+/// the process may map (1.26.0's item 5; the owner's Q4 (a)):
 /// [`involve_output::address::need`] against the soft limit `ulimit -v`
 /// sets, read from `/proc/self/limits`.  `checks` is whether the start
 /// checks will be made, whose guide judgment holds more a facet than the
@@ -1618,7 +1618,7 @@ fn address_within_limit(
 }
 
 /// The address space a run needs and the process's limit, as `--dry-run`
-/// prints them and a refusal names them (rung AL.12).
+/// prints them and a refusal names them (1.26.0).
 fn address_text(
     sc: &involve_scene::Scene,
     meshes: &[involve_scene::MeshSize],
@@ -1680,7 +1680,7 @@ fn estimate_text(e: &involve_output::estimate::Estimate, limit: u64) -> String {
 /// written.  0, or 2 when the checks refuse the scene or the run would be
 /// refused for its memory.  The meshes' total (`meshes`, already held
 /// under their cap by `run_one`) is printed beside the frames' (rung
-/// AL.11).
+/// 1.26.0).
 fn dry_run(
     sc: &involve_scene::Scene,
     scene: &str,
@@ -1762,7 +1762,7 @@ fn dry_run(
 /// `sim` the `.isim` it will be packed into, which the messages name
 /// instead of the folder.  `wrote` is set when this run wrote its files
 /// into `dir` (the four, or a refusal's two): what a folder run's pack
-/// packs, never the files an earlier run left (rung AG.2).
+/// packs, never the files an earlier run left (1.22.0).
 #[expect(
     clippy::too_many_arguments,
     reason = "the run's own state, passed once from run_one; a struct would have one use"
@@ -1802,7 +1802,7 @@ fn run_into(
             Ok(None) => {}
         }
     }
-    // the design check, when enforced (rung V.7): after the start checks,
+    // the design check, when enforced (1.0.0): after the start checks,
     // before anything is built; its WARNs go into summary.md's notes
     let mut design_notes = Vec::new();
     if !no_check && design_enforced(sc, opts.design) {
@@ -1848,7 +1848,7 @@ fn run_into(
             return status;
         }
     };
-    // the frames' memory, before the first frame is made (rung V.4)
+    // the frames' memory, before the first frame is made (1.0.0)
     let est = involve_output::estimate::estimate(&prepared);
     if est.total() > opts.max_memory {
         let _ = writeln!(
@@ -1890,26 +1890,26 @@ fn run_into(
         )
     };
     progress.clear(err);
-    // the run's first regularized step (rung AI.4, 1.24.0's item 2): its event, in time order
+    // the run's first regularized step (1.24.0's item 2): its event, in time order
     // among the monitors' (`friction_regularized`); none in a run that took none, so its
     // events.csv is the bytes it always was
     if let Some(ev) = soft_event(&run.solver.soft_log) {
         let at = mon.events.partition_point(|e| e.t <= ev.t);
         mon.events.insert(at, ev);
     }
-    // the run's first step solved on a thread's push of the step before (rung AM.10, attempt 5:
+    // the run's first step solved on a thread's push of the step before (1.27.0, attempt 5:
     // the halving floor's last try recorded as the regularized step is, `push_lagged`); none in
     // a run that took none, so its events.csv is the bytes it always was
     if let Some(ev) = push_lag_event(run.solver.push_lag_first.as_ref()) {
         let at = mon.events.partition_point(|e| e.t <= ev.t);
         mon.events.insert(at, ev);
     }
-    // a segment run out stopped the run (rung S.1): its event, the run's last
+    // a segment run out stopped the run (1.3.0): its event, the run's last
     if let Some(involve_tendon::Error::RanOut(r)) = &run.error {
         mon.ran_out(r);
     }
     // every file to its .part, fsynced, then all renamed, summary.md last
-    // (rung V.4): a kill or a full disk leaves no half file under a final
+    // (1.0.0): a kill or a full disk leaves no half file under a final
     // name
     let mut batch = involve_atomic::Batch::new(&dir);
     let mut wall = 0.0;
@@ -1975,7 +1975,7 @@ fn run_into(
         );
         return EXIT_STOPPED;
     }
-    // Rung M.6 (the stranger's walk 1): a run whose design check did not
+    // 1.2.0 (the stranger's walk 1): a run whose design check did not
     // run says so, since a scene the check would refuse runs by default and
     // nothing else on the terminal tells you.  On stdout, before the run's
     // own line, so that line stays the last; no test or digest holds run's
@@ -1992,33 +1992,33 @@ fn run_into(
              --design, or check --design, runs it)"
         );
     }
-    // steps accepted at float64's floor (rung M.4a), named only when there were any
+    // steps accepted at float64's floor (1.2.0), named only when there were any
     let floor = if c.at_floor > 0 {
         format!(", {} at float64's floor", c.at_floor)
     } else {
         String::new()
     };
-    // steps split at a damped segment coming taut (rung P.1), named only when there were any
+    // steps split at a damped segment coming taut (1.3.1), named only when there were any
     let split = if c.splits > 0 {
         format!(", {} split", c.splits)
     } else {
         String::new()
     };
-    // steps the rescue solved (rung H.2; G.3's rescue, and H.3's above the floor), named only when
+    // steps the rescue solved (1.7.2; 1.7.1's rescue, and 1.7.2's above the floor), named only when
     // there were any, so a run that never rescues prints the line it always did
     let rescued = if c.rescued > 0 {
         format!(", {} rescued", c.rescued)
     } else {
         String::new()
     };
-    // steps the regularized fallback solved (rung AI.4, 1.24.0's item 2), named only when there
+    // steps the regularized fallback solved (1.24.0's item 2), named only when there
     // were any, after the rescued, so a run that never needs it prints the line it always did
     let regularized = if c.regularized > 0 {
         format!(", {} regularized", c.regularized)
     } else {
         String::new()
     };
-    // a coplanar patch's steps solved again (rung AI.8, the owner's ruling 3 on its second
+    // a coplanar patch's steps solved again (1.24.0, the owner's ruling 3 on its second
     // attempt: shown beside the other fallbacks'), named only when there were any, after the
     // regularized, so a run with no patch prints the line it always did
     let patch = if c.patch_releases + c.patch_splits > 0 {
@@ -2029,7 +2029,7 @@ fn run_into(
     } else {
         String::new()
     };
-    // loaded points let go at their face's border (rung AI.9), named only when there were any,
+    // loaded points let go at their face's border (1.24.0), named only when there were any,
     // after the patch's, so a run that never lets one go prints the line it always did
     let border = if c.border_crossings + c.border_floor_releases > 0 {
         format!(
@@ -2039,7 +2039,7 @@ fn run_into(
     } else {
         String::new()
     };
-    // steps a screw's thread solved on its contacts' push of the step before (rung AM.10,
+    // steps a screw's thread solved on its contacts' push of the step before (1.27.0,
     // attempt 3: the halving floor's last try, `Counters::push_lagged`), named only when there
     // were any, after the border's, so a run without one prints the line it always did
     let lagged = if c.push_lagged > 0 {
@@ -2047,7 +2047,7 @@ fn run_into(
     } else {
         String::new()
     };
-    // each count's noun as many as it counts (M.6, the stranger's walk 2:
+    // each count's noun as many as it counts (1.2.0, the stranger's walk 2:
     // "1 events"); summary.md's own line is an output file and keeps its
     // "event(s)"
     let _ = writeln!(
@@ -2065,14 +2065,14 @@ fn run_into(
     0
 }
 
-/// The `friction_regularized` event (rung AI.4, 1.24.0's item 2: "an event marks the first
+/// The `friction_regularized` event (1.24.0's item 2: "an event marks the first
 /// such step with the row it softened"), None in a run that took no regularized step.  At the
 /// first regularized step's end; its `where` the body the softened row moves; its values the
 /// row's kind (`row`, its words joined by `_`: `friction`, `contact_friction`,
 /// `law_friction`, `coupling_loss`), the value naming its element as that element's own
 /// events do (`contact`, `law` or `coupling`; none for a joint's friction, whose body is its
 /// `where`), the transition velocity at a row's farthest point (`v_t`, m/s,
-/// `SoftLog::vt`) and (rung AM.13) the rigid attempt's worst row at that step, its kind
+/// `SoftLog::vt`) and (1.27.0) the rigid attempt's worst row at that step, its kind
 /// (`rigid_row`) and its element (`rigid_element`), each its words joined by `_` with the
 /// quotes dropped, left out where that attempt named none.  Made here rather than among the
 /// monitors' events (`involve_monitors::RouteMonitor`), which read the frames: the solver
@@ -2092,7 +2092,7 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
         body = Some(row.body.clone());
     }
     detail.push(("v_t".to_string(), Value::Float(log.vt())));
-    // the rigid attempt's worst row (rung AM.13, GitHub #41, triage 0047: booked since AI.4
+    // the rigid attempt's worst row (1.27.0, GitHub #41, triage 0047: booked since 1.24.0
     // and printed nowhere until 1.26.0), its kind and its element each one word, as `row`'s
     // kind is: spaces to `_`, quotes dropped (`rigid_row=coupling_loss
     // rigid_element=coupling_worm`); left out where that attempt named no row
@@ -2110,13 +2110,13 @@ pub fn soft_event(log: &involve_tendon::solver::SoftLog) -> Option<involve_monit
     })
 }
 
-/// The `push_lagged` event (rung AM.10, attempt 5; `docs/model.md`'s screw section): the
+/// The `push_lagged` event (1.27.0, attempt 5; `docs/model.md`'s screw section): the
 /// run's first step that the halving floor's last try solved with a screw's thread reading its
 /// contacts' push of the step before (`involve_tendon::solver::PushLagFirst`), None in a run
 /// that took none.  At that step's end, on the screw's body, its values the contact pushing it
 /// (`contact`), the step (`h`, s, the halving's floor) and how it solved (`how`, `rigid` or
 /// `regularized`); made here, beside [`soft_event`], for the same reason.  The screw and the
-/// contact are `PushLagFirst::pushed`'s (rung AM.10, attempt 6): the largest push on a thread,
+/// contact are `PushLagFirst::pushed`'s (1.27.0, attempt 6): the largest push on a thread,
 /// never a contact that carried none; where no contact pushed a screw, the event has no body
 /// and no `contact`.
 #[must_use]
@@ -2130,7 +2130,7 @@ pub fn push_lag_event(
         monitor: "push_lagged".into(),
         cable: None,
         body: f.pushed.as_ref().map(|(body, _)| body.clone()),
-        // the contact left out where none pushed a screw (rung AM.10, attempt 6), as
+        // the contact left out where none pushed a screw (1.27.0, attempt 6), as
         // `contact_open` leaves out its normal
         detail: f
             .pushed
@@ -2156,7 +2156,7 @@ pub fn counted(n: usize, noun: &str) -> String {
 }
 
 /// `involve check --json`'s document when the start checks refuse (rung
-/// AK.5 of 1.25.0): the count of events, and each guide off its mesh with
+/// 1.25.0): the count of events, and each guide off its mesh with
 /// the patch the fitter finds nearest it (`Hint::json`).
 fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) -> String {
     let list: Vec<String> = hints
@@ -2175,7 +2175,7 @@ fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) ->
 /// `involve check scene.json [--out DIR] [--design] [--json]`: the start
 /// checks (`check.start_checks`: `path_invalid`, then `guides_on_mesh`), as
 /// `involve run` makes them before a start, then the design check (rung
-/// V.7), its findings a table on stdout (`--json`: a JSON document, and the
+/// 1.0.0), its findings a table on stdout (`--json`: a JSON document, and the
 /// start checks' line goes to stderr).  Each start-check event is printed on
 /// stderr; with `--out`, a refusal's events.csv and summary.md are written
 /// into DIR as `involve run` leaves them.  The exit status says what
@@ -2184,7 +2184,7 @@ fn refusal_json(events: usize, hints: &[Option<involve_monitors::fit::Hint>]) ->
 /// scene's `design_check`, or `--design`), 64 a usage error, 65 the scene
 /// is not valid, 74 a file not read or written.
 ///
-/// `--lay` (rung AK.11 of 1.25.0) prints the scene at the lay in place of
+/// `--lay` (1.25.0) prints the scene at the lay in place of
 /// the design check's findings ([`lay`]): a table, or under `--json` one
 /// document; a scene with no `tendons` section says so and exits 0.
 #[expect(
@@ -2208,8 +2208,8 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     while let Some(a) = it.next() {
         match a.as_str() {
             // a value that starts with `-` is the next option, not a file or a folder
-            // (AK.12's verifier's note 2: `--lay-svg --json` wrote a file named
-            // `--json`), refused by name (rung AK.13b)
+            // (1.25.0's verifier's note 2: `--lay-svg --json` wrote a file named
+            // `--json`), refused by name (1.25.0)
             "--out" => match it.next() {
                 Some(d) if d.starts_with('-') => {
                     return usage(err, &format!("--out needs a folder, not the option {d:?}"));
@@ -2220,7 +2220,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             "--design" => design = true,
             "--json" => json = true,
             "--lay" => lay = true,
-            // rung AK.12: the lay's picture beside it, so --lay-svg is --lay too
+            // 1.25.0: the lay's picture beside it, so --lay-svg is --lay too
             "--lay-svg" => match it.next() {
                 Some(f) if f.starts_with('-') => {
                     return usage(
@@ -2246,7 +2246,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(scene) = scene else {
         return usage(err, "a scene");
     };
-    // rung AK.11 (attempt 1's verifier's note 2): --lay does not run the design check,
+    // 1.25.0 (attempt 1's verifier's note 2): --lay does not run the design check,
     // so a --design beside it would be dropped without a word; refused by name instead
     if lay && design {
         return usage(
@@ -2262,13 +2262,13 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             return f.status;
         }
     };
-    // the start checks read every mesh as a run does: held to the same cap first (rung AL.11)
+    // the start checks read every mesh as a run does: held to the same cap first (1.26.0)
     let meshes = sc.mesh_bytes();
     if let Err(msg) = meshes_within_cap(&sc, &meshes) {
         let _ = writeln!(err, "involve check: {scene}: {msg}");
         return EXIT_REFUSED;
     }
-    // and against the process's address-space limit, the checks' figure (rung AL.12)
+    // and against the process's address-space limit, the checks' figure (1.26.0)
     if let Err(msg) = address_within_limit(&sc, &meshes, true) {
         let _ = writeln!(err, "involve check: {scene}: {msg}");
         return EXIT_REFUSED;
@@ -2286,7 +2286,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Err(code) => code,
         Ok(Some((events, hints))) => {
             let _ = writeln!(err, "refused to start: {} event(s)", events.len());
-            // under --lay, stdout is the lay's document or nothing (rung AK.11): the
+            // under --lay, stdout is the lay's document or nothing (1.25.0): the
             // events and their hints are on stderr already
             if json && !lay {
                 let _ = writeln!(out, "{}", refusal_json(events.len(), &hints));
@@ -2296,17 +2296,17 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(None) => {
             // What `involve run` would refuse before its first step, refused
             // here with run's own words and status (1.1.0, the viewer
-            // batch: N.0's finding 2, ruled in N.6).  The case seen: a driven
+            // batch: 1.1.0's finding 2, ruled in 1.1.0).  The case seen: a driven
             // drum with no `inertia`, which the tendon mode takes as zero
             // (not the mesh's, as the particle mode does), so it "moves on
             // its joint with no mass" - check passed it and run refused it
             // (65).  Only a scene the tendon model cannot be built from (its
-            // Scene errors, among them since rung S.3 a body's mass from its
+            // Scene errors, among them since 1.3.0 a body's mass from its
             // mesh and density, which check passed and run refused: 1.3.0's
             // item 4): a scene with no `tendons` section is the
             // particle mode's, which check has always judged without one.
             //
-            // Rung AJ.4 (GitHub #24, triage 0028): the lay's own refusals
+            // 1.23.1 (GitHub #24, triage 0028): the lay's own refusals
             // too (`involve_tendon::lay_refusals`, the checks `Solver::new`
             // makes as it lays: a pretension count, a spring or force law
             // laid with its ends at one point, a spring whose preload over
@@ -2318,7 +2318,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                     involve_tendon::Model::new(&sc, None)
                         .and_then(|m| involve_tendon::lay_refusals(&m))
             {
-                // rung AK.11 (attempt 1's verifier's defect 1): under --lay the design
+                // 1.25.0 (attempt 1's verifier's defect 1): under --lay the design
                 // check is not run, refused or not, so stdout holds the lay or nothing;
                 // the lay's refusal on stderr with its status
                 if lay {
@@ -2341,7 +2341,7 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             }
             let pass = format!("{scene}: the start checks pass (path_invalid, guides_on_mesh)");
             if lay {
-                // rung AK.11: the lay in place of the design check, its line on stderr
+                // 1.25.0: the lay in place of the design check, its line on stderr
                 let _ = writeln!(err, "{pass}");
                 return lay::print(&sc, &scene, json, svg.as_deref(), out, err);
             }
@@ -2370,14 +2370,14 @@ fn check_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// `involve serve`: the viewer's server (the Python server's `serve.py`) on a
 /// loopback address, over the roots given - folders, or `.isim` / `.iscene`
-/// files, each served alone (rung V.1); a root that is not there is refused
+/// files, each served alone (1.0.0); a root that is not there is refused
 /// (default: the working directory; the Python server's defaults are this workspace's folders,
 /// which a design-blind binary does not know).  `--cache DIR` keeps the run
 /// index and decimated meshes on disk across restarts (in memory only
 /// without it).  The port defaults to `INVOLVE_UI_PORT` or 8790, as
 /// serve.py's does.  `--decimate-jobs N` (1 to [`MAX_DECIMATE_JOBS`]) sets
 /// how many meshes are decimated at once (default: half the cores, rung
-/// V.5).  Serves until SIGINT or SIGTERM, then shuts down gracefully
+/// 1.0.0).  Serves until SIGINT or SIGTERM, then shuts down gracefully
 /// ([`serve_until_signalled`]).
 fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, msg: &str| {
@@ -2391,7 +2391,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut host = "127.0.0.1".to_string();
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
     let mut cache: Option<std::path::PathBuf> = None;
-    // the commit for /api/status (the app's title names it, rung N.7)
+    // the commit for /api/status (the app's title names it, 1.1.0)
     let mut config = involve_viewer::config::Config {
         commit: COMMIT.to_string(),
         ..involve_viewer::config::Config::default()
@@ -2434,7 +2434,7 @@ fn serve_cmd(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if roots.is_empty() {
         roots.push(".".into());
     }
-    // a root is a folder or a container file (rung V.1); anything else
+    // a root is a folder or a container file (1.0.0); anything else
     // would serve nothing, silently
     for r in &roots {
         if r.is_file() && !involve_container::is_container(r) {
@@ -2518,7 +2518,7 @@ fn test_shutdown_grace(config: &mut involve_viewer::config::Config) {
 }
 
 /// Serves until the first SIGINT or SIGTERM (Windows: Ctrl-C, Ctrl-Break),
-/// then shuts down gracefully (rung V.5): the listening socket closed, the
+/// then shuts down gracefully (1.0.0): the listening socket closed, the
 /// requests received answered within the grace
 /// ([`involve_viewer::config::SHUTDOWN_GRACE`]), a line on stderr saying
 /// so, exit 0 (1 when requests were still being answered at the end of
@@ -2583,7 +2583,7 @@ mod tests {
         )
     }
 
-    /// Rung AM.10, attempt 6: the `push_lagged` event names the screw and the contact
+    /// 1.27.0, attempt 6: the `push_lagged` event names the screw and the contact
     /// `PushLagFirst::pushed` names, and where it names none, no body and no `contact`, rather
     /// than a contact that pushed nothing.
     #[test]
@@ -2622,7 +2622,7 @@ mod tests {
         assert_eq!(lines[2], format!("target {TARGET}"));
         assert_eq!(lines[3], "gpu: none, CPU (test)");
         // a commit's 12 hex digits, `-dirty` after them when the sources differed from it
-        // (rung S.2), or unknown
+        // (1.3.0), or unknown
         let hex = COMMIT.strip_suffix("-dirty").unwrap_or(COMMIT);
         assert!(
             COMMIT == "unknown" || hex.chars().all(|c| c.is_ascii_hexdigit()),
@@ -2644,7 +2644,7 @@ mod tests {
 
     /// `involve help COMMAND`, `involve COMMAND --help` and `-h` anywhere
     /// among a command's arguments print that command's text, exit 0 and
-    /// run nothing (rung V.9: `involve serve --help` used to answer
+    /// run nothing (1.0.0: `involve serve --help` used to answer
     /// "--help needs a value").
     #[test]
     fn every_command_answers_help() {

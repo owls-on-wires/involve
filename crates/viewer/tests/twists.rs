@@ -1,4 +1,4 @@
-//! A scene's twisted segments in the viewer (rung J.5, 1.9.0):
+//! A scene's twisted segments in the viewer (1.9.0):
 //! `/api/nodes?twists=1` and `/api/turns?twists=1`, as `springs.rs` holds
 //! the springs.
 //!
@@ -47,7 +47,7 @@ use involve_viewer::app::{App, TURNS_VALUES_MAX};
 use involve_viewer::turns::{Src, Twists};
 
 /// The scene: `TWIST` and `SPRINGS` are replaced to make its
-/// variants.  Version 19's layout (rung AN.6); the cord's lines keep the
+/// variants.  Version 19's layout (2.0.0); the cord's lines keep the
 /// indentation they had under `tendons`, which the edits below find.
 const SCENE: &str = r##"{
  "involve_scene": 19,
@@ -97,7 +97,7 @@ fn scene_text(twist: bool, springs: bool) -> String {
         .replace("SPRINGS", if springs { SPRINGS } else { "" })
         // the variant without a twist drops the colour, as it did when it was
         // written as version 4 (`SPRING_SCENE_VERSION`), before colours (version
-        // 5); version 19 reads both, so it is the same scene as before rung AN.6
+        // 5); version 19 reads both, so it is the same scene as before 2.0.0
         .replace(
             r##", "color": "#a0c0e0""##,
             if twist {
@@ -322,7 +322,7 @@ fn no_twists_is_an_empty_list_and_a_refused_model_still_lists_them() {
     let b = ok(&app, "/api/turns", &format!("run={tid}&twists=1"));
     assert!(b.ends_with(",\"twists\":[]}"), "{b}");
     // the twist's axis off the ring's hinge: the tendon model refuses it
-    // (rung J.3, past TWIST_PARALLEL), the viewer still shows it (lay.rs),
+    // (1.9.0, past TWIST_PARALLEL), the viewer still shows it (lay.rs),
     // its twist as the scene gives it, the rest length the model's alone
     let skew = scene_text(true, false).replace(
         r#""axis": [0, 0, 1], "max_stretch""#,
@@ -380,7 +380,7 @@ fn the_twists_answer_holds_to_its_cap_at_its_edge() {
 /// one segment's values, plus one).  Unlike the springs' (a minute or more,
 /// the full tier's), it runs in the fast tier: its cords (`TURNS_VALUES_MAX
 /// / 19 + 1` = 55,189 at 1.9.0's 19 values a segment) read in
-/// 3.6 s here (rung J.5's measure, on a contended host).
+/// 3.6 s here (1.9.0's measure, on a contended host).
 #[test]
 fn twists_past_the_answers_cap_are_refused_by_name() {
     let text = scene_text(true, false);
@@ -610,8 +610,8 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 }
 
 /// A packed run answers as its folder would (the fuzz target's root holds
-/// one, rung J.5): the ladder's `twist_statics.isim` (written by
-/// `tools/run_examples.sh` until rung AN.2, since then run here from its case
+/// one, 1.9.0): the ladder's `twist_statics.isim` (written by
+/// `tools/run_examples.sh` until 2.0.0, since then run here from its case
 /// into a temp folder, `common::case_isim`), its `tendon.npz` a member, answers
 /// `/api/turns?twists=1` with its one twisted segment, laid at 2 pi times
 /// its scene's 3 turns, and `/api/nodes?twists=1` with its surface.

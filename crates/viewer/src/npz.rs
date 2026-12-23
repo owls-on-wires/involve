@@ -184,7 +184,7 @@ impl Array {
 }
 
 /// What an npz is read from: a file, or bytes in memory (a container's
-/// member, rung V.1: read through the container's zip reader, never
+/// member, 1.0.0: read through the container's zip reader, never
 /// extracted).
 trait Source: Read + Seek + Send {}
 impl<T: Read + Seek + Send> Source for T {}
@@ -268,7 +268,7 @@ impl Npz {
     /// [`Npz::array`], reading at most `most` bytes of the member (its
     /// `.npy` header and data): a member longer is refused by name, never
     /// read whole.  `involve export` reads a run someone else made through
-    /// it (rung AG.4): a zip's directory states a member's size, and a
+    /// it (1.22.0): a zip's directory states a member's size, and a
     /// deflated member can inflate past what it states, so the bound is on
     /// the bytes read, not on the directory's word.
     ///
@@ -304,7 +304,7 @@ impl Npz {
 
     /// The dtype and shape of the array `name`, from its header alone (the
     /// data is not read): what a reader checks a file's word against before
-    /// it sizes anything by that word (rung V.2).
+    /// it sizes anything by that word (1.0.0).
     ///
     /// # Errors
     ///
@@ -356,7 +356,7 @@ impl Npz {
 pub const HEADER_MAX: u64 = 1 << 20;
 
 /// The most a member's read reserves before reading (the container
-/// reader's bound, rung V.1): an npz's arrays are read whole, but what a
+/// reader's bound, 1.0.0): an npz's arrays are read whole, but what a
 /// zip directory says of a member's size is not trusted with an allocation.
 const RESERVE_MAX: u64 = 64 << 20;
 
@@ -370,7 +370,7 @@ pub fn parse_npy(b: &[u8]) -> Result<Array, String> {
 }
 
 /// [`parse_npy`] of a member read into `b`, its data kept in place (rung
-/// V.5: the header cut off the front, not the data copied out, so a
+/// 1.0.0: the header cut off the front, not the data copied out, so a
 /// member's load holds its bytes once).
 ///
 /// # Errors
@@ -383,7 +383,7 @@ pub fn parse_npy_vec(mut b: Vec<u8>) -> Result<Array, String> {
         .size()
         .ok_or_else(|| format!("dtype {} is not read here", h.descr))?;
     // the header's shape is the file's word: a product or a byte count
-    // that overflows is a shape no file holds (rung V.2: an overflow in a
+    // that overflows is a shape no file holds (1.0.0: an overflow in a
     // checked build is a panic, in a release one a wrong slice)
     let bytes = h
         .shape
@@ -391,7 +391,7 @@ pub fn parse_npy_vec(mut b: Vec<u8>) -> Result<Array, String> {
         .try_fold(size, |acc, &d| acc.checked_mul(d))
         .ok_or_else(|| format!("shape {} is too large", h.shape_txt))?;
     // a header that lies about its shape: refused by what it claims
-    // against what is there (rung V.3)
+    // against what is there (1.0.0)
     let end = h
         .data_start
         .checked_add(bytes)
@@ -476,7 +476,7 @@ fn parse_header(b: &[u8]) -> Result<Header, String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         // Python 2's NumPy printed a shape's longs with their suffix,
-        // `(41L, 3L)` (rung V.5: NumPy reads such a file, so this does)
+        // `(41L, 3L)` (1.0.0: NumPy reads such a file, so this does)
         .map(|s| s.strip_suffix(['L', 'l']).unwrap_or(s))
         .map(|s| {
             s.parse::<usize>()
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_forged_shape_is_refused_not_overflowed() {
-        // rung V.2: the header's shape multiplied out overflows usize (a
+        // 1.0.0: the header's shape multiplied out overflows usize (a
         // panic in a checked build); and one that fits but outruns the
         // bytes is a truncation, both by name
         let huge = npy("<f8", false, "(4294967296, 4294967296, 16)", &[]);
@@ -551,7 +551,7 @@ mod tests {
         assert!(e.contains("too large"), "{e}");
         let big = npy("<f8", false, "(1000000,)", &[0; 16]);
         let e = parse_npy(&big).unwrap_err();
-        // rung V.3: the lie named, the claim against what is there
+        // 1.0.0: the lie named, the claim against what is there
         assert!(
             e.contains(
                 "truncated .npy data: its header's shape (1000000,) of <f8 asks for 8000000 \
@@ -561,7 +561,7 @@ mod tests {
         );
     }
 
-    /// Rung AG.4: a member read through `array_most` is refused by name
+    /// 1.22.0: a member read through `array_most` is refused by name
     /// past its bound, whatever the zip's directory says, and read as
     /// `array` reads it within it.
     #[test]

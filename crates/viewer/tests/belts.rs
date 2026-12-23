@@ -1,9 +1,9 @@
-//! The belt in the viewer (rung AB.6, 1.18.0, goal-v1.18.0's item 5, its
+//! The belt in the viewer (1.18.0, goal-v1.18.0's item 5, its
 //! server half): what the protocol says of a closed cord and a toothed wrap.
 //!
 //! The runs are the ladder's packed belt runs (`<case>.isim`, run from the
-//! case into a temp folder since rung AN.2, `common::case_isim`;
-//! AB.5's files): `belt_slip` (two belts over two pulleys each, one held and
+//! case into a temp folder since 2.0.0, `common::case_isim`;
+//! 1.18.0's files): `belt_slip` (two belts over two pulleys each, one held and
 //! one slipping on its small pulley) and `belt_tensioner` (the same with an
 //! idler on a loaded carriage, three wraps a belt).  The toothed wrap is the
 //! design check's `tests/design/belt/toothed` scene, served alone.

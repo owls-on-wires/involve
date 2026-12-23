@@ -1,4 +1,4 @@
-//! What the viewer's tests share (rung AN.2): a ladder case's run, made
+//! What the viewer's tests share (2.0.0): a ladder case's run, made
 //! here into a temp folder, where the tests until 1.27.0 copied the packed
 //! run that `examples/ladders/` committed.  2.0.0's item 1 takes the packed
 //! copies out of the repository (the release's examples asset is built from
@@ -10,7 +10,7 @@
 //! (`involve_tendon::run`, as `chain.rs` runs its scene), its
 //! `trajectory.npz` and `tendon.npz` the output crate's writers', so every
 //! array of the two is the CLI's bit for bit, but `meta`, which names the
-//! scene by the path the run was given (measured at AN.2 against the
+//! scene by the path the run was given (measured at 2.0.0 against the
 //! committed `fourbar`, `twist_statics`, `drawer_slide` and
 //! `coupling_backlash` runs: every other member equal); the scene's members are packed as `involve pack`
 //! packs a loose scene (`involve_container::scene_members_of_file`); but the
@@ -104,7 +104,7 @@ pub fn case_isim(case: &str, dir: &Path) -> PathBuf {
     file
 }
 
-/// A scene's text edited as its document (rung AN.6): the repository's
+/// A scene's text edited as its document (2.0.0): the repository's
 /// scenes are version 19 since then, written as `Scene::to_json` writes
 /// them (one item a line), so a test that changes one edits the document
 /// `edit` is given, not the text, and the result is written as the scene

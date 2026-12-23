@@ -1,11 +1,11 @@
-//! `free_body` (rung AC.7, goal-v1.19.0's item 4): each free body of the
+//! `free_body` (1.19.0, goal-v1.19.0's item 4): each free body of the
 //! tendon mode (`bodies[]` of kind `free` beside a `tendons` section, six
 //! coordinates, on the world: a free body with a `parent` is refused by the
 //! reader) judged from the scene alone, before any stroke is posed.
 //!
 //! - **WARN** a free body that nothing is on: no cord's node, no
 //!   spring's end, no force law's end (`forces[]`: a magnet, a
-//!   damper, a bumper; since rung AJ.6), no stop's or contact's face and no
+//!   damper, a bumper; since 1.23.1), no stop's or contact's face and no
 //!   pin or slot is on it, nor on any body it carries (a body whose chain
 //!   of `parent`s reaches it, whose joint passes such a force on to it).
 //!   Each of those is what puts a force on a free body; without one, its
@@ -49,7 +49,7 @@ pub fn check(scene: &Scene, found: &mut Findings) {
         touched.push(&s.body_a);
         touched.extend(s.body_b.as_deref());
     }
-    // rung AJ.6 (GitHub #30): a force law's ends, as a spring's (a load hung on a magnet)
+    // 1.23.1 (GitHub #30): a force law's ends, as a spring's (a load hung on a magnet)
     for f in &t.forces {
         touched.push(&f.body_a);
         touched.extend(f.body_b.as_deref());
@@ -91,7 +91,7 @@ pub fn check(scene: &Scene, found: &mut Findings) {
         if touched.iter().any(|n| carried_by(n, &b.name)) {
             continue;
         }
-        // what acts on it, in the rule's count; no prediction of the run (rung AJ.6)
+        // what acts on it, in the rule's count; no prediction of the run (1.23.1)
         let what = if gravity {
             "gravity and the scene's loads"
         } else {
@@ -150,7 +150,7 @@ mod tests {
         scene_with(to, "")
     }
 
-    /// Rung AC.7's `free_body`: a free part nothing reaches is one WARN on its body, named
+    /// 1.19.0's `free_body`: a free part nothing reaches is one WARN on its body, named
     /// `body Part: free`; a cord to the part, or to the ball it carries (whose joint passes
     /// the cord's pull on to it), holds it, and so does nothing else: the ball itself, not a
     /// free body, is never judged.
@@ -167,7 +167,7 @@ mod tests {
             (loose[0].level, loose[0].class, loose[0].region.as_str()),
             (Level::Warn, Class::FreeBody, "body Part: free")
         );
-        // rung AJ.6: what it counts and does not, and no prediction of the run
+        // 1.23.1: what it counts and does not, and no prediction of the run
         assert!(
             loose[0]
                 .reason
@@ -184,7 +184,7 @@ mod tests {
         assert!(found("Bob").is_empty());
     }
 
-    /// Rung AJ.6 (GitHub #30, triage 0034's `free.iscene`): a force law on the free part, or on
+    /// 1.23.1 (GitHub #30, triage 0034's `free.iscene`): a force law on the free part, or on
     /// the ball it carries, counts as on it, as a spring's end does: a load hung on a magnet is
     /// not warned.  The world's end alone (no `body_b`) is on no body.
     #[test]

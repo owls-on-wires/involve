@@ -89,7 +89,7 @@ pub fn read_head(path: &Path) -> Result<(Json, Vec<f64>), TrajectoryError> {
 }
 
 /// [`read_head`] of a trajectory held in memory (a container's member,
-/// rung V.1), `label` naming it in a message.
+/// 1.0.0), `label` naming it in a message.
 ///
 /// # Errors
 ///
@@ -112,7 +112,7 @@ fn read_head_of(src: &Src, path: &Path) -> Result<(Json, Vec<f64>), TrajectoryEr
     let mut z = open(src, path)?;
     check_version(path, &mut z)?;
     // a member's refusal names the member; the file is named here (rung
-    // V.5: "meta: dtype |O is not read here" said which array, not where)
+    // 1.0.0: "meta: dtype |O is not read here" said which array, not where)
     let named = |e: crate::npz::NpzError| TrajectoryError(format!("{}: {e}", path.display()));
     let meta = z.array("meta").map_err(named)?;
     let text = meta
@@ -200,9 +200,9 @@ pub struct TrajectoryView {
     pub nb: usize,
     /// Each cable's particle range `(start, end)` in the meta's order.
     pub cables: Vec<(usize, usize)>,
-    /// Whether each cable is closed, in the meta's order (rung AB.6,
+    /// Whether each cable is closed, in the meta's order (1.18.0,
     /// 1.18.0): its meta entry's `closed`, which the writer gives `true` on
-    /// a closed cord (a belt, rung AB.5) and leaves out on every other, so
+    /// a closed cord (a belt, 1.18.0) and leaves out on every other, so
     /// `false` where it is absent; a `closed` that is not a bool is
     /// refused by name when the file is opened.
     pub closed: Vec<bool>,
@@ -221,7 +221,7 @@ impl TrajectoryView {
         TrajectoryView::open_src(Src::File(path.to_path_buf()), path)
     }
 
-    /// Opens a trajectory held in memory (a container's member, rung V.1),
+    /// Opens a trajectory held in memory (a container's member, 1.0.0),
     /// `label` naming it in a message, as [`TrajectoryView::open`] opens a
     /// file.
     ///
@@ -250,7 +250,7 @@ impl TrajectoryView {
         let mut closed = Vec::new();
         if let Some(Json::Array(cs)) = meta.get("cables") {
             for (k, c) in cs.iter().enumerate() {
-                // rung AB.6: a closed cord's entry says so (`closed`: true, rung AB.5), any
+                // 1.18.0: a closed cord's entry says so (`closed`: true, 1.18.0), any
                 // other leaves the key out; a value of another type is the meta's error, named
                 closed.push(match c.get("closed") {
                     None => false,
@@ -278,7 +278,7 @@ impl TrajectoryView {
             }
         }
         // checked: the ranges are the meta's word, and a forged one must not
-        // overflow the sum (rung V.2); each range must lie within the total
+        // overflow the sum (1.0.0); each range must lie within the total
         let n = cables
             .iter()
             .try_fold(0usize, |acc, (s, e)| acc.checked_add(e.saturating_sub(*s)))
@@ -303,7 +303,7 @@ impl TrajectoryView {
         // shapes hold, read from their headers now: the frames are sized
         // from the meta's ranges (`record_bytes`) before a field is loaded,
         // so a meta that claims more particles than the file has must be
-        // refused here, by name (rung V.2's third pass: a forged
+        // refused here, by name (1.0.0's third pass: a forged
         // cables[0].end of 2^62 overflowed the record size).  A field that
         // is missing or whose header cannot be read is left to its own load
         // ([`TrajectoryView::field`]), which refuses it with its message.
@@ -341,7 +341,7 @@ impl TrajectoryView {
         self.t.len()
     }
 
-    /// The bytes the display fields take once loaded (rung V.5: reckoned
+    /// The bytes the display fields take once loaded (1.0.0: reckoned
     /// from the head before any is loaded): per frame, float32 positions,
     /// orientations and angles of the bodies, points and tensions of the
     /// cords, and a byte of contact state a point; saturating.
@@ -419,7 +419,7 @@ impl TrajectoryView {
             // np.ascontiguousarray(a, dtype=float32): round to nearest.
             // The dtype is float64 (checked above): each element straight
             // from its bytes, without a float64 copy of the whole field
-            // between (rung V.5: a field's load holds the member's bytes
+            // between (1.0.0: a field's load holds the member's bytes
             // and its float32 values, no more)
             if a.dtype != Dtype::F8 {
                 return Err(wrong_type());

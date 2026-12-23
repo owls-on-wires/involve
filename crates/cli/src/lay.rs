@@ -1,4 +1,4 @@
-//! `involve check --lay` (rung AK.11 of 1.25.0, the batch's item 9): the
+//! `involve check --lay` (1.25.0, the batch's item 9): the
 //! laid scene as text, so an agent, or anyone without a browser, inspects
 //! where the cords go before a run.
 //!
@@ -20,7 +20,7 @@
 //! (`involve_viewer::lay::laid`) is that polyline; `crates/involve/tests/
 //! lay.rs` holds both equalities for every docs example with a cord.
 //!
-//! **The springs** (rung AM.17, 1.27.0's item 9): each point spring
+//! **The springs** (1.27.0's item 9): each point spring
 //! (`springs[]` with two ends) and each force law
 //! (`forces[]`: a magnet, a damper, a bumper), in the model's
 //! order, which is `tendon.npz`'s `meta.springs` then `meta.forces`: its two
@@ -50,8 +50,8 @@ use involve_scene::json::{DumpOptions, Json, dumps};
 /// The keys `--json`'s document writes, at every level: the document's,
 /// a cord's, a node's, a segment's and a contact's.  The help names
 /// each (a unit test holds it to [`crate::help::CHECK`]).
-/// Rung AM.17 added `springs`, `kind` and `bodies` (a spring's), at the end.
-/// Rung AN.7 (2.0.0, format 2.0) renamed `cables` to `cords`, the scene's
+/// 1.27.0 added `springs`, `kind` and `bodies` (a spring's), at the end.
+/// 2.0.0 (2.0.0, format 2.0) renamed `cables` to `cords`, the scene's
 /// own list, and dropped `tendons` (true for every scene of version 19,
 /// which always has the model's lists).
 pub const KEYS: [&str; 17] = [
@@ -70,12 +70,12 @@ pub struct Node {
     /// point, marker, out-tangent point).
     pub places: Vec<V3>,
     /// A curved node's (a wrap's or a drum's) circle in the world at the
-    /// lay; `None` for an end or a via (rung AK.12: what `--lay-svg`
+    /// lay; `None` for an end or a via (1.25.0: what `--lay-svg`
     /// draws round the node).
     pub circle: Option<Ring>,
 }
 
-/// A curved node's circle in the world (rung AK.12): the same evaluation's
+/// A curved node's circle in the world (1.25.0): the same evaluation's
 /// centre and basis (`NodeWorld`'s `c`, `a`, `e1`, `e2`) and its radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ring {
@@ -125,7 +125,7 @@ pub struct Contact {
     pub gap: f64,
 }
 
-/// One point spring or force law at the lay (rung AM.17; module doc).
+/// One point spring or force law at the lay (1.27.0; module doc).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spring {
     /// Its name as the scene gives it.
@@ -155,7 +155,7 @@ pub struct Lay {
     /// The contacts, in `contacts` order.
     pub contacts: Vec<Contact>,
     /// The point springs, then the force laws, each in the scene's order
-    /// (rung AM.17).
+    /// (1.27.0).
     pub springs: Vec<Spring>,
 }
 
@@ -247,7 +247,7 @@ pub fn lay(sc: &Scene) -> Result<Lay, involve_tendon::Error> {
     })
 }
 
-/// The point springs and the force laws at the lay (rung AM.17; module
+/// The point springs and the force laws at the lay (1.27.0; module
 /// doc): each one's ends as the solver's `spring_ends` and `force_ends`
 /// place them, and its evaluation's length and force.
 ///
@@ -329,7 +329,7 @@ impl Lay {
     /// `--json`'s document: `scene`, `cords` (each
     /// `name`, `closed`, `nodes` (each `body`, `type`, `places`) and
     /// `segments` (each `length`, `rest`, `tension`)), `contacts` (each
-    /// `name`, `gap`) and `springs` (rung AM.17: each `name`, `kind`,
+    /// `name`, `gap`) and `springs` (1.27.0: each `name`, `kind`,
     /// `bodies` (the second null for the world), `places` (its two ends),
     /// `length`, `rest` (null for a magnet or a damper) and `tension`),
     /// every float in its shortest form that reads back to the same number.
@@ -417,7 +417,7 @@ impl Lay {
 
     /// The table: a block a cord (its nodes' places, a wrap's three named,
     /// then its segments), then the contacts, then the springs and force
-    /// laws (rung AM.17: each its kind, its two ends' bodies, its length,
+    /// laws (1.27.0: each its kind, its two ends' bodies, its length,
     /// rest length (`-` for none) and tension, then its two ends' places).
     #[must_use]
     pub fn table(&self, scene: &str) -> String {
@@ -492,11 +492,11 @@ impl Lay {
         s
     }
 
-    /// The table's springs section (rung AM.17): a row a spring or force
+    /// The table's springs section (1.27.0): a row a spring or force
     /// law (its kind, its two ends' bodies, its length, rest length, `-`
     /// for none, and tension), then its two ends' places; nothing without
     /// one.  The name and body columns are [`SPRING_COLUMN`] wide, or as
-    /// wide as their longest entry (rung AM.18, AM.17's verifier's note 3:
+    /// wide as their longest entry (1.27.0's verifier's note 3:
     /// a 31-character name pushed every later cell of its row out of
     /// line), so every row's cells stand under their headings.
     fn springs_table(&self, s: &mut String) {
@@ -556,11 +556,11 @@ impl Lay {
 }
 
 /// The springs section's name and body columns at their narrowest
-/// (characters): rung AM.17's width, which every scene's names it was
+/// (characters): 1.27.0's width, which every scene's names it was
 /// tried on fit.
 const SPRING_COLUMN: usize = 16;
 
-/// The three views `--lay-svg` draws (rung AK.12), third-angle as a
+/// The three views `--lay-svg` draws (1.25.0), third-angle as a
 /// drawing office lays them: each its name, the world axis drawn across
 /// (to the right) and the one drawn up.  Front looks along +y, top down
 /// -z, the right side along -x.
@@ -582,13 +582,13 @@ const BAND: f64 = 0.12;
 /// bounds the label's run, and the label is written `textLength` long,
 /// its characters at this advance, so every renderer draws it that long.
 /// Its font is sized so that length fits its own view's width (rung
-/// AK.13b, AK.12's verifier's note 1: sized to the whole lay, 5-drum's
+/// 1.25.0's verifier's note 1: sized to the whole lay, 5-drum's
 /// narrow front view's label ran over the side view's and the top's off
 /// the page).
 const GLYPH: f64 = 0.6;
 
 /// The smallest font a label is drawn at, in the picture's own pixels
-/// (shown at its `width` and `height`) (rung AL.13): at CSS's 96 px to the
+/// (shown at its `width` and `height`) (1.26.0): at CSS's 96 px to the
 /// inch, 10 px is 10 * 72 / 96 = 7.5 pt, about the smallest type set to be
 /// read (a footnote's 7-8 pt).  Sized only to its view, 5-drum's side
 /// label was drawn at about 7 px (`each_views_label_fits_its_view`'s
@@ -716,7 +716,7 @@ impl Frame {
 }
 
 /// A view's labels, longest first: "front: x across, z up (m)", then
-/// "front: x, z up (m)", then "front (m)" (rung AL.13: a view too narrow
+/// "front: x, z up (m)", then "front (m)" (1.26.0: a view too narrow
 /// for the first at [`LABEL_FLOOR_PX`] takes the next; the view's axes
 /// are its group's `data-across` and `data-up` whichever is written).
 #[must_use]
@@ -731,7 +731,7 @@ pub fn labels(name: &str, h: usize, v: usize) -> [String; 3] {
 /// A view's label, its font size and its run (m): the longest of
 /// [`labels`] whose font, 0.45 of the band or less so that its characters
 /// at [`GLYPH`] ems each fit `width` (its view's), is at least
-/// [`LABEL_FLOOR_PX`] at `shown` pixels a metre (rung AL.13).  The last
+/// [`LABEL_FLOOR_PX`] at `shown` pixels a metre (1.26.0).  The last
 /// always is (`every_views_shortest_label_fits_at_the_floor`); were it
 /// not, it is taken at the size that fits.
 #[expect(
@@ -766,9 +766,9 @@ fn shown(page_w: f64, page_h: f64, px: f64) -> f64 {
 }
 
 impl Lay {
-    /// `--lay-svg`'s picture (rung AK.12): the cords' polylines through
+    /// `--lay-svg`'s picture (1.25.0): the cords' polylines through
     /// their places (a closed cord's first again at its end) and their
-    /// curved nodes' circles, and (rung AM.17) each spring's and force
+    /// curved nodes' circles, and (1.27.0) each spring's and force
     /// law's `<line>` between its ends (`data-spring`, its index in
     /// `springs`), in three orthographic views at one scale,
     /// third-angle (the top view above the front, the side to its right).
@@ -969,7 +969,7 @@ fn circle(s: &mut String, (ci, k): (usize, usize), ring: &Ring, (h, v): (usize, 
     );
 }
 
-/// A spring's or a force law's stroke and dash (rung AM.17): a spring
+/// A spring's or a force law's stroke and dash (1.27.0): a spring
 /// and a bumper (elastic) in one colour, dashed as a coil is drawn; a
 /// magnet and a damper each in its own, solid; colours apart from the
 /// cords' blue and the circles' grey.
@@ -983,7 +983,7 @@ fn spring_style(kind: &str) -> (&'static str, &'static str) {
 
 /// One spring or force law (the lay's `i`th) in a view whose across and up
 /// axes are `h` and `v`: the `<line>` between its two ends, round-capped so
-/// one seen end-on is still a dot (rung AM.17).
+/// one seen end-on is still a dot (1.27.0).
 fn spring(s: &mut String, i: usize, sp: &Spring, (h, v): (usize, usize)) {
     let (stroke, dash) = spring_style(&sp.kind);
     let [from, to] = sp.places;
@@ -1006,7 +1006,7 @@ fn spring(s: &mut String, i: usize, sp: &Spring, (h, v): (usize, usize)) {
 /// under `json` the document) and 0, or the model's refusal on `err`
 /// with `involve run`'s status for it (65 the scene, 1 a lay that fails
 /// as a run's first evaluation would).  With `svg` (`--lay-svg FILE`,
-/// rung AK.12) the picture is written to FILE whole first; a picture not
+/// 1.25.0) the picture is written to FILE whole first; a picture not
 /// written is 74 with nothing on `out`.
 pub fn print(
     sc: &Scene,
@@ -1060,7 +1060,7 @@ mod tests {
     use super::*;
 
     /// Every view's shortest label fits its view at [`LABEL_FLOOR_PX`]
-    /// in the narrowest view a lay can have (rung AL.13), so no label is
+    /// in the narrowest view a lay can have (1.26.0), so no label is
     /// drawn below the floor: with the largest extent 1, a view is at
     /// least its two pads wide (`2 PAD`) and the page at most two bands
     /// and two padded extents long (`2 BAND + 2 (1 + 2 PAD)`, its height;
@@ -1087,7 +1087,7 @@ mod tests {
     }
 
     /// A long spring name or body widens its column, so every row's
-    /// cells stand under their headings (rung AM.18, AM.17's verifier's
+    /// cells stand under their headings (1.27.0's verifier's
     /// note 3); names within [`SPRING_COLUMN`] keep its width.
     #[test]
     fn a_long_spring_name_widens_its_column() {

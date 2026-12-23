@@ -1,4 +1,4 @@
-//! The viewer reading trajectories other tools wrote (rung V.5, 1.0.0):
+//! The viewer reading trajectories other tools wrote (1.0.0):
 //! the npz files under `tests/fixtures/npz_variants/`, each the smoke subset's
 //! `T1/faults/trajectory.npz` written again by NumPy or Python's zipfile
 //! another way (`variants.json` says how; `make.py` made them once, by

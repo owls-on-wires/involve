@@ -4,7 +4,7 @@
 //! HEAD`), with `-dirty` after it when a tracked file of the sources the
 //! binary is built from (`crates/`, the workspace's `Cargo.toml` and
 //! `Cargo.lock`, the web app's `ui/src/`) differs from that commit (rung
-//! S.2, S.1's verifier's fault 4: S.1's golden digests named the commit
+//! 1.3.0's verifier's fault 4: 1.3.0's golden digests named the commit
 //! before the change they were written with, as clean).  A build from a
 //! source tarball, or a CI job that wants to name the commit itself, sets
 //! `INVOLVE_GIT_COMMIT`, which wins; with neither the binary says "unknown".

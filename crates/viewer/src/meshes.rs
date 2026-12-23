@@ -17,7 +17,7 @@
 //! A mesh over the request's face budget is decimated by quadric edge
 //! collapse ([`crate::decimate`]); the Python server uses VTK's
 //! `vtkQuadricDecimation` there, and the two need not pick the same
-//! collapses (rung R.7, 0.2.0: the same budget, a Hausdorff distance no
+//! collapses (0.2.0: the same budget, a Hausdorff distance no
 //! worse).  The result is cached in memory, and on disk when the server has
 //! a cache folder, keyed on the STL's real path, size, mtime and the budget,
 //! so a re-exported mesh is never served stale.
@@ -95,7 +95,7 @@ pub fn stl_face_count(path: &Path) -> Result<usize, MeshError> {
 }
 
 /// [`stl_face_count`] of an STL held in memory (a container's member,
-/// rung V.1), `label` naming it in a message.
+/// 1.0.0), `label` naming it in a message.
 ///
 /// # Errors
 ///
@@ -155,7 +155,7 @@ pub fn read_stl(path: &Path) -> Result<TriMesh, MeshError> {
 }
 
 /// [`read_stl`] of an STL's bytes (a file's, or a container's member read
-/// into memory, rung V.1), `path` naming it in a message.
+/// into memory, 1.0.0), `path` naming it in a message.
 ///
 /// # Errors
 ///
@@ -185,7 +185,7 @@ pub fn read_stl_bytes(bytes: &[u8], path: &Path) -> Result<TriMesh, MeshError> {
         }
         None => ascii_triangles(path, bytes)?,
     };
-    // rung V.3's rules, as the scene's reader has them: a mesh is facets,
+    // 1.0.0's rules, as the scene's reader has them: a mesh is facets,
     // each corner a finite point (NaN would weld, decimate and reach the
     // app as a vertex nowhere)
     if tri.is_empty() {
@@ -339,7 +339,7 @@ fn fnv64(s: &str) -> u64 {
     h
 }
 
-/// The magic of an entry of the disk cache (rung V.5):
+/// The magic of an entry of the disk cache (1.0.0):
 ///
 /// ```text
 /// entry := "IVC1"  u8 sha256[32]  u32 key_len  key[key_len]  IVM1 mesh
@@ -411,7 +411,7 @@ pub fn read_entry(bytes: &[u8], key: &str) -> Entry {
     Entry::Mesh(ivm.to_vec())
 }
 
-/// How the decimations are bounded (rung V.5; `involve serve
+/// How the decimations are bounded (1.0.0; `involve serve
 /// --decimate-jobs`).  A decimation is the one answer that may take
 /// seconds (the 0.2 M-face drum of the L5 cycle takes about 35 s to 50,000
 /// faces on this machine), so it is exempt from the server's per-request
@@ -437,7 +437,7 @@ pub struct Decimation {
 }
 
 /// Faces a decimation's state holds per face of its mesh, measured (rung
-/// V.5: the drum, 218,763 faces, peaked at about 100 MB): for the record
+/// 1.0.0: the drum, 218,763 faces, peaked at about 100 MB): for the record
 /// and [`Decimation::faces`]' default.
 pub const BYTES_PER_FACE: usize = 460;
 
@@ -651,7 +651,7 @@ pub const RETRY_AFTER_FULL: u64 = 5;
 /// are long ones.
 pub const RETRY_AFTER_WAITED: u64 = 30;
 
-/// What the cache and the gate hold now, for `/api/status` (rung V.5).
+/// What the cache and the gate hold now, for `/api/status` (1.0.0).
 #[derive(Clone, Debug)]
 pub struct CacheStatus {
     /// Levels held in memory, and their bytes.
@@ -791,7 +791,7 @@ impl MeshCache {
         Ok(self.serve(&k, &what, budget, st.len(), || read_stl(path)))
     }
 
-    /// [`MeshCache::mesh_bytes`] of a container's member (rung V.1): the
+    /// [`MeshCache::mesh_bytes`] of a container's member (1.0.0): the
     /// container at `file` (under a root: it is a run the index found),
     /// the member `name` of `size` bytes, its bytes read by `bytes` only
     /// when no cache has the level.  Keyed on the container's real path,
@@ -915,7 +915,7 @@ impl MeshCache {
             return Ok((b, n));
         }
         // read whole into memory below: bounded first by the size the file
-        // system or the zip's directory gives (rung V.5)
+        // system or the zip's directory gives (1.0.0)
         if size > crate::config::STL_BYTES_MAX {
             return Err(MeshError(format!(
                 "{what}: an STL of {size} bytes: more than the {} the server reads",
@@ -965,7 +965,7 @@ impl MeshCache {
     }
 }
 
-/// The hidden test hook `INVOLVE_TEST_PAUSE_IN_CACHE_WRITE` (rung V.5, as
+/// The hidden test hook `INVOLVE_TEST_PAUSE_IN_CACHE_WRITE` (1.0.0, as
 /// `involve run`'s `INVOLVE_TEST_PAUSE_IN_WRITE`): set, a cache entry's
 /// write holds after its first half until the process is killed (two
 /// minutes at most), having said so on stderr - the test of a kill
@@ -1027,7 +1027,7 @@ mod tests {
         assert_eq!(decode(&b).unwrap(), (v, f));
     }
 
-    /// Rung V.3: the viewer's reader refuses what the scene's does - no
+    /// 1.0.0: the viewer's reader refuses what the scene's does - no
     /// facets, a corner not finite or past `MAX_COORDINATE` (the
     /// `viewer_mesh` target: 1e35 made a decimation take 10 s) - naming
     /// the file.
@@ -1066,7 +1066,7 @@ mod tests {
         }
     }
 
-    // ---- rung V.5: the decimation gate and the cache's integrity ----
+    // ---- 1.0.0: the decimation gate and the cache's integrity ----
 
     /// A grid of `n` x `n` squares, two faces each: a mesh to decimate.
     fn grid(n: u32) -> TriMesh {

@@ -1,16 +1,16 @@
-//! A scene's screws and joint springs in the viewer (rung X.6, 1.14.0,
+//! A scene's screws and joint springs in the viewer (1.14.0,
 //! goal-v1.14.0's item 6, its server half): `/api/nodes?screws=1` and
 //! `&joint_springs=1`, `/api/turns?screws=1` and `&joint_springs=1`, and
 //! the summary's `kind_colours`, as `pins.rs` holds the pins.
 //!
-//! The scenes are the ladder's (`tests/cases/`, X.1): `screw_lift` (a
+//! The scenes are the ladder's (`tests/cases/`, 1.14.0): `screw_lift` (a
 //! motor lifting a nut on a right-hand lead screw through its thread's
 //! friction), run a quarter of its duration with a joint spring of its own
 //! added on the screw (`lift_spring`, so one run holds both kinds, in their
 //! order), and `torsion_lid` (a lid on a hinge with a torsion spring and
 //! its damper, its rest given).  The test runs each with the tendon mode
 //! and writes trajectory.npz and tendon.npz with the run's own writers
-//! beside a copy of the scene (X.5's `screw_turn` and `screw_torque` named
+//! beside a copy of the scene (1.14.0's `screw_turn` and `screw_torque` named
 //! by `meta.screws`, `joint_spring_moment` and `joint_spring_q` by
 //! `meta.joint_springs`).
 //!
@@ -358,7 +358,7 @@ fn a_screw_scene_alone_and_its_run_answer_the_same_screws_and_joint_springs() {
 #[test]
 fn a_turned_screws_axis_is_its_own_frames() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    // the document edited (rung AN.6: the scene is version 19, each body
+    // the document edited (2.0.0: the scene is version 19, each body
     // written with its `quaternion`, `joints` a top-level section)
     let scene = common::edited(&ladder("screw_lift"), |doc| {
         let nut = "bodies.Nut";
@@ -648,14 +648,14 @@ fn a_scene_and_a_run_without_a_screw_or_joint_spring_answer_what_they_did() {
 /// `kind_colours` on a screw's scene lists every kind of [`KIND_COLOURS`]
 /// up to the screw in its order, the screw last, and the screw body's
 /// `colour` is the screw's; on a scene without one (the lid's) it lists
-/// every kind but the screw, as every answer before rung X.6 did.  (The
-/// kinds after the screw, rung AC.8's joints of more than one coordinate,
+/// every kind but the screw, as every answer before 1.14.0 did.  (The
+/// kinds after the screw, 1.19.0's joints of more than one coordinate,
 /// are listed only in a scene with one: `coords.rs` holds them.)
 #[test]
 fn kind_colours_gains_the_screw_only_in_a_scene_with_one() {
     // every kind up to and including the screw, found by its name rather
-    // than stopped at the kind after it (AC.8's verifier's minor note 5,
-    // rung AC.11): a kind added after the screw cannot shift it
+    // than stopped at the kind after it (1.19.0's verifier's minor note 5,
+    // 1.19.0): a kind added after the screw cannot shift it
     let screw_at = KIND_COLOURS
         .iter()
         .position(|(k, _)| *k == "screw")
@@ -778,9 +778,9 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
     }
     // the lid's scene with its spring taken out beside its run: the file
     // has a joint spring the scene does not
-    // (taken out of the document: rung AN.6's version 19, `springs` a
+    // (taken out of the document: 2.0.0's version 19, `springs` a
     // top-level section).  The lid's scene had a stay beside its spring
-    // until rung AN.6, which `involve migrate` dropped; a scene of bodies
+    // until 2.0.0, which `involve migrate` dropped; a scene of bodies
     // alone is refused (nothing to run), so a load of no force on the lid
     // stands in for it, the scene still with no joint spring.
     let none = common::edited(&ladder("torsion_lid"), |doc| {
@@ -845,7 +845,7 @@ fn the_nodes_answers_hold_to_their_cap_at_its_edge() {
 }
 
 /// The ladder's runs packed (`screw_lift.isim` and `torsion_lid.isim`, rung
-/// X.5's files; since rung AN.2 run here from their cases into a temp folder,
+/// 1.14.0's files; since 2.0.0 run here from their cases into a temp folder,
 /// `common::case_isim`), served from their containers:
 /// each series its member tendon.npz's columns bit for bit.
 #[test]

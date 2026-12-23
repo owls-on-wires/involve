@@ -201,7 +201,7 @@ pub struct EventsError(pub String);
 
 /// `read_events`: the rows of events.csv as the `/api/events` list.
 ///
-/// `cords` (rung M.4a, `/api/events?cords=1`): the scene's tendon cords'
+/// `cords` (1.2.0, `/api/events?cords=1`): the scene's tendon cords'
 /// names.  Given, each event gains a last field, `cord`: the first part of
 /// `where` that names one of them, or null.  A tendon run's cords are not
 /// the scene's top-level `cables`, so its events' `cable` is null (the
@@ -325,7 +325,7 @@ mod tests {
         );
     }
 
-    /// Rung V.3: a bad row is refused naming the row and the field.
+    /// 1.0.0: a bad row is refused naming the row and the field.
     #[test]
     fn a_bad_row_is_refused_by_row() {
         let cases = [
@@ -352,7 +352,7 @@ mod tests {
         }
     }
 
-    /// Rung M.4a: `cords` adds each event's tendon cord as the last field,
+    /// 1.2.0: `cords` adds each event's tendon cord as the last field,
     /// found among `where`'s parts; the fields before it are the answer
     /// without it, byte for byte.
     #[test]

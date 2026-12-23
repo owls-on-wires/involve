@@ -1,4 +1,4 @@
-//! The viewer on one-file runs (rung V.1, 1.0.0): every response for a
+//! The viewer on one-file runs (1.0.0): every response for a
 //! run served from its `.isim` is the response for the same run served
 //! from its folder, the run id aside.
 //!

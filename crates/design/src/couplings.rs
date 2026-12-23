@@ -1,4 +1,4 @@
-//! `coupling` (rung U.5, 1.12.0's item 4): each coupling of
+//! `coupling` (1.12.0's item 4): each coupling of
 //! `couplings[]` judged as a mesh of two parts, from the scene
 //! alone, before any stroke is posed (a rack the model refuses leaves no
 //! tendon model to pose, so the stroke's classes would not see it):
@@ -40,7 +40,7 @@ use involve_scene::{Kind, Scene};
 use crate::{Class, Finding, Findings, Level, deg};
 
 /// The efficiency at or under which a mesh cannot be driven back: the
-/// loss row's back share `2 - 1 / eta` (U.0's section 5) is zero there.
+/// loss row's back share `2 - 1 / eta` (1.12.0's section 5) is zero there.
 /// Derived from the share, not typed: the root of `2 - 1 / eta = 0`.
 #[must_use]
 pub fn self_locking(efficiency: f64) -> bool {

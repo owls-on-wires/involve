@@ -12,35 +12,35 @@
 //! - `cable_overload`: a segment's tension over the cord's breaking load
 //!   over its safety factor.
 //! - `joint_past_stop`: a stop's gap below `-STOP_PAST`.
-//! - `contact_close`, `contact_open` and `contact_past` (rung Y.6,
+//! - `contact_close`, `contact_open` and `contact_past` (1.15.0,
 //!   goal-v1.15.0's item 4): a contact's normal force rising above zero and
 //!   falling back to it, once a spell each, and its gap below `-STOP_PAST`
 //!   as a stop's; on its `body_a` (`RouteMonitor`'s `contacts`).
-//! - `law_open`, `law_close` and `law_past` (rung Z.5, goal-v1.16.0's
+//! - `law_open`, `law_close` and `law_past` (1.16.0, goal-v1.16.0's
 //!   item 4): a law's follower lifting off its table and landing back on
 //!   it, once a spell each, found at the step by the solver
 //!   (`Solver::law_watch`) and written at the step's time, a close with the
 //!   `tooth` it landed on; and its gap below `-STOP_PAST` as a stop's; on
 //!   its `body_b` (`RouteMonitor`'s `laws`).
-//! - `twist_slack` (rung J.3, 1.9.0): a twisted segment's helix shorter
+//! - `twist_slack` (1.9.0): a twisted segment's helix shorter
 //!   than its rest length (the fabric bunching: its strain below zero, so
 //!   a cord laid at rest is not slack at its lay), one event a spell, on
 //!   its cable and its first node's body, with `segment`, `length`, `rest`
-//!   and `slack` (m, rest less length).  Since rung K.6 (1.10.0) each
+//!   and `slack` (m, rest less length).  Since 1.10.0 each
 //!   segment of a sleeve too (a cord over runners), its `segment` the
 //!   segment's index in the route and its body the segment's first
 //!   node's, one key a segment.
-//! - `runner_end` (rung K.6, 1.10.0's item 5): a runner at its track's
+//! - `runner_end` (1.10.0's item 5): a runner at its track's
 //!   end, `z0` or `z1` of its guide, where the end carries the rest of the
 //!   force along the axis; one event a spell, on its cable and its guide's
 //!   body, with `node`, `runner` (`cord:k:body:guide`, `meta.runners`'s
 //!   name), `end` (`z0` or `z1`), `z` (m), `friction` and `normal` (N).
 //!   At the end is within `involve_tendon::run::runner_end_tol` of it
 //!   (`involve_tendon::run::runner_end`).
-//! - `coupling_band` (rung U.5, 1.12.0's item 4): a coupling's teeth
+//! - `coupling_band` (1.12.0's item 4): a coupling's teeth
 //!   come to the far edge of its backlash's band, the one opposite the edge
 //!   they last stood at (`involve_tendon::run::coupling_edge`, within
-//!   `newton_tol` times the coupling's own row's gam since rung AI.6): one event a
+//!   `newton_tol` times the coupling's own row's gam since 1.24.0): one event a
 //!   crossing of the dead band, a reversal that takes the slack up the
 //!   other way.  The first edge reached from the lay (the band is centred
 //!   there) is no crossing, and a coupling with no backlash has no band
@@ -49,7 +49,7 @@
 //!   `d` (b's units) and `force` (the multiplier, N or N m on b).  Judged
 //!   at the output frames, as every event here: a reversal and its return
 //!   within one frame's interval are not seen.
-//! - `loop_singular` (rung W.4, 1.13.0's item 5): a closed loop (the pins
+//! - `loop_singular` (1.13.0's item 5): a closed loop (the pins
 //!   and slots joined by a coordinate their rows read) at a singular pose,
 //!   its rows' least singular value over its free coordinates, scaled, under
 //!   its `sigma_s` = sqrt(`eps_p` / L), or the step's Newton direction
@@ -61,18 +61,18 @@
 //!   loop's `body_a`, its values `pins` (the loop's pins' and slots' names,
 //!   `|`-joined, the model's order), `sigma`, `bound` (`sigma_s`) and
 //!   `least_norm` (True when the step took a least-norm direction).
-//! - `spring_travel` (rung E.3, 1.6.0): a spring's length beyond its
+//! - `spring_travel` (1.6.0): a spring's length beyond its
 //!   travel, under its `min_length` or over its `max_length`
 //!   (`involve_scene::tendons::beyond_travel`, the design check's rule):
 //!   the model does not hold a spring to its travel, so the run goes on and
 //!   says when it left it.  On the spring's first body, its values `spring`
 //!   (its name), `length`, `min_length` and `max_length` (m; None where the
-//!   scene gives no end).  Since rung X.5 (1.14.0's item 5) a joint spring
+//!   scene gives no end).  Since 1.14.0 (1.14.0's item 5) a joint spring
 //!   too: its deflection from its rest, |q - q0|, over its `max_deflection`
 //!   ([`joint_beyond_travel`]; NaN beyond it), once a spell, on its joint's
 //!   body, its values `spring` (its name), `q` (rad or m), `deflection` (q -
 //!   q0) and `max_deflection`.
-//! - `magnet_release` and `bumper_strike` (rung AD.5, goal-v1.20.0's item 4;
+//! - `magnet_release` and `bumper_strike` (1.20.0, goal-v1.20.0's item 4;
 //!   the owner's ruling 6 (a)): a magnet's pull falling under
 //!   [`MAGNET_RELEASE_SHARE`] of its F0 (its pull at no gap; a table's first
 //!   force) from at or above it, once a spell, re-armed when it is back at or
@@ -83,12 +83,12 @@
 //!   setting the state without an event (a magnet laid under the share is not
 //!   armed, a bumper laid pressed did not strike), so a spell or a closing
 //!   shorter than an output interval is not seen.
-//! - `route_run_out` (rung S.1, 1.3.0's item 3): a segment that ran out,
+//! - `route_run_out` (1.3.0's item 3): a segment that ran out,
 //!   its span through zero length or the step failing with it within one
 //!   step of zero ([`involve_tendon::RunOut`]).  Found by the solver at the
 //!   step it happens, not at a frame: the run stops there, and the event
 //!   is the run's last ([`RouteMonitor::ran_out`]).
-//! - `motor_stall` and `motor_current` (rung S.3, 1.3.0's item 6): a
+//! - `motor_stall` and `motor_current` (1.3.0's item 6): a
 //!   motor stalled for its `stall_window`, its current over its limit
 //!   ([`crate::motor`]), checked at every frame with the rest.
 //! - `route_through_body`: a span's centre line more than
@@ -96,7 +96,7 @@
 //!   span's own ends in the body it starts or ends on excepted.  Checked
 //!   every `settings.route_interval` s of the run (every frame by default),
 //!   at its first frame and at its last; each span against each body's mesh
-//!   in the body's own frame (`_through`).  A twisted segment (rung J.3) is
+//!   in the body's own frame (`_through`).  A twisted segment (1.9.0) is
 //!   judged along its fibre's helix, piece by piece, not its chord.
 //!
 //! Edge-triggered: an event is recorded when its condition starts to hold
@@ -126,7 +126,7 @@ use crate::motor::MotorMonitor;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Key {
     /// ("unwrap", cable, node): a wrap's or a drum's.  The cables and
-    /// bodies are named by their indices in the model (rung AL.9: a name
+    /// bodies are named by their indices in the model (1.26.0: a name
     /// cloned into a key at every frame was a block a key; the names are
     /// unique, the scene's check, so an index is the same identity).
     Unwrap(usize, usize),
@@ -136,24 +136,24 @@ enum Key {
     Over(usize, usize),
     /// ("stop", stop index).
     Stop(usize),
-    /// A spring beyond its travel (rung E.3), by its index.
+    /// A spring beyond its travel (1.6.0), by its index.
     Spring(usize),
-    /// A joint spring beyond its travel (rung X.5), by its index in the
+    /// A joint spring beyond its travel (1.14.0), by its index in the
     /// model's joint springs.
     JointSpring(usize),
     /// ("through", cable, segment, body).
     Through(usize, usize, usize),
-    /// A twisted segment slack (rung J.3), by its cable and segment.
+    /// A twisted segment slack (1.9.0), by its cable and segment.
     TwistSlack(usize, usize),
-    /// A runner at its track's end (rung K.6), by its cable and node.
+    /// A runner at its track's end (1.10.0), by its cable and node.
     RunnerEnd(usize, usize),
-    /// A contact past its gap (rung Y.6, `contact_past`), by its index in
+    /// A contact past its gap (1.15.0, `contact_past`), by its index in
     /// the model's contacts.
     ContactPast(usize),
-    /// A law past its gap (rung Z.5, `law_past`), by its index in the
+    /// A law past its gap (1.16.0, `law_past`), by its index in the
     /// model's laws.
     LawPast(usize),
-    /// A closed cord's node slipping over its pulley (rung AB.5,
+    /// A closed cord's node slipping over its pulley (1.18.0,
     /// `route_slip`), by its cable and node.
     Slip(usize, usize),
 }
@@ -165,7 +165,7 @@ enum Key {
 /// closed form, is never armed, and so never released.
 pub const MAGNET_RELEASE_SHARE: f64 = 0.5;
 
-/// A force law's state between two frames (rung AD.5), for its events.
+/// A force law's state between two frames (1.20.0), for its events.
 #[derive(Clone, Copy, Debug, Default)]
 struct ForceState {
     /// A magnet's pull at or above [`MAGNET_RELEASE_SHARE`] of its F0 at the
@@ -178,7 +178,7 @@ struct ForceState {
     closing: f64,
 }
 
-/// One contact as the route monitor reads it at a frame (rung AF.2): its
+/// One contact as the route monitor reads it at a frame (1.21.1): its
 /// name, its `body_a`'s name, its gap (m), its normal force (N) and the size
 /// of its friction vector (N).
 struct ContactAt<'a> {
@@ -200,7 +200,7 @@ pub struct RouteMonitor {
     /// Each body's mesh (its own frame), by body index, for the bodies
     /// that have one on disk.
     meshes: Vec<(usize, MeshQuery)>,
-    /// Each mesh's kept candidate lists (rung AL.9), one a row position of
+    /// Each mesh's kept candidate lists (1.26.0), one a row position of
     /// the route check's spans, kept from one check to the next.
     kept: Vec<Vec<KeptFaces>>,
     t_route: Option<f64>,
@@ -209,38 +209,38 @@ pub struct RouteMonitor {
     /// Seconds spent in the span checks (summary.md's "s CPU": one thread,
     /// so its wall time is its CPU time).
     pub cpu: f64,
-    /// The motor monitors (`motor_stall`, `motor_current`; rung S.3),
+    /// The motor monitors (`motor_stall`, `motor_current`; 1.3.0),
     /// checked with the route's events at every frame.
     motors: MotorMonitor,
-    /// Each coupling's band edge its teeth last stood at (rung U.5,
+    /// Each coupling's band edge its teeth last stood at (1.12.0,
     /// `coupling_band`: 1 the upper, -1 the lower), None before the first;
     /// empty until a frame of a model with a coupling.
     band: Vec<Option<i8>>,
-    /// How many of the solver's loop spells (rung W.4,
+    /// How many of the solver's loop spells (1.13.0,
     /// `LoopWatch::spells`) are events already.
     loop_seen: usize,
-    /// How many of the solver's law spells (rung Z.5,
+    /// How many of the solver's law spells (1.16.0,
     /// `LawWatch::spells`) are events already.
     law_seen: usize,
-    /// Each joint spring's `max_deflection` by its name (rung X.5), from
+    /// Each joint spring's `max_deflection` by its name (1.14.0), from
     /// the scene: the model's `JointSpring` carries its law, not its
     /// travel, which only this monitor and the design check judge.  Empty
     /// for a scene with no joint spring that gives one.
     joint_travel: BTreeMap<String, f64>,
-    /// Each contact closed at the last frame (rung Y.6: its normal force
-    /// above the solver's zero, since rung AM.13
-    /// `involve_tendon::Solver::contact_zero`, rung AF.2's
+    /// Each contact closed at the last frame (1.15.0: its normal force
+    /// above the solver's zero, since 1.27.0
+    /// `involve_tendon::Solver::contact_zero`, 1.21.1's
     /// `contact_force_tol` before it), the model's order; empty until a
     /// frame of a model with a contact, and every contact open before its
     /// first frame.
     closed: Vec<bool>,
-    /// Each force law's state (rung AD.5: `magnet_release`, `bumper_strike`),
+    /// Each force law's state (1.20.0: `magnet_release`, `bumper_strike`),
     /// the model's order; empty until a frame of a model with one.
     forces: Vec<ForceState>,
 }
 
 /// Whether a joint spring's deflection from its rest, `q - q0`, is beyond
-/// its travel `max_deflection` (rung X.5; the owner's ruling 9 (a)): its
+/// its travel `max_deflection` (1.14.0; the owner's ruling 9 (a)): its
 /// size over it, at it within; NaN beyond it, as [`involve_scene::tendons::beyond_travel`]
 /// holds a NaN length beyond a point spring's.
 #[must_use]
@@ -278,7 +278,7 @@ impl RouteMonitor {
         let route_check = sc.tendons.as_ref().is_none_or(|t| t.settings.route_check);
         if route_check {
             for (i, b) in sc.bodies.iter().enumerate() {
-                // a file, or a container's member read from memory (rung V.1)
+                // a file, or a container's member read from memory (1.0.0)
                 if !sc.mesh_exists(b) {
                     continue;
                 }
@@ -325,7 +325,7 @@ impl RouteMonitor {
         body: Option<&str>,
         detail: impl FnOnce() -> Vec<(&'static str, Value)>,
     ) {
-        // the detail is made only for an event (rung AL.9: made at every
+        // the detail is made only for an event (1.26.0: made at every
         // frame for every key, it was 335 k of mk2's 4.71 M blocks)
         if on && !self.active.contains(&key) {
             self.events.push(Event {
@@ -346,7 +346,7 @@ impl RouteMonitor {
         }
     }
 
-    /// The contacts' events at one frame (rung Y.6; goal-v1.15.0's item 4),
+    /// The contacts' events at one frame (1.15.0; goal-v1.15.0's item 4),
     /// each on the contact's `body_a` (the convex patch's body: the point's,
     /// as `joint_past_stop` is on the stop's `body_b`, its point's):
     ///
@@ -363,7 +363,7 @@ impl RouteMonitor {
     /// - `contact_past`: its gap below `-STOP_PAST`, the limits'
     ///   `solver.stop_past`, edge-triggered as `joint_past_stop`.  Values:
     ///   `contact`, `gap`.  A pair open by its behind flag reads its column,
-    ///   which is never past (Y.0's section 10).
+    ///   which is never past (1.15.0's section 10).
     ///
     /// Judged at the output frames, as every event here: a spell shorter
     /// than an output interval is not seen.
@@ -406,14 +406,14 @@ impl RouteMonitor {
     }
 
     /// Contact `k`'s `contact_close` or `contact_open` at a frame, if its
-    /// spell changed (rung Y.6; the rule rung AF.2's, 1.21.1's item 1): closed
+    /// spell changed (1.15.0; the rule 1.21.1's, 1.21.1's item 1): closed
     /// is its normal force above `zero`, the solver's zero for it at the
-    /// frame ([`involve_tendon::Solver::contact_zero`]): until rung AM.13
+    /// frame ([`involve_tendon::Solver::contact_zero`]): until 1.27.0
     /// [`involve_tendon::solver::contact_force_tol`] of the run's
     /// `newton_tol`, the force an open contact's converged row is zero to
     /// (`newton_tol / CONTACT_OPEN_SCALE`), not above 0, which read the
     /// solver's zero (3.7e-20 N in issue 0011, its gap open by 17.6 mm) as a
-    /// close and wrote a spurious pair a frame apart; since AM.13 (GitHub
+    /// close and wrote a spurious pair a frame apart; since 1.27.0 (GitHub
     /// #42) the force the step's rate resolution puts through the touch,
     /// `law_reach(newton_tol, gam) / gam`, never under that, so a touch
     /// carrying only the step's rate noise (#42's pad, 3.95e-8 N over a 1e-8
@@ -449,7 +449,7 @@ impl RouteMonitor {
         self.closed[k] = closed;
     }
 
-    /// The force laws' events at one frame (rung AD.5; goal-v1.20.0's item
+    /// The force laws' events at one frame (1.20.0; goal-v1.20.0's item
     /// 4), each on the law's `body_a`, as `spring_travel` is on a spring's:
     ///
     /// - `magnet_release`: a magnet's pull P = F(L) falling under
@@ -521,19 +521,19 @@ impl RouteMonitor {
         }
     }
 
-    /// The laws' spells since the last call as events (rung Z.5;
+    /// The laws' spells since the last call as events (1.16.0;
     /// goal-v1.16.0's item 4), each at its step's time and on the law's
     /// `body_b` (the follower: the law's `point` is b's, as the stop's past
     /// is on its point's body):
     ///
     /// - `law_open`: the follower lifted off its table at a committed
     ///   step's end, as `involve_tendon::solver::law_open` judges it since
-    ///   rung AJ.9 (GitHub #13): the law's gap above `GAP_HOLD` and either
+    ///   1.23.1 (GitHub #13): the law's gap above `GAP_HOLD` and either
     ///   its multiplier at the solver's zero or its gap past the step's
     ///   reach, `max(GAP_HOLD, newton_tol gam)`, gam the law's own rows'
-    ///   since rung AI.6 (`involve_tendon::solver::Solver::law_gam`: h^2
+    ///   since 1.24.0 (`involve_tendon::solver::Solver::law_gam`: h^2
     ///   over its follower's mass, or for a law with friction the heavier
-    ///   of its two coordinates' since rung AM.3, not the scene's heaviest
+    ///   of its two coordinates' since 1.27.0, not the scene's heaviest
     ///   coordinate's)
     ///   (a cam's follower thrown, a pawl riding off a tooth's crest);
     /// - `law_close`: it landed back on it (the follower's landing, the
@@ -577,7 +577,7 @@ impl RouteMonitor {
         self.law_seen = sol.law_watch.spells.len();
     }
 
-    /// The run-out that stopped the run (rung S.1): a `route_run_out`
+    /// The run-out that stopped the run (1.3.0): a `route_run_out`
     /// event at its time, on its cord and its node's body, with `segment`,
     /// `node`, `span`, `length` and `rest` (m) and `step_failed` (True when the
     /// step after it did not converge, False when its span was found
@@ -620,7 +620,7 @@ impl RouteMonitor {
         let md = &sol.model;
         let ev = &sol.last;
         let t = sol.t;
-        // the closed loops' singular spells (rung W.4), found by the solver at their steps since
+        // the closed loops' singular spells (1.13.0), found by the solver at their steps since
         // the last frame, so at or before this frame's time and first among its events; a model
         // without a loop (every golden run) has none
         for sp in sol.loop_watch.spells.iter().skip(self.loop_seen) {
@@ -651,15 +651,15 @@ impl RouteMonitor {
             });
         }
         self.loop_seen = sol.loop_watch.spells.len();
-        // the laws' spells (rung Z.5), found by the solver at their steps since the last frame, as
+        // the laws' spells (1.16.0), found by the solver at their steps since the last frame, as
         // the loops' are; a model without a law (every golden run) has none
         self.law_spells(sol);
-        // the two kinds' spells in time order (rung Z.5, attempt 2: its first verify's question
+        // the two kinds' spells in time order (1.16.0, attempt 2: its first verify's question
         // 2): each is its step's, so a law's spell between two frames may come before a loop's
         // in the same interval; a stable sort by time keeps a loop's first at the same step, and
         // moves nothing in a run with one kind (each kind's spells are found in step order)
         self.events[new0..].sort_by(|a, b| a.t.total_cmp(&b.t));
-        // the run's closing call (rung W.4, attempt 4: ended early with spells since its last
+        // the run's closing call (1.13.0, attempt 4: ended early with spells since its last
         // frame): no frame, so nothing else is judged at it
         if sol.loop_watch.closing {
             return self.events.len() - new0;
@@ -744,10 +744,10 @@ impl RouteMonitor {
                     _ => {}
                 }
             }
-            // a twisted segment's slack (rung J.3, goal-v1.9.0's item 4): its helix shorter than
+            // a twisted segment's slack (1.9.0, goal-v1.9.0's item 4): its helix shorter than
             // its rest length, the fabric bunching, one event a spell on its first node's body; a
             // cable without a twist (every golden run) makes no key and no event
-            // a sleeve's segments (rung K.6): each its own key and event, on its first node's body
+            // a sleeve's segments (1.10.0): each its own key and event, on its first node's body
             if let Some(sl) = &c.sleeve {
                 for j in 0..c.k {
                     let body = md.bodies[sl.bodies[j]].name.as_str();
@@ -813,7 +813,7 @@ impl RouteMonitor {
                 }
             }
         }
-        // a belt slipping on its pulley (rung AB.5, goal-v1.18.0's item 4; the owner's ruling 6
+        // a belt slipping on its pulley (1.18.0, goal-v1.18.0's item 4; the owner's ruling 6
         // (a)): a closed cord's node whose last step slid past its held row's resolution, once a
         // spell, on the cord and the node's body; a model without a closed cord (every golden
         // run) makes no key and no event, and an open cord's capstan none
@@ -838,7 +838,7 @@ impl RouteMonitor {
                 detail,
             );
         }
-        // the runners at their tracks' ends (rung K.6): a model without one (every golden run)
+        // the runners at their tracks' ends (1.10.0): a model without one (every golden run)
         // makes no key and no event
         if !md.runners.is_empty() {
             let names = involve_tendon::run::runner_names(sol);
@@ -870,7 +870,7 @@ impl RouteMonitor {
                 );
             }
         }
-        // the couplings' band (rung U.5): an event when the teeth reach the edge opposite the one
+        // the couplings' band (1.12.0): an event when the teeth reach the edge opposite the one
         // they last stood at; a model without a coupling (every golden run) holds no state and
         // makes no event
         if !md.couplings.is_empty() {
@@ -924,12 +924,12 @@ impl RouteMonitor {
                 detail,
             );
         }
-        // the contacts (rung Y.6, goal-v1.15.0's item 4): a model without one (every golden run)
+        // the contacts (1.15.0, goal-v1.15.0's item 4): a model without one (every golden run)
         // holds no state and makes no event
         if !md.contacts.is_empty() {
             self.contacts(sol, t);
         }
-        // a law past its table (rung Z.5, goal-v1.16.0's item 4), the stop's rule: a model
+        // a law past its table (1.16.0, goal-v1.16.0's item 4), the stop's rule: a model
         // without a law (every golden run) makes no key and no event
         for (k, (l, g)) in md.laws.iter().zip(sol.law_gap()).enumerate() {
             let body = md.bodies[l.bodies.1].name.as_str();
@@ -948,12 +948,12 @@ impl RouteMonitor {
                 },
             );
         }
-        // the force laws (rung AD.5, goal-v1.20.0's item 4): a model without one (every golden run)
+        // the force laws (1.20.0, goal-v1.20.0's item 4): a model without one (every golden run)
         // holds no state and makes no event
         if !md.forces.is_empty() {
             self.force_laws(sol, t);
         }
-        // the springs' travel (rung E.3): judged only for a spring that has one, so a run without
+        // the springs' travel (1.6.0): judged only for a spring that has one, so a run without
         // (every golden run) makes no key and no event
         for (i, (sp, se)) in md.springs.iter().zip(&ev.springs).enumerate() {
             if sp.travel == (None, None) {
@@ -979,7 +979,7 @@ impl RouteMonitor {
                 detail,
             );
         }
-        // the joint springs' travel (rung X.5): judged only for one whose scene gives a
+        // the joint springs' travel (1.14.0): judged only for one whose scene gives a
         // `max_deflection`, so a run without (every golden run) makes no key and no event
         for (i, (js, je)) in md.joint_springs.iter().zip(&ev.jsprings).enumerate() {
             let Some(&max) = self.joint_travel.get(&js.name) else {
@@ -1017,14 +1017,14 @@ impl RouteMonitor {
             self.route_checks += 1;
         }
         // the run's last check: the kept lists are read by no later one, so
-        // their memory goes back before the outputs are written (rung AL.9:
+        // their memory goes back before the outputs are written (1.26.0:
         // r4's stroke peaks in its writers, where the lists held 66 kB)
         if last {
             for k in &mut self.kept {
                 *k = Vec::new();
             }
         }
-        // the motors' stall and current (rung S.3, 1.3.0's item 6)
+        // the motors' stall and current (1.3.0's item 6)
         self.motors.check(sol, &mut self.events);
         self.events.len() - new0
     }
@@ -1070,7 +1070,7 @@ impl RouteMonitor {
         let mut rows = Vec::new();
         for (ci, (c, gc)) in md.cables.iter().zip(&geo.geo).enumerate() {
             for sp in &gc.spans {
-                // a twisted segment (rung J.3, the owner's ruling 2 of 2026-11-25): judged along
+                // a twisted segment (1.9.0, the owner's ruling 2 of 2026-11-25): judged along
                 // the fibre's helix, at this frame's own twist (`TwistEval::pieces`), not along
                 // the chord between its tie points, which runs through what the fabric wraps; its
                 // first piece leaves the first node's body and its last reaches the second's (the
@@ -1111,7 +1111,7 @@ impl RouteMonitor {
         // Python's max() over the radii
         let rad = rows.iter().skip(1).fold(rows[0].r, |m, r| py_max(m, r.r));
         let t = sol.t;
-        // (cable, segment, body) by index: the names are unique (rung AL.9)
+        // (cable, segment, body) by index: the names are unique (1.26.0)
         let mut found: BTreeMap<(usize, usize, usize), f64> = BTreeMap::new();
         let mut fires = Vec::new();
         for ((bi, mq), kept) in self.meshes.iter().zip(&mut self.kept) {
@@ -1140,7 +1140,7 @@ impl RouteMonitor {
             let an: Vec<V3> = near.iter().map(|&i| a[i]).collect();
             let bn: Vec<V3> = near.iter().map(|&i| b[i]).collect();
             let mut ts: Vec<Vec<f64>> = vec![Vec::new(); near.len()];
-            // each row's candidate faces from the list it kept since the last check (rung AL.9:
+            // each row's candidate faces from the list it kept since the last check (1.26.0:
             // the crossings `segment_hits_chunked` finds, bit for bit, without its walk from the
             // root for every piece); a list is a row position's, and whatever span holds that
             // position now, the list stands only while the span's ends stay within its skin
@@ -1160,7 +1160,7 @@ impl RouteMonitor {
                 // np.unique: sorted, a crossing on a shared edge counted once
                 tm.sort_by(f64::total_cmp);
                 tm.dedup();
-                // the edges 0, the crossings, 1 (read in place, rung AL.9: not a Vec a row)
+                // the edges 0, the crossings, 1 (read in place, 1.26.0: not a Vec a row)
                 let edge = |q: usize| match q {
                     0 => 0.0,
                     q if q > tm.len() => 1.0,
@@ -1295,7 +1295,7 @@ mod tests {
     /// 0.5 N, so its rest length is 0.1 - 0.5 / 50 = 0.09 m and it settles
     /// m g / k = 0.981 / 50 = 0.01962 m past that, at 0.10962 m; its travel
     /// given as `{TRAVEL}`.  A frame cord between two fixed bodies, which
-    /// nothing moves: a tendon section needed a cord before 2.0.0 (rung AN.4).
+    /// nothing moves: a tendon section needed a cord before 2.0.0.
     fn hung(travel: &str) -> involve_scene::Scene {
         let text = r#"{"involve_scene": 19,
          "bodies": [{"name": "Top", "kind": "fixed"},
@@ -1322,7 +1322,7 @@ mod tests {
         mon.events
     }
 
-    /// Rung E.3's `spring_travel`: the hung spring passes a `max_length` of
+    /// 1.6.0's `spring_travel`: the hung spring passes a `max_length` of
     /// 0.105 m (between its lay's 0.1 and its rest's 0.10962) once and
     /// stays past it, one event, on its first body, with its values; a
     /// travel it stays inside, or none, gives none.
@@ -1373,7 +1373,7 @@ mod tests {
         sc
     }
 
-    /// Rung X.5's `spring_travel` on a joint spring: the lid passes a
+    /// 1.14.0's `spring_travel` on a joint spring: the lid passes a
     /// `max_deflection` of 0.3 rad on its way down to its rest's -0.36 and
     /// stays past it, one event, on its body, with its values (`deflection`
     /// q - q0, here q itself, past -0.3 and short of m g c / k); a travel of
@@ -1415,7 +1415,7 @@ mod tests {
             .map(|(_, v)| v.clone())
     }
 
-    /// The ladder's `magnet_latch` made quick (rung AD.5): a 0.1 kg door on
+    /// The ladder's `magnet_latch` made quick (1.20.0): a 0.1 kg door on
     /// a slide along +x seated against `Frame` by a stop, held by a magnet
     /// of F0 12.5 N and g0 4 mm from its back to a plate `{PLATE}` behind
     /// the seat, a load along the opening ramping at `{RATE}` N/s from 0.
@@ -1446,7 +1446,7 @@ mod tests {
         sc
     }
 
-    /// Rung AD.5's `magnet_release` (goal-v1.20.0's item 4, the owner's
+    /// 1.20.0's `magnet_release` (goal-v1.20.0's item 4, the owner's
     /// ruling 6 (a)): the latch's door pulled open by a load ramping at 40
     /// N/s, past the seat's hold `F(L_s)` = 8 N at 0.2 s, is one event, on the
     /// door, after the hold is passed, where the pull has fallen under half of
@@ -1488,7 +1488,7 @@ mod tests {
         assert!(opened.is_empty(), "laid under the share: {opened:?}");
     }
 
-    /// The ladder's `bumper_settle` (rung AD.5): a 0.1 kg part on a vertical
+    /// The ladder's `bumper_settle` (1.20.0): a 0.1 kg part on a vertical
     /// slide dropped onto a bumper (k 1000 N/m, c `{C}` N s/m) between it and
     /// a point of `Frame` 11 mm below, its free length `{LAY}`, for `{T}` s
     /// at an output frame of 1 ms and a step of 0.5 ms.
@@ -1513,8 +1513,8 @@ mod tests {
         sc
     }
 
-    /// Rung AD.5's `bumper_strike` (goal-v1.20.0's item 4): `bumper_settle`'s
-    /// critically damped drop (c = 2 m sqrt(k / m) = 20 N s/m; AD.0-derive's
+    /// 1.20.0's `bumper_strike` (goal-v1.20.0's item 4): `bumper_settle`'s
+    /// critically damped drop (c = 2 m sqrt(k / m) = 20 N s/m; 1.20.0-derive's
     /// section 4.3: struck once at `t_s` = sqrt(2 d / g) = 14.28 ms, never
     /// reopened) is one event, on the part, at the first frame after `t_s`,
     /// its `speed` the approach's at the last open frame, the step's free
@@ -1601,7 +1601,7 @@ mod tests {
         out
     }
 
-    /// Rung J.3's pass line, "the chord raises no `route_through_body`": a
+    /// 1.9.0's pass line, "the chord raises no `route_through_body`": a
     /// ring and a weight on one cord twisted half a turn about z at a 10 mm
     /// radius round a square rod 8 mm across on the axis, the tie points
     /// half a turn apart, so the chord between them crosses the axis
@@ -1667,7 +1667,7 @@ mod tests {
         );
     }
 
-    /// Rung J.4's "one event a spell": `twist_stroke`'s sleeve (a ring
+    /// 1.9.0's "one event a spell": `twist_stroke`'s sleeve (a ring
     /// untwisting a cord laid 5 turns at 10 mm and pretensioned while its
     /// tip is drawn out, both by tables) taken out and back, so its helix
     /// is shorter than its rest length twice, once each way.  The monitor's
@@ -1733,10 +1733,10 @@ mod tests {
         involve_scene::Scene::parse(&text, None).unwrap()
     }
 
-    /// Rung K.6's `runner_end`: `sleeve_friction` (four twisted segments
+    /// 1.10.0's `runner_end`: `sleeve_friction` (four twisted segments
     /// over three runners, the tip drawn 2 mm by its table) on its own
     /// track, which no runner reaches, raises none; with the track cut
-    /// short 0.1 mm past the tip-side runner's laid place (K.3's
+    /// short 0.1 mm past the tip-side runner's laid place (1.10.0's
     /// `a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`,
     /// short of the 0.32 mm it slides on the open track) that runner
     /// reaches z1 and stays: one event, at the first frame its place is
@@ -1810,7 +1810,7 @@ mod tests {
         assert!((f + 0.3 * n).abs() <= 1e-12 * n, "{f} {n}");
     }
 
-    /// Rung K.6: a sleeve's slack is `twist_slack` named by its segment.
+    /// 1.10.0: a sleeve's slack is `twist_slack` named by its segment.
     /// `sleeve_bunch`'s three sleeves (four segments each), whose last
     /// segments go slack as their tips retreat or their ring feeds them:
     /// each (cable, segment)'s events are its frames' spells (a frame whose
@@ -1878,14 +1878,14 @@ mod tests {
         }
     }
 
-    /// Rung U.5's `coupling_band` on `coupling_backlash`'s run (U.1's
+    /// 1.12.0's `coupling_band` on `coupling_backlash`'s run (1.12.0's
     /// `backlash_reversal`: a driven hinge on an angle table through a mesh
     /// of backlash 0.05 rad, the band centred at the lay): an event a
     /// reversal of the drive's table, each at the first frame the teeth
     /// stand at the far edge (`coupling_edge`), naming the coupling on the
     /// driven body, its d at that edge (within the row's own resolution,
     /// `run::coupling_edge_tol`, which the monitor reads) and its force: since
-    /// rung AI.7's determined-row rule the catch step's force carries the
+    /// 1.24.0's determined-row rule the catch step's force carries the
     /// impulse that brings the driven up to the driver's rate plus the drag
     /// (on the case, -0.006 = 0.004 + 0.002), still against the edge's side;
     /// the first edge the teeth reach from the lay is no crossing.  The reversals
@@ -1971,7 +1971,7 @@ mod tests {
                 );
                 assert_eq!(e.get("d"), Some(&Value::Float(f.2)));
                 // at the edge within the row's own resolution (newton_tol x its gam), the
-                // tolerance coupling_edge itself reads (the owner's ruling on AI.7)
+                // tolerance coupling_edge itself reads (the owner's ruling on 1.24.0)
                 assert!((f.2 - f64::from(edge) * beta).abs() <= f.4, "{f:?}");
                 // the teeth carry the driven up to its rate and against its drag: lam opposes the
                 // edge's side
@@ -1988,7 +1988,7 @@ mod tests {
         }
     }
 
-    /// Rung W.4's `loop_singular` (goal-v1.13.0's item 5) through a change
+    /// 1.13.0's `loop_singular` (goal-v1.13.0's item 5) through a change
     /// point: the `parallelogram` ladder case (crank and rocker of one
     /// length, the coupler as long as the ground), its crank driven by its
     /// table from upright through a half turn and more at a steady rate, so
@@ -2110,7 +2110,7 @@ mod tests {
         }
     }
 
-    /// Rung W.4, attempt 4 (its verifier's defect 1): a spell found at a
+    /// 1.13.0, attempt 4 (its verifier's defect 1): a spell found at a
     /// step after the run's last output frame is the run's event when the
     /// run ends there.  The `parallelogram` change point of
     /// [`loop_singular_is_one_event_through_a_change_point`], stopped by the
@@ -2174,7 +2174,7 @@ mod tests {
 
     /// A ladder case's text (`tests/cases/<case>/scene.json`), on one line
     /// (`json.dumps`'s defaults), each object `{"key": value, ...}`: rung
-    /// AN.6 wrote the cases a field to a line, and the tests' edits name a
+    /// 2.0.0 wrote the cases a field to a line, and the tests' edits name a
     /// field beside its neighbour.
     fn case_text(case: &str) -> String {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2198,7 +2198,7 @@ mod tests {
             .map(|(_, v)| v.clone())
     }
 
-    /// Rung Y.6's `contact_close` and `contact_open`: the ladder's pin in
+    /// 1.15.0's `contact_close` and `contact_open`: the ladder's pin in
     /// its slot (`contact_pin_slot`: a driver's pin in a follower's bore
     /// with 0.5 mm of clearance, R - r, the driver turned on an angle table
     /// that reverses at 0.5 s, the follower held by a drag).  The pin bears
@@ -2206,7 +2206,7 @@ mod tests {
     /// 0), lets go at the reversal and crosses the dead travel 2 (R - r),
     /// then bears on the other wall: close, open, close, each once, on the
     /// driver (`body_a`), nothing past.  Each close carries its normal and
-    /// friction forces (the pin's friction rows are null rows, Y.4: 0).
+    /// friction forces (the pin's friction rows are null rows, 1.15.0: 0).
     #[test]
     fn contact_close_and_open_are_one_event_a_spell() {
         let ev = events(&case_scene(&case_text("contact_pin_slot")));
@@ -2241,7 +2241,7 @@ mod tests {
     }
 
     /// One contact's frames through [`RouteMonitor::contact_spell`] (rung
-    /// AF.2), its normal force `column[i]` at frame i (output interval 1 ms)
+    /// 1.21.1), its normal force `column[i]` at frame i (output interval 1 ms)
     /// and its gap 17.6 mm open, as issue 0011's spurious pair read, at the
     /// binary's default `newton_tol`: the events it writes.
     fn spells(column: &[f64]) -> Vec<Event> {
@@ -2262,12 +2262,12 @@ mod tests {
         mon.events
     }
 
-    /// Rung AF.2 (1.21.1's item 1): a contact's normal force at the
+    /// 1.21.1 (1.21.1's item 1): a contact's normal force at the
     /// solver's zero, a column of 1e-20 N (issue 0011's cam dispenser closed
     /// and opened a spell a frame apart at 3.7e-20 N with its gap open by
     /// 17.6 mm), writes no event, nor does one at the tolerance itself
     /// (`contact_force_tol`: `newton_tol / CONTACT_OPEN_SCALE`, the force an
-    /// open contact's converged row is zero to).  Before AF.2 the rule was
+    /// open contact's converged row is zero to).  Before 1.21.1 the rule was
     /// `n > 0.0` and the 1e-20 N column wrote a close at its first frame.
     #[test]
     fn a_contacts_force_at_the_solvers_zero_writes_no_event() {
@@ -2281,7 +2281,7 @@ mod tests {
         println!("1e-20 N and {tol:e} N (the tolerance): no event");
     }
 
-    /// Rung AF.2: a force above the tolerance (twice it, then a real load of
+    /// 1.21.1: a force above the tolerance (twice it, then a real load of
     /// a million times it) closes once and, back at the solver's zero, opens
     /// once, the close carrying its normal.
     #[test]
@@ -2303,7 +2303,7 @@ mod tests {
         );
     }
 
-    /// Rung Y.6's `contact_past`: `contact_lever_hold` (a lever's tip on a
+    /// 1.15.0's `contact_past`: `contact_lever_hold` (a lever's tip on a
     /// block's top, the lever's motor pressing it down) with the block
     /// raised 1.5 um into the tip at the scene's pose, past `STOP_PAST`:
     /// one event at frame 0 with the gap, as `joint_past_stop` is, on the
@@ -2337,7 +2337,7 @@ mod tests {
     }
 
     /// The events of a run of `sc` with the solver's law spells beside them
-    /// (rung Z.5): the run's own record of each spell's step.
+    /// (1.16.0): the run's own record of each spell's step.
     fn law_run(sc: &involve_scene::Scene) -> (Vec<Event>, involve_tendon::run::Run) {
         let mut mon = RouteMonitor::new(sc).unwrap();
         let run = involve_tendon::run::run_with(sc, None, None, &mut |sol, last| {
@@ -2352,7 +2352,7 @@ mod tests {
         ev.iter().filter(|e| e.monitor == kind).collect()
     }
 
-    /// Rung Z.5's `law_open` and `law_close` on the ladder's `cam_liftoff`
+    /// 1.16.0's `law_open` and `law_close` on the ladder's `cam_liftoff`
     /// (two cams turned at `(1 -+ eps) omega*` on one table, each with its
     /// spring-returned follower): the slow follower rides its cam the whole
     /// half turn, no event; the fast one lifts off near the rise's top
@@ -2392,7 +2392,7 @@ mod tests {
                 "{e:?}"
             );
         }
-        // the first lift-off before the rise's top, within Z.4's ladder tolerance of it
+        // the first lift-off before the rise's top, within 1.16.0's ladder tolerance of it
         let first = detail(kinds[0], "q_a").and_then(|v| v.as_f64()).unwrap();
         let top = std::f64::consts::FRAC_PI_2;
         assert!(first < top && top - first < 0.192, "{first}");
@@ -2416,7 +2416,7 @@ mod tests {
         );
     }
 
-    /// Rung Z.5, attempt 2 (its first verify's question 2): events.csv is
+    /// 1.16.0, attempt 2 (its first verify's question 2): events.csv is
     /// in time order in a run with both a loop and a law, whose spells are
     /// found at their steps and so between frames.  The `parallelogram`
     /// change point (its crank turned steadily past the flat pose, as
@@ -2470,7 +2470,7 @@ mod tests {
             fast(&mut cam, "bodies", "CamFast"),
             fast(&mut cam, "bodies", "Fast"),
         ];
-        // the springs and laws top-level sections since rung AN.6's version 19
+        // the springs and laws top-level sections since 2.0.0's version 19
         let spring = fast(&mut cam, "springs", "fast_return");
         let law = fast(&mut cam, "laws", "fast");
         let mut drive = items(field(&mut cam, "drives"))
@@ -2486,7 +2486,7 @@ mod tests {
         ))
         .unwrap();
         // the copied spring's `body_b` is the cam case's Frame, which `parallelogram` lost with
-        // its stay (rung AN.6's migrate dropped the tie and the Frame and Anchor only it named):
+        // its stay (2.0.0's migrate dropped the tie and the Frame and Anchor only it named):
         // the Frame copied too, first as it was laid before
         assert!(
             !items(field(&mut doc, "bodies"))
@@ -2528,10 +2528,10 @@ mod tests {
         assert!(run.error.is_none());
     }
 
-    /// Rung Z.5's `law_close` and its `tooth` on the ladder's
+    /// 1.16.0's `law_close` and its `tooth` on the ladder's
     /// `ratchet_clicks` (a wheel of z = 12 teeth driven forward two whole
     /// turns, the pawl riding on its weight): the pawl clicks n z = 24
-    /// times (Z.0's count, held by the ladder), each a `law_close` after a
+    /// times (1.16.0's count, held by the ladder), each a `law_close` after a
     /// `law_open`, and each click lands on the next tooth: the `tooth`s are
     /// 24 consecutive whole numbers, one a click.  At a tenth of the output
     /// rate (`ratchet_clicks_tenth`) the events are the same rows: found at
@@ -2604,7 +2604,7 @@ mod tests {
         );
     }
 
-    /// Rung Z.5's `law_past`, the stop's rule: `cam_lift` with its table's
+    /// 1.16.0's `law_past`, the stop's rule: `cam_lift` with its table's
     /// first row raised 2 um, so the follower is laid 2 um past its table
     /// (its gap -2e-6 m, below `-STOP_PAST`): one event at frame 0 with the
     /// gap, on the follower, and none again once the step has pushed it out;
@@ -2634,9 +2634,9 @@ mod tests {
         assert!(law_events(&within, "law_past").is_empty(), "{within:?}");
     }
 
-    /// Rung Z.5: a law's spell found at a step after the run's last output
+    /// 1.16.0: a law's spell found at a step after the run's last output
     /// frame is the run's event when the run ends there, through the closing
-    /// call the loops' spells take (W.4's precedent).  `ratchet_clicks`
+    /// call the loops' spells take (1.13.0's precedent).  `ratchet_clicks`
     /// stopped by the step hook at the step its pawl first rides off a
     /// tooth (0.1655 s, between two of its 1000 frames a second, asserted):
     /// its `law_open` is there at that step's time, the closing call's only
@@ -2695,11 +2695,11 @@ mod tests {
         at.as_f64().unwrap()
     }
 
-    /// Rung AB.5's `route_slip` (goal-v1.18.0's item 4; the owner's ruling
+    /// 1.18.0's `route_slip` (goal-v1.18.0's item 4; the owner's ruling
     /// 6 (a)): `belt_slip`'s two belts, each two pulleys on fixed centres
     /// at `pretension` T0, Small's motor ramped to a duty under (`hold`) and
     /// over (`slip`) the capstan limit at rest.  The pulley that slips is
-    /// the one with the smaller mu theta (AB.0-derive section 6): Small,
+    /// the one with the smaller mu theta (1.18.0-derive section 6): Small,
     /// theta = pi - 2 asin((r2 - r1) / C) from the scene's radii and
     /// centres.  `slip` raises exactly one event, a spell, on `slip` and
     /// Small's body, node 0, its `bound` e^(mu theta) of that theta, its
@@ -2794,7 +2794,7 @@ mod tests {
         );
     }
 
-    /// Rung AB.5, the owner's ruling 6 (a): `route_slip` is a closed cord's
+    /// 1.18.0, the owner's ruling 6 (a): `route_slip` is a closed cord's
     /// alone.  `capstan_slip`'s open cord runs over its post's wrap (its
     /// node's `slide` moves) and raises no `route_slip`.
     #[test]

@@ -1,10 +1,10 @@
-//! The scene's display fields in the viewer (rung AH.4, 1.23.0,
+//! The scene's display fields in the viewer (1.23.0,
 //! goal-v1.23.0's item 2, its transport; the owner's ruling Q1 (a)): one
 //! new parameter, `display=1`, on `/api/run` and `/api/nodes`, as `looks`
-//! (rung F.4) and `stops` (rung AH.1) were added.
+//! (1.7.0) and `stops` (1.23.0) were added.
 //!
 //! The scenes are the ladder's (`tests/cases/`), each served alone, as
-//! the ladder writes it and with rung AH.3's display fields given on each
+//! the ladder writes it and with 1.23.0's display fields given on each
 //! kind (`with_display`): `tackle`'s wraps and cord, `chain_catch`'s drum,
 //! `coupling_train`'s two couplings (one a typed ratio with a pitch radius
 //! drawn beside it, one whose radii derive it), `crank_slider`'s pin and its
@@ -134,7 +134,7 @@ fn f(x: f64) -> Json {
 
 /// The crank-slider with its pin made a slot, as `pins.rs` makes it: the
 /// slider's origin held on the rod's line through the rod's end.  Since
-/// rung AN.6 the ladder's scene is version 19 (`pins` a top-level section,
+/// 2.0.0 the ladder's scene is version 19 (`pins` a top-level section,
 /// the file as `Scene::to_json` writes it), so the pin is swapped for the
 /// slot in the document, in the section's own place, not in the text.
 fn slotted() -> String {
@@ -525,7 +525,7 @@ fn the_summary_gains_each_cords_width_last() {
                 panic!()
             };
             o.pop();
-            // rung AH.8: and each body's shape, null here
+            // 1.23.0: and each body's shape, null here
             pop_shapes(&mut stripped, &Json::Null);
             assert_eq!(dumps(&stripped, &DumpOptions::fastapi()), plain, "{q}");
         }
@@ -583,7 +583,7 @@ fn pop_shapes(j: &mut Json, none: &Json) -> Vec<(String, Json)> {
     given
 }
 
-/// `/api/run?display=1`: each body's `shape` last (rung AH.8, 1.23.0),
+/// `/api/run?display=1`: each body's `shape` last (1.23.0),
 /// after its `joint` where it has one and after `looks`' `color` and
 /// `chain`'s `parent` when asked, as the scene file gives it (a scene
 /// Involve wrote: its written form), null where the scene gives none; the answer without it, and with
@@ -728,8 +728,8 @@ fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
         "[&looks=1][&display=1]`",
-        // rung AN.8: `[&draw=1]` follows it; rung AN.9: `[&form=1]` after that; rung AN.10:
-        // `[&sizes=1]` after that; rung AN.11: `[&loads=1]` last
+        // 2.0.0: `[&draw=1]` follows it; 2.0.0: `[&form=1]` after that; 2.0.0:
+        // `[&sizes=1]` after that; 2.0.0: `[&loads=1]` last
         "[&stops=1][&display=1][&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`display=1` (since 1.23.0)",
         "422 naming `display`",
@@ -745,7 +745,7 @@ fn the_protocol_names_the_parameter() {
 /// `ui/src/decode.test.ts` decodes with `decodeDisplay`) is this server's
 /// own answers, so the two sides cannot drift: `/api/nodes?...&display=1`
 /// on each kind's case's scene given its display fields (the slot's too,
-/// since rung AH.10),
+/// since 1.23.0),
 /// and `/api/run?display=1` on the tackle's with its cord's `width`.
 /// `INVOLVE_WRITE_DOCS=1` writes it (as the docs' generated pages are).
 #[test]
@@ -774,7 +774,7 @@ fn the_apps_fixture_is_the_servers_answer() {
         ("force".into(), nodes("force")),
         ("pin".into(), nodes("pin")),
         // the slot's own answer, so the app's decoder meets a slot's
-        // `diameter` as the server writes it (rung AH.10, AH.4's verifier's
+        // `diameter` as the server writes it (1.23.0's verifier's
         // note 4: the fixture had no slot entry)
         ("slot".into(), nodes("slot")),
         ("screw".into(), nodes("screw")),
@@ -800,7 +800,7 @@ fn the_apps_fixture_is_the_servers_answer() {
 
 /// The `api` fuzz target's display-bearing scene
 /// (`fuzz/scenes/every_display/scene.json`, the scene crate's every-field
-/// scene, rung AH.8 for AH.4's verifier's note 3) is answered with its
+/// scene, 1.23.0's verifier's note 3) is answered with its
 /// display fields given, not null, on both endpoints, so the target's
 /// seeds over it reach the given branches: each kind's fields, each body's
 /// shape and each cord's width.

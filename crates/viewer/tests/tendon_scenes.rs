@@ -1,15 +1,15 @@
-//! A tendon scene in the viewer (rung N.4, 1.1.0, fault 1): a scene
+//! A tendon scene in the viewer (1.1.0, fault 1): a scene
 //! alone lists its tendon cords and draws each as laid, and `/api/nodes`
 //! gives every cord's nodes in their bodies' frames.
 //!
 //! The scenes are the five 1.27.0 shipped (`examples/*.iscene`, the golden
-//! T1 scenes packed; since rung AN.2 packed here into a temp folder, served
+//! T1 scenes packed; since 2.0.0 packed here into a temp folder, served
 //! as a root of containers) and the smoke subset's T1 runs (`tests/golden/smoke/T1`, scenes
 //! as folders with their runs; their number is the folders', counted from
-//! the disk since E.5 added the spring run, not written here).  For each:
+//! the disk since 1.6.0 added the spring run, not written here).  For each:
 //!
 //! - `/api/runs` counts the scene's `tendons.cables` (the top-level list
-//!   it counted before N.4 is empty in a tendon scene);
+//!   it counted before 1.1.0 is empty in a tendon scene);
 //! - `/api/run` of the scene alone lists those cords, by name and in the
 //!   order a run's meta lists them, with their diameters, and each cord's
 //!   `route` is the polyline a run's first frame holds: the trajectory's
@@ -23,7 +23,7 @@
 //!   is the scene's `wound` to within a turn (the take-off is the angle
 //!   nearest `anchor + wound`, route.rs);
 //! - a run's own answers keep their protocol-1 shape: a run's cords carry
-//!   no `route` (their frames do the drawing), as before N.4.
+//!   no `route` (their frames do the drawing), as before 1.1.0.
 
 #![allow(
     clippy::unwrap_used,
@@ -205,7 +205,7 @@ const SHIPPED: [(&str, &str); 5] = [
 ];
 
 /// `SHIPPED`'s `name` packed into `dir` as `involve pack <scene> -o
-/// <name>.iscene --name <name>` packs it (rung AN.2: the packed copies left
+/// <name>.iscene --name <name>` packs it (2.0.0: the packed copies left
 /// the repository with `examples/`, so the test packs its own).
 fn pack(name: &str, dir: &Path) {
     let run = SHIPPED.iter().find(|(n, _)| *n == name).unwrap().1;
@@ -253,7 +253,7 @@ fn shipped_examples_alone() {
 #[test]
 fn smoke_runs_and_their_scenes() {
     let t1 = involve_testkit::smoke_tree(env!("CARGO_TARGET_TMPDIR")).join("T1");
-    // the T1 runs on disk (E.5: the spring run made six of them), so a
+    // the T1 runs on disk (1.6.0: the spring run made six of them), so a
     // run added to the subset is checked, and one the listing misses fails
     let folders: Vec<PathBuf> = std::fs::read_dir(&t1)
         .unwrap()

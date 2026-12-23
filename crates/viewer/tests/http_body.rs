@@ -1,4 +1,4 @@
-//! Requests whose declared size the client controls (rung V.3, found by the
+//! Requests whose declared size the client controls (1.0.0, found by the
 //! verifier and reproduced by the `http` fuzz target): a body declared
 //! larger than memory, and a head with no end.  Both fixes are the vendored
 //! `tiny_http`'s (`vendor/README.md`).
@@ -9,11 +9,11 @@
 //!   allocation failure aborted the whole server (status 134; no panic hook
 //!   sees it).  The body is now drained through a fixed buffer.
 //! - A request line or headers sent without end were all held in memory;
-//!   past 1 MiB of head the request was answered 400 and closed.  Rung V.5
+//!   past 1 MiB of head the request was answered 400 and closed.  1.0.0
 //!   bounds a head more tightly and answers as HTTP says
 //!   (`involve_viewer::config`): a request line past 16 KiB is 414, a
 //!   header line past 16 KiB, more than 100 of them or more than 64 KiB of
-//!   head 431.  The cases below are V.3's; `http_limits.rs` has the rest.
+//!   head 431.  The cases below are 1.0.0's; `http_limits.rs` has the rest.
 
 #![allow(
     clippy::unwrap_used,
@@ -106,7 +106,7 @@ fn a_head_past_its_bound_is_refused_414_or_431() {
         &text[..text.len().min(80)]
     );
     still_serving(port, "1.2 MB of headers");
-    // V.3's 0.5 MB header, now past the header line's bound
+    // 1.0.0's 0.5 MB header, now past the header line's bound
     let mut rq = b"GET /api/runs HTTP/1.1\r\nConnection: close\r\n".to_vec();
     rq.extend(format!("X-Big: {}\r\n\r\n", "v".repeat(500_000)).as_bytes());
     let text = exchange(port, &rq);

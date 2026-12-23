@@ -8,13 +8,13 @@
 //! rule - no guide refused by `guides_on_mesh` that Python's stricter rule
 //! passed.
 //!
-//! The oracle is part of the reference set (rung V.0: its paths relative
+//! The oracle is part of the reference set (1.0.0: its paths relative
 //! to `reference/`; three derived scenes named their meshes by absolute
 //! path and were written again with relative ones, their size and digest
 //! as frozen kept under `frozen`).  Without the set (the fast tier) the
 //! test is skipped.  A scene that is not the one the oracle describes fails
 //! by name: its size, or its content when its modification time differs
-//! (`fresh`, the scene oracle's rule since rung AD.0a of 1.20.0).
+//! (`fresh`, the scene oracle's rule since 1.20.0).
 
 #![allow(
     clippy::unwrap_used,
@@ -61,7 +61,7 @@ fn digest(v: impl IntoIterator<Item = f64>) -> u64 {
 /// entry's `sha256` (else "... (its content)").
 ///
 /// The rule and the wording are the scene oracle's `fresh`
-/// (`crates/scene/tests/oracle.rs`). Rung AD.0a of 1.20.0 gave this guard
+/// (`crates/scene/tests/oracle.rs`). 1.20.0 gave this guard
 /// the sha256 fallback: it demanded the mtime alone (within 1e-5 s), and
 /// the reference set CI's weekly full tier unpacks from the release
 /// archive carries one fixed mtime on every file

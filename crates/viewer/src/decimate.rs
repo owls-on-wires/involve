@@ -11,7 +11,7 @@
 //! here looks at a triangle's shape: a collapse is refused only if it
 //! would fold a face, or pinch the surface (the link condition), and
 //! even those refusals give way, last, rather than leave the mesh over its
-//! budget (the budget is the contract: rung R.7, 0.2.0, "within the same
+//! budget (the budget is the contract: 0.2.0, "within the same
 //! face budget").
 //!
 //! **The method** (Garland and Heckbert 1997, with Lindstrom's placement,
@@ -57,10 +57,10 @@
 //!   waiting, each time no collapse is left within it; so the collapses
 //!   are made in rounds of rising error, cheapest quadric first within a
 //!   round.  This is what makes the result's Hausdorff distance no worse
-//!   than VTK's on the V reference (the numbers: rung R.7, 0.2.0); its
+//!   than VTK's on the V reference (the numbers: 0.2.0); its
 //!   cost is time, the error measurements dominating (47 s for the largest
 //!   reference mesh, 0.3 M faces, the server caching the result).  Rung
-//!   M.4a profiled it: the tracked points' reassignment after each
+//!   1.2.0 profiled it: the tracked points' reassignment after each
 //!   collapse was most of it (every moved point measured against every
 //!   face around the merged vertex), and it now skips the faces a box
 //!   shows cannot be the nearest, for the same answer (`nearest_face`);
@@ -292,7 +292,7 @@ const GUARD: f64 = 1e-12;
 const PRUNE_SLACK: f64 = 1e-9;
 
 /// A triangle's box, grown by [`GUARD`]: every closest point
-/// `closest_on_triangle` gives on it is inside (rung M.4a).
+/// `closest_on_triangle` gives on it is inside (1.2.0).
 fn guard_box(t: &[V; 3]) -> (V, V) {
     let mut lo = t[0];
     let mut hi = t[0];
@@ -399,7 +399,7 @@ fn group_candidates(
 /// be nearest); `start` is a triangle already asked and its distance.
 /// `boxes` are the triangles' [`guard_box`]es.
 ///
-/// Rung M.4a, "Decimation time": this is the tracked points' reassignment
+/// 1.2.0, "Decimation time": this is the tracked points' reassignment
 /// after each collapse, which was the decimation's cost (2.36 G of its
 /// 3.73 G closest points on mk2's drum to 50,000 faces: 20.5 M points
 /// moved, each measured against every face around the merged vertex, 115
@@ -478,7 +478,7 @@ impl Ord for Entry {
     }
 }
 
-/// What a decimation did, counted (rung M.4a, "Decimation time"): a
+/// What a decimation did, counted (1.2.0, "Decimation time"): a
 /// measure of its work that does not depend on the host's load, so a test
 /// can pin a speed-up where a wall-clock bound would be flaky (the host is
 /// shared at load 15-40).  Counting changes no step: the counters are
@@ -847,7 +847,7 @@ impl Mesh {
             for &pi in &self.face_pts[f as usize] {
                 let p = self.pts[pi as usize];
                 // A point is asked first of the new triangle its own face
-                // becomes, where it most often is (rung M.4a, "Decimation
+                // becomes, where it most often is (1.2.0, "Decimation
                 // time"): the answer is an "any" over the new triangles, so
                 // the order they are asked in changes no decision and no
                 // byte, only how many are asked before the one that says
@@ -912,7 +912,7 @@ impl Mesh {
             .collect();
         let boxes: Vec<(V, V)> = tris.iter().map(guard_box).collect();
         // Each point goes to the face nearest it, as it always has; rung
-        // M.4a ("Decimation time") only stops measuring the faces that
+        // 1.2.0 ("Decimation time") only stops measuring the faces that
         // cannot be that face (`group_candidates`, `nearest_face`).  On
         // mk2's drum to 50,000 faces this loop measured 2.36 G closest
         // points (20.5 M points moved against 115 faces each, on average)
@@ -1030,7 +1030,7 @@ const STOP_EVERY: usize = 1024;
 pub type Decimated = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
 /// [`decimate_with`], asking `stop` before the first collapse and every
-/// `STOP_EVERY` steps after: `None` when it said stop (rung V.5: the
+/// `STOP_EVERY` steps after: `None` when it said stop (1.0.0: the
 /// server's bound on one decimation's time).  The steps it takes are
 /// [`decimate_with`]'s, so a decimation that finishes gives the same mesh,
 /// stopped or not before.
@@ -1046,7 +1046,7 @@ pub fn decimate_until(
 }
 
 /// [`decimate_with`] and the work it did ([`Work`]): what a test reads to
-/// pin the decimation's cost without a clock (rung M.4a).
+/// pin the decimation's cost without a clock (1.2.0).
 #[must_use]
 pub fn decimate_counted(
     verts: &[[f32; 3]],
@@ -1220,7 +1220,7 @@ fn decimate_work(
                 // infinity (a collapse that leaves no surface, as the last
                 // two faces of a closed mesh asked for one face).  The
                 // state no longer changes, so another round would be the
-                // same round for ever (rung V.3's fuzzing: a budget of 1
+                // same round for ever (1.0.0's fuzzing: a budget of 1
                 // face on a 12-face box never returned).  The mesh stays
                 // over its budget; a finite error is always reached first.
                 if !bound.is_finite() && !collapsed_since_growth {
@@ -1371,7 +1371,7 @@ mod tests {
         (v, f)
     }
 
-    /// Rung V.3 (found by probing `/api/mesh?faces=1`): a budget no
+    /// 1.0.0 (found by probing `/api/mesh?faces=1`): a budget no
     /// collapse can reach - one face of a closed box, or none - returns
     /// with the mesh over it, where it looped for ever.
     #[test]
@@ -1453,7 +1453,7 @@ mod tests {
         assert_eq!((dv, df), (v, f));
     }
 
-    /// The loop `nearest_face` replaced (rung M.4a): every triangle in
+    /// The loop `nearest_face` replaced (1.2.0): every triangle in
     /// order, the first of the least distances, from `(inf, 0)`.
     fn nearest_by_every_face(p: V, tris: &[[V; 3]]) -> usize {
         let mut best = (f64::INFINITY, 0);
@@ -1486,7 +1486,7 @@ mod tests {
             .collect()
     }
 
-    /// Rung M.4a: the pruned search gives the face the full loop gave,
+    /// 1.2.0: the pruned search gives the face the full loop gave,
     /// from every start, on a fan of slivers around a hub (a cap's centre:
     /// the case it was written for), with repeated triangles (ties, the
     /// first must win), a triangle of no area, one far off at a large
@@ -1555,7 +1555,7 @@ mod tests {
         assert!(asked < all / 2, "asked {asked} of {all}");
     }
 
-    /// Rung M.4a: a point the closest-point arithmetic cannot measure
+    /// 1.2.0: a point the closest-point arithmetic cannot measure
     /// (NaN) is never pruned to a different answer: the full loop's first
     /// face.
     #[test]

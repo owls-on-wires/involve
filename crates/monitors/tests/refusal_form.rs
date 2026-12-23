@@ -1,4 +1,4 @@
-//! Rung AK.10 (1.25.0's item 8, part 2): the start checks' refusals (a
+//! 1.25.0 (1.25.0's item 8, part 2): the start checks' refusals (a
 //! `CheckError`, the checks could not be made) take the scene reader's form,
 //! `field: expected X; found Y; adjust: Z`, the field's path the document's
 //! (`bodies[1](Load).mesh`, `mesh_deflection`,
@@ -119,9 +119,9 @@ fn each_start_check_refusal_names_its_field_and_an_adjustment() {
 }
 
 /// The particle cap's refusal (`check.particles`) names the spacing once,
-/// in its `found` (AK.10's verifier's note 1: it read "1e-7 m: cable
+/// in its `found` (1.25.0's verifier's note 1: it read "1e-7 m: cable
 /// rope's points at solver.spacing 1e-7 m are ...", the spacing twice;
-/// AK.11 dropped the lead, rung AK.13b holds it): a particle cable a
+/// 1.25.0 dropped the lead, 1.25.0 holds it): a particle cable a
 /// kilometre long at the least spacing is more than
 /// `involve_monitors::guides::MAX_COUNT` particles.
 #[test]

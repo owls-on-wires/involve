@@ -1,13 +1,13 @@
-//! A scene's stops in the viewer (rung AH.1, 1.23.0, goal-v1.23.0's item
+//! A scene's stops in the viewer (1.23.0, goal-v1.23.0's item
 //! 1, its server half): `/api/nodes?stops=1`, as `contacts.rs` holds the
 //! contacts.  Before it a stop had no drawing (`CONTRIBUTING.md`'s peer
 //! table called it a finding for a later batch): its force was served
-//! (`/api/turns?joints=1`'s `joints.stops`, rung N.6) but not its faces.
+//! (`/api/turns?joints=1`'s `joints.stops`, 1.1.0) but not its faces.
 //!
 //! The scenes are the ladder's (`tests/cases/`): `drawer_slide` (a
 //! drawer's front face on a cabinet's end face, two rectangles), served as
 //! its run packed (`drawer_slide.isim`, run from the case into a temp folder
-//! since rung AN.2, `common::case_isim`) and as its scene
+//! since 2.0.0, `common::case_isim`) and as its scene
 //! alone, and `spring_stop` with its two rectangles replaced by annuli (one
 //! bounded with a hole and a span past a turn, one unbounded), a scene
 //! alone.
@@ -60,7 +60,7 @@ fn root(name: &str, text: &str) -> PathBuf {
     dir
 }
 
-/// A root holding the ladder's `drawer_slide` run, packed (since rung AN.2
+/// A root holding the ladder's `drawer_slide` run, packed (since 2.0.0
 /// run here from its case into a temp folder, removed when the `Temp`
 /// drops; `common::case_isim`).
 fn drawer_run(name: &str) -> common::Temp {
@@ -454,7 +454,7 @@ fn the_answer_holds_to_its_cap_at_its_edge() {
     // the endpoint past its cap: a scene of more stops than 2^20 values can
     // answer, each the drawer's own (the reader takes a stop repeated)
     let many = TURNS_VALUES_MAX / held + 1;
-    // (repeated in the document: rung AN.6's version 19, `stops` a
+    // (repeated in the document: 2.0.0's version 19, `stops` a
     // top-level section, the scene written one item a line)
     let one = "{\"body_a\": \"Cabinet\", \"face_a\": \"end\", \"body_b\": \"Drawer\", \"face_b\": \"front\"}";
     let scene = common::edited(&text, |doc| {

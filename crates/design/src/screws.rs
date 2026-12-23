@@ -1,4 +1,4 @@
-//! `screw` (rung X.5, 1.14.0's item 5): each screw (`bodies[]` of kind
+//! `screw` (1.14.0's item 5): each screw (`bodies[]` of kind
 //! `screw`) judged on its thread from the scene alone, before any stroke is
 //! posed, as the couplings' self-locking is (a screw the model refuses
 //! leaves no stroke to pose, and the lock is the thread's numbers, not a
@@ -13,7 +13,7 @@
 //! angle is at or under its friction angle, `mu_eff >= tan(lambda)`,
 //! self-locks: a load along its axis presses the thread with a friction
 //! bound at least the load itself, so it holds the load with no torque
-//! (X.0-derive section d.4; the model is held to this edge by
+//! (1.14.0-derive section d.4; the model is held to this edge by
 //! `a_screw_self_locks_at_mu_eff_tan_lambda_on_either_side`, so the check
 //! and the run agree on it).  Its raising efficiency is then `tan(lambda)
 //! / tan(lambda + phi)`, at most a half.
@@ -32,7 +32,7 @@
 //!   or a pitch whose lead angle clears the friction angle, `p > 2 pi r
 //!   mu_eff`.
 //!
-//! - **WARN** (rung AM.10, 1.27.0; GitHub #35, triage 0040) a screw loaded
+//! - **WARN** (1.27.0; GitHub #35, triage 0040) a screw loaded
 //!   through a contact by a body of one coordinate on the world (a ram on a
 //!   slide, an arm on a hinge) past its thread's Painleve bound with that
 //!   body's mass in it.  Since 1.27.0 the contact's push is in the thread's
@@ -52,7 +52,7 @@
 //!   (`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`),
 //!   and at a fine step the steps the halving's floor cannot solve are
 //!   solved on the push of the step before, counted on the run's line
-//!   (rung AM.10, attempt 3: they stopped the run before).
+//!   (1.27.0, attempt 3: they stopped the run before).
 //!   Raising, the push and its friction both resist the travel and the run
 //!   is steady (`tests/cases/screw_contact_heavy`).  A WARN, not a
 //!   REFUSE: the check cannot tell a raise from a lowering, and a coarse
@@ -63,7 +63,7 @@
 //!   followed.  Region `screw NAME: contact CONTACT`.
 //!
 //! A `pitch` of zero and a `hand` not named are refused by the scene's
-//! reader (rung X.2, `bodies[i].pitch` and `.hand`) before any check runs,
+//! reader (1.14.0, `bodies[i].pitch` and `.hand`) before any check runs,
 //! so no rule here repeats them.  A frictionless thread (no `mu`, or a zero
 //! one) never self-locks.  Regions: `screw <name>: self-locking`.  Angles in
 //! degrees.
@@ -145,10 +145,10 @@ pub fn thread(scene: &Scene, body: &involve_scene::Body, j: &TendonJoint) -> Opt
 }
 
 /// What a self-locking screw's drives leave it doing with its load (rung
-/// X.5): a motor is a torque, so the thread holds the load with the motor
+/// 1.14.0): a motor is a torque, so the thread holds the load with the motor
 /// off; an angle table or a velocity prescribes the turn whatever the
 /// thread's friction, so it is only undriven that the thread would hold it
-/// (X.5's verifier's minor note 4: "its velocity off" read as a motor's
+/// (1.14.0's verifier's minor note 4: "its velocity off" read as a motor's
 /// words).
 fn holds(drives: &[&str]) -> String {
     if drives.contains(&"motor") {
@@ -230,7 +230,7 @@ pub fn check(scene: &Scene, found: &mut Findings, notes: &mut Vec<String>) {
     }
 }
 
-/// The `screw` class's contact rule (module doc, rung AM.10): each contact
+/// The `screw` class's contact rule (module doc, 1.27.0): each contact
 /// between a screw no drive prescribes and a body of one coordinate on the
 /// world no drive prescribes, the body's generalised mass carried onto the
 /// screw's travel by the contact's rates at the lay, and the screw's
@@ -325,7 +325,7 @@ mod tests {
     use super::{Thread, holds};
 
     /// A motor's screw holds its load with the motor off; a prescribed
-    /// drive's is said to turn it, never to be "off" (X.5's verifier's
+    /// drive's is said to turn it, never to be "off" (1.14.0's verifier's
     /// minor note 4).
     #[test]
     fn a_self_locking_screws_note_names_what_its_drive_does() {
@@ -344,7 +344,7 @@ mod tests {
 
     /// The lock's edge is `mu_eff = tan(lambda)` and the efficiency the
     /// textbook's: `screw_lock`'s `Hold` (p 2 mm, r 4 mm, mu 0.2) locks at
-    /// an efficiency of tan(lambda) / tan(lambda + phi), 0.2801 (X.2's
+    /// an efficiency of tan(lambda) / tan(lambda + phi), 0.2801 (1.14.0's
     /// verifier's figure, computed apart), and its `Slip` (p 8 mm) does not;
     /// a part in a million either side of the edge decides it.
     #[test]

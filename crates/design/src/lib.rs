@@ -1,9 +1,9 @@
-//! Involve's design check (rung V.7, 1.0.0): a scene judged as a
+//! Involve's design check (1.0.0): a scene judged as a
 //! design before it runs - fast, without stepping the solver - with
 //! findings that REFUSE or WARN, each naming where, why and, where the rule
 //! can say it, the change that would clear it.
 //!
-//! The classes, their rules, thresholds and reasons are 1.0.0's "V.7
+//! The classes, their rules, thresholds and reasons are 1.0.0's "1.0.0
 //! scope" entry; each module states its own:
 //!
 //! - [`clearance`]: `cord_clearance`, every straight span of every route
@@ -11,49 +11,49 @@
 //! - [`routes`]: `bend_radius`, `wrap_angle`, `via_angle`, `capstan` and
 //!   `drum_capacity`, each guide of each route;
 //! - [`stops`]: `stop`, each stop's gap, motion and faces;
-//! - [`contacts`]: `stop` extended to the contacts (rung Y.6, 1.15.0), each
+//! - [`contacts`]: `stop` extended to the contacts (1.15.0), each
 //!   contact's gap, motion and patches, and a line contact a joint tilts;
-//! - [`springs`]: `spring` (rung E.3, 1.6.0), each spring's length against
-//!   its travel, and (rung F.3, 1.7.0) its sizes: its wire against its
+//! - [`springs`]: `spring` (1.6.0), each spring's length against
+//!   its travel, and (1.7.0) its sizes: its wire against its
 //!   coil, its travel's shortest against its solid height;
-//! - [`twists`]: `twist` (rung J.4, 1.9.0), each twisted segment's stretch
+//! - [`twists`]: `twist` (1.9.0), each twisted segment's stretch
 //!   against its `max_stretch`, and where it is slack (a note);
-//! - [`couplings`]: `coupling` (rung U.5, 1.12.0), each coupling's rack
+//! - [`couplings`]: `coupling` (1.12.0), each coupling's rack
 //!   axis against its pinion's, and its self-locking against where its
 //!   drives are;
-//! - [`screws`]: `screw` (rung X.5, 1.14.0), each screw's thread
+//! - [`screws`]: `screw` (1.14.0), each screw's thread
 //!   self-locking: a WARN where no drive turns it, a note where one does;
 //! - [`displays`]: the display fields a solver field contradicts (rung
-//!   AH.4, 1.23.0), each a WARN in its element's class: a coupling's teeth
+//!   1.23.0), each a WARN in its element's class: a coupling's teeth
 //!   against its ratio, its teeth against its pitch radii (one module), the
 //!   pitch radii drawn beside a ratio against it, a screw's thread
 //!   `diameter` at or under twice its radius, a loop pin's `diameter`
 //!   against the joint pin it is;
-//! - [`loops`]: `pin` and `singular` (rung W.5, 1.13.0), each closed loop
+//! - [`loops`]: `pin` and `singular` (1.13.0), each closed loop
 //!   closed at every pose of the stroke: a pin the drives leave open, a
-//!   loop at a dead point as its drives move it (rung AJ.8's loop laid
-//!   at a dead point with friction on it retired at rung AI.7);
-//! - [`laws`]: `law` (rung Z.5, 1.16.0), each law between two joints: a
+//!   loop at a dead point as its drives move it (1.23.1's loop laid
+//!   at a dead point with friction on it retired at 1.24.0);
+//! - [`laws`]: `law` (1.16.0), each law between two joints: a
 //!   face its drive pushes up at or past the jam angle, a holding face's
 //!   margin (a note), a lift-off along the stroke at the drive's rate, and
 //!   a spline's overshoot;
-//! - [`pin_loads`]: `pin_load` (rung AA.5, 1.17.0), each joint's pin
+//! - [`pin_loads`]: `pin_load` (1.17.0), each joint's pin
 //!   against the quasi-static load across it, at rest and along the
 //!   stroke, REFUSE past its `break_load / safety_factor` and WARN past
 //!   [`pin_loads::PIN_LOAD_SHARE`] of it;
-//! - [`belts`]: `belt` (rung AB.5, 1.18.0), each closed cord's grip at
+//! - [`belts`]: `belt` (1.18.0), each closed cord's grip at
 //!   rest against its motor's torque, REFUSE past the capstan limit and
 //!   WARN past it over the cord's `safety_factor`, a loop its derivation
 //!   does not cover named in the notes;
-//! - [`free`]: `free_body` (rung AC.7, 1.19.0), each free body of the
+//! - [`free`]: `free_body` (1.19.0), each free body of the
 //!   tendon mode that nothing is on (no cord, spring, force law, stop,
 //!   contact, pin or slot);
-//! - [`interference`]: `interference` (rung AN.12, 2.0.0), two bodies'
+//! - [`interference`]: `interference` (2.0.0), two bodies'
 //!   meshes overlapping at rest or along the stroke, unless a contact,
 //!   stop, law, pin or slot names the pair;
 //! - [`bodies`]: `plausible` and `units`, the numbers a scene states;
 //! - [`fallback`]: the sentence the WARNs of a configuration the rigid step
-//!   may not settle end with (rung AI.5, 1.24.0): what the regularized
+//!   may not settle end with (1.24.0): what the regularized
 //!   fallback does for it, and `solver.strict`;
 //! - [`stroke`]: the poses the check judges (rest, then the scene's drives
 //!   sampled without solving) and the routes laid at them.
@@ -122,7 +122,7 @@ impl Level {
     }
 }
 
-/// A finding's class (1.0.0's V.7 scope, one rule set each).
+/// A finding's class (1.0.0's scope, one rule set each).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Class {
     /// A cord's span too near a part.
@@ -138,51 +138,51 @@ pub enum Class {
     /// A drum whose winding runs out, off its groove or onto another.
     DrumCapacity,
     /// A stop past at rest, driven through, never closing, or whose faces
-    /// miss; since rung Y.6 (1.15.0) a contact the same, or whose patches
+    /// miss; since 1.15.0 a contact the same, or whose patches
     /// miss, or a line contact a joint tilts.
     Stop,
-    /// A spring beyond its travel at rest or along the stroke (rung E.3,
-    /// 1.6.0); since rung AD.5 (1.20.0) a force law, a spring's sibling: a
+    /// A spring beyond its travel at rest or along the stroke (1.6.0,
+    /// 1.6.0); since 1.20.0 a force law, a spring's sibling: a
     /// magnet that does not alone hold its part at rest, a bumper laid
     /// compressed without `preload` (`forces`).
     Spring,
     /// A twisted segment stretched past its `max_stretch` at rest or along
-    /// the stroke (rung J.4, 1.9.0).
+    /// the stroke (1.9.0).
     Twist,
     /// A coupling whose rack is not across its pinion, or whose mesh
-    /// self-locks against its own drive (rung U.5, 1.12.0).
+    /// self-locks against its own drive (1.12.0).
     Coupling,
     /// A pin or slot the drives leave open at a pose: an over-constrained
-    /// table, or a drive past the loop's reach (rung W.5, 1.13.0).  Rung
-    /// AJ.10's WARN for one laid open beside a law held at gap 0 (1.23.1,
-    /// GitHub #25) was retired at rung AI.6 (1.24.0), whose step runs it.
+    /// table, or a drive past the loop's reach (1.13.0).  Rung
+    /// 1.23.1's WARN for one laid open beside a law held at gap 0 (1.23.1,
+    /// GitHub #25) was retired at 1.24.0, whose step runs it.
     Pin,
-    /// A closed loop at a dead point as its drives move it (rung W.5,
-    /// 1.13.0).  Rung AJ.8's WARN for one laid at a dead point with a
+    /// A closed loop at a dead point as its drives move it (1.13.0,
+    /// 1.13.0).  1.23.1's WARN for one laid at a dead point with a
     /// friction row on the loop (1.23.1, GitHub #22) was retired at rung
-    /// AI.7 (1.24.0), whose determined-row rule runs it rigidly.
+    /// 1.24.0, whose determined-row rule runs it rigidly.
     Singular,
-    /// A screw that self-locks with no drive to turn it (rung X.5,
+    /// A screw that self-locks with no drive to turn it (1.14.0,
     /// 1.14.0).
     Screw,
     /// A law whose face its drive pushes up past the jam angle, whose
     /// follower lifts off along the stroke, or whose spline overshoots its
-    /// rows (rung Z.5, 1.16.0).
+    /// rows (1.16.0).
     Law,
     /// A pin whose load across it, at rest or along the stroke, is past its
     /// `break_load / safety_factor`, or past `PIN_LOAD_SHARE` of it (rung
-    /// AA.5, 1.17.0).
+    /// 1.17.0).
     PinLoad,
     /// A belt (a closed cord) whose grip at rest cannot carry its motor's
-    /// torque, or carries it within its `safety_factor` (rung AB.5,
+    /// torque, or carries it within its `safety_factor` (1.18.0,
     /// 1.18.0).
     Belt,
     /// A free body of the tendon mode that no cord, spring, force law,
     /// stop, contact, pin or slot reaches: nothing is on it (rung
-    /// AC.7, 1.19.0; the force laws counted since rung AJ.6).
+    /// 1.19.0; the force laws counted since 1.23.1).
     FreeBody,
     /// Two bodies' meshes overlapping at rest or at a pose of the stroke,
-    /// no contact, stop, law, pin or slot naming the pair (rung AN.12,
+    /// no contact, stop, law, pin or slot naming the pair (2.0.0,
     /// 2.0.0).
     Interference,
     /// A mass, inertia, stiffness, strength or friction out of range.
@@ -246,7 +246,7 @@ impl Class {
 }
 
 /// The `noted` of a row the check notes itself ([`Finding::note`], rung
-/// AN.13): read after "acknowledged: " where a run's summary prints a
+/// 2.0.0): read after "acknowledged: " where a run's summary prints a
 /// NOTED row, so it says who noted it and what it does not do.
 pub const SELF_NOTED: &str = "by the check itself: a note, never a warning or a refusal";
 
@@ -326,7 +326,7 @@ impl Finding {
         self
     }
 
-    /// The same finding noted by the check itself (rung AN.13, 2.0.0's
+    /// The same finding noted by the check itself (2.0.0's
     /// item 5): a NOTED row as an `acknowledged` pattern makes one, counted
     /// in `noted`, never a warning or a refusal, its `noted` the sentence
     /// [`SELF_NOTED`].  A pattern that matches it still puts its own reason
@@ -503,7 +503,7 @@ impl Report {
                 if let Some(a) = &f.adjustment {
                     let _ = writeln!(s, "  {:<6}  -> {a}", "");
                 }
-                // a row the check notes itself (rung AN.13) says so, not "acknowledged"
+                // a row the check notes itself (2.0.0) says so, not "acknowledged"
                 if let Some(n) = &f.noted {
                     if n == SELF_NOTED {
                         let _ = writeln!(s, "  {:<6}  {n}", "");
@@ -602,7 +602,7 @@ pub fn queries(meshes: &[Option<Mesh>]) -> Vec<Option<MeshQuery>> {
         .collect()
 }
 
-/// The design check of `scene`: every class of 1.0.0's V.7 scope, at
+/// The design check of `scene`: every class of 1.0.0's scope, at
 /// rest and along the stroke, the scene's `acknowledged` patterns applied.
 ///
 /// # Errors
@@ -613,26 +613,26 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
     let mut found = Findings::default();
     let mut notes = Vec::new();
     bodies::check(scene, &raw, &mut found);
-    // a spring's sizes (rung F.3, 1.7.0) are the scene's alone: judged whether or not the stroke
+    // a spring's sizes (1.7.0) are the scene's alone: judged whether or not the stroke
     // can be posed
     springs::sizes(scene, &mut found);
-    // a coupling's rack axis and self-locking (rung U.5, 1.12.0) are the scene's alone too: a
+    // a coupling's rack axis and self-locking (1.12.0) are the scene's alone too: a
     // rack the model refuses leaves no stroke to pose
     couplings::check(scene, &mut found);
-    // a screw's self-locking (rung X.5, 1.14.0) is its thread's numbers alone, judged as the
+    // a screw's self-locking (1.14.0) is its thread's numbers alone, judged as the
     // coupling's is: a WARN where no drive turns it, a note where one does
     screws::check(scene, &mut found, &mut notes);
-    // the display fields a solver field contradicts (rung AH.4, 1.23.0) are the scene's alone
+    // the display fields a solver field contradicts (1.23.0) are the scene's alone
     // too: a coupling's teeth and drawn radii, a screw's and a pin's diameter
     displays::check(scene, &mut found);
-    // a free body nothing holds (rung AC.7, 1.19.0) is the scene's alone too: judged whether or
+    // a free body nothing holds (1.19.0) is the scene's alone too: judged whether or
     // not the stroke can be posed
     free::check(scene, &mut found);
     let mut poses = 1;
     match stroke::Stroke::new(scene) {
         Ok(None) => notes.push(
             // a scene of a version before 19 read for a run's record, with none of the model's
-            // lists (rung AN.7: no "tendons section" in version 19's words)
+            // lists (2.0.0: no "tendons section" in version 19's words)
             "the scene is one of the particle solver's (a version before 19): its bodies, \
              friction and units are judged, its routes and stops are not"
                 .into(),
@@ -646,33 +646,33 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             notes.extend(st.notes.iter().cloned());
             routes::check(scene, &st, &meshes, &mut found, &mut notes);
             stops::check(scene, &st, &mut found);
-            // the contacts, in the stop's class (rung Y.6, 1.15.0): nothing for a scene without one
+            // the contacts, in the stop's class (1.15.0): nothing for a scene without one
             contacts::check(scene, &st, &mut found);
-            // the configurations of several contacts the rigid step cannot settle (rung AJ.7,
+            // the configurations of several contacts the rigid step cannot settle (1.23.1,
             // 1.23.1's item 7): friction faces, coplanar contacts and a handover across a gap
-            // (narrowed at rung AM.12), at the lay
+            // (narrowed at 1.27.0), at the lay
             contacts::several(scene, &st, &mut found);
             // a screw loaded through a contact past its thread's Painleve bound with the load's
-            // mass in it (rung AM.10, GitHub #35): nothing for a scene without a contact on a screw
+            // mass in it (1.27.0, GitHub #35): nothing for a scene without a contact on a screw
             screws::contacts(scene, &st, &mut found);
-            // the laws (rung Z.5, 1.16.0): nothing for a scene without one
+            // the laws (1.16.0): nothing for a scene without one
             laws::check(scene, &st, &mut found, &mut notes);
-            // the closed loops (rung W.5, 1.13.0): nothing for a scene without a pin or slot
+            // the closed loops (1.13.0): nothing for a scene without a pin or slot
             loops::check(&st, &mut found);
-            // each pin's load against its break_load (rung AA.5, 1.17.0): nothing for a scene
+            // each pin's load against its break_load (1.17.0): nothing for a scene
             // without a pin that gives one
             pin_loads::check(scene, &st, &mut found, &mut notes);
-            // each belt's grip against its motor (rung AB.5, 1.18.0): nothing for a scene without
+            // each belt's grip against its motor (1.18.0): nothing for a scene without
             // a closed cord
             belts::check(&st, &mut found, &mut notes);
             springs::check(&st, &mut found);
-            // the force laws in the spring class (rung AD.5, 1.20.0): a magnet that cannot hold at
+            // the force laws in the spring class (1.20.0): a magnet that cannot hold at
             // rest, a bumper laid compressed without preload; nothing for a scene without one
             forces::check(&st, &mut found);
-            // a joint spring's travel (rung X.5, 1.14.0): nothing for one without a
+            // a joint spring's travel (1.14.0): nothing for one without a
             // max_deflection
             springs::joints(scene, &st, &mut found);
-            // a twisted segment's stretch and slack (rung J.4, 1.9.0): nothing for a scene
+            // a twisted segment's stretch and slack (1.9.0): nothing for a scene
             // without one
             twists::check(&st, &mut found, &mut notes);
             bodies::spans(&st, &mut found);
@@ -681,11 +681,11 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
                 .filter(|m| *m > 0.0)
                 .unwrap_or(clearance::TOUCH_TOL);
             clearance::check(&st, &meshes, tol, &mut found);
-            // a cord touching nothing and a force law's point off its part (rung AN.13, 2.0.0's
+            // a cord touching nothing and a force law's point off its part (2.0.0's
             // item 5): NOTED rows, at the clearance class's touch tolerance and on its hierarchies
             clearance::touching_nothing(scene, &st, &meshes, tol, &mut found);
             forces::points(&st, &meshes, tol, &mut found);
-            // two bodies' meshes overlapping (rung AN.12, 2.0.0's item 5), at the clearance
+            // two bodies' meshes overlapping (2.0.0's item 5), at the clearance
             // class's touch tolerance and on its hierarchies
             interference::check(scene, &st, &meshes, tol, &mut found);
         }
@@ -747,7 +747,7 @@ pub fn at_mm(p: [f64; 3]) -> String {
 mod tests {
     use super::{CLASSES, Class, Finding, Findings, Level};
 
-    /// Rung AN.4 (2.0.0's item 3): the design check of a scene with no cord
+    /// 2.0.0 (2.0.0's item 3): the design check of a scene with no cord
     /// (the ladder's two `cordless_*` cases, one with `cords` empty,
     /// one with it left out) poses its stroke and judges it, and has no
     /// row of a cord's classes: the routes' rows run over no cord.
@@ -787,10 +787,10 @@ mod tests {
 
     /// `docs/outputs.md` lists the classes an events.csv carries in a
     /// refusal by the design check, as `Class::name` writes them, in
-    /// `CLASSES`' order.  J.4 and U.5 each added their class to that list
-    /// by hand, and W.5's `pin` and `singular` were missed until its verify
+    /// `CLASSES`' order.  1.9.0 and 1.12.0 each added their class to that list
+    /// by hand, and 1.13.0's `pin` and `singular` were missed until its verify
     /// (attempt 1's defect): this holds the list to the enum, so a class
-    /// added without its line fails here (rung W.5).
+    /// added without its line fails here (1.13.0).
     #[test]
     fn outputs_md_lists_every_class_in_order() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/outputs.md");
@@ -803,7 +803,7 @@ mod tests {
             .split(',')
             .map(|w| w.trim().trim_matches('`'))
             .collect();
-        // rung AN.12 added `interference`, and docs/outputs.md was not among its paths: the class
+        // 2.0.0 added `interference`, and docs/outputs.md was not among its paths: the class
         // is held out of the comparison until the page lists it, and the moment it does this
         // fails, so the exemption goes with the line that adds it (the rung's report, deferred)
         let pending = [Class::Interference.name()];
@@ -819,7 +819,7 @@ mod tests {
         assert_eq!(listed, names, "docs/outputs.md's design classes");
     }
 
-    /// Rung AN.13 (2.0.0's item 5): the three rows the check notes itself,
+    /// 2.0.0 (2.0.0's item 5): the three rows the check notes itself,
     /// their words held here, each on its fixture under `tests/design/noted/`
     /// (`make.py` there) beside its clean peer: a NOTED row of its class and
     /// region with exactly these words, never a warning or a refusal, and no

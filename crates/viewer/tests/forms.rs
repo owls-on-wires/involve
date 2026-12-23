@@ -1,6 +1,6 @@
-//! The springs' drawn form in the viewer (rung AN.9, 2.0.0's item 4, its
+//! The springs' drawn form in the viewer (2.0.0's item 4, its
 //! transport): one new parameter, `form=1`, on `/api/nodes`, as `draw`
-//! (rung AN.8) was added.
+//! (2.0.0) was added.
 //!
 //! The scenes are the fuzz root that gives every display field
 //! (`fuzz/scenes/every_display/scene.json`: its spring `return` a strut, its
@@ -68,7 +68,7 @@ const EVERY_KIND: &str = "&bends=1&springs=1&looks=1&twists=1&couplings=1&pins=1
 /// The four fields `form=1` adds, in their order.
 const FORM_FIELDS: [&str; 4] = ["form", "length", "width", "rod"];
 
-/// A scene of every form (rung AN.9): a hinged lid and a slider on a fixed
+/// A scene of every form (2.0.0): a hinged lid and a slider on a fixed
 /// frame, with a joint spring of each form on the lid (a helical coil given
 /// its `length`, a spiral, a leaf and a strut), a pure damper on the slider,
 /// and three springs between two points (a helical coil, a leaf and a
@@ -280,7 +280,7 @@ fn form_counts_in_each_lists_cap() {
 fn the_protocol_names_the_parameter() {
     let page = std::fs::read_to_string(repo().join("ui/PROTOCOL.md")).unwrap();
     for word in [
-        // rung AN.10: `[&sizes=1]` after it; rung AN.11: `[&loads=1]` last
+        // 2.0.0: `[&sizes=1]` after it; 2.0.0: `[&loads=1]` last
         "[&draw=1][&form=1][&sizes=1][&loads=1]`",
         "`form=1` (since 2.0.0)",
         "422 naming `form`",

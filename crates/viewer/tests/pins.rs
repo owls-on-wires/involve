@@ -1,17 +1,17 @@
-//! A scene's pins and slots in the viewer (rung W.6, 1.13.0, goal-v1.13.0's
+//! A scene's pins and slots in the viewer (1.13.0, goal-v1.13.0's
 //! item 6, its server half): `/api/nodes?pins=1` and `/api/turns?pins=1`,
 //! as `couplings.rs` holds the couplings.
 //!
-//! The scenes are the ladder's loop cases (`tests/cases/`, W.1): the
+//! The scenes are the ladder's loop cases (`tests/cases/`, 1.13.0): the
 //! `fourbar` (a crank-rocker closed by one pin, `coupler_rocker`), and the
 //! `crank_slider` with its pin made a slot (the slider's point held on the
 //! rod's line through the rod's end, the slot's line along the rod: rung
-//! W.4's own variant in `crates/involve/tests/outputs.rs`).  The test runs
+//! 1.13.0's own variant in `crates/involve/tests/outputs.rs`).  The test runs
 //! each with the tendon mode (the four-bar its whole turn, the slotted
-//! crank an eighth of its stroke, as W.4's variant runs a part of it), and
+//! crank an eighth of its stroke, as 1.13.0's variant runs a part of it), and
 //! writes their trajectory.npz
 //! and tendon.npz with the run's own writers beside a copy of the scene
-//! (W.4's `pin_reaction` and `slot_reaction`, named by `meta.pins` and
+//! (1.13.0's `pin_reaction` and `slot_reaction`, named by `meta.pins` and
 //! `meta.slots`, each entry `{name, normals}`); a second root holds the
 //! scene alone.
 //!
@@ -82,7 +82,7 @@ fn fourbar() -> String {
     ladder("fourbar")
 }
 
-/// The crank-slider with its pin made a slot (W.4's variant, outputs.rs'
+/// The crank-slider with its pin made a slot (1.13.0's variant, outputs.rs'
 /// `a_slot_run_writes_its_reaction_named_by_the_meta`): the slider's origin
 /// held on the rod's line through the rod's end, along the rod, an eighth
 /// of its stroke.
@@ -105,7 +105,7 @@ fn slotted() -> String {
          \"axis\": [0, -3, 0]}}"
     );
     // the pin swapped for the slot in the document, in the section's own
-    // place (rung AN.6: `pins` and `slots` are top-level sections of
+    // place (2.0.0: `pins` and `slots` are top-level sections of
     // version 19, the scene written one item a line)
     let text = common::edited(&text, |doc| {
         let Json::Object(top) = doc else {
@@ -702,7 +702,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
         std::fs::copy(src.join(f), dir.join(f)).unwrap();
     }
     // the four-bar's own pin kept, a slot added the run never had
-    // (in the document: rung AN.6's version 19, `slots` a top-level
+    // (in the document: 2.0.0's version 19, `slots` a top-level
     // section the four-bar has none of)
     let with_slot = common::edited(&fourbar(), |doc| {
         assert!(doc.get("slots").is_none());
@@ -735,7 +735,7 @@ fn a_mismatch_with_the_file_is_refused_naming_it() {
 
 /// The four-bar with its pin taken out (its rocker then hangs on its own
 /// hinge, the crank and coupler on theirs: a tree, no loop), the section
-/// taken out of the document (rung AN.6: version 19's top-level `pins`).
+/// taken out of the document (2.0.0: version 19's top-level `pins`).
 fn without_pin() -> String {
     let out = common::edited(&fourbar(), |doc| {
         common::take(doc, "", "pins");
@@ -885,8 +885,8 @@ fn the_pins_answer_holds_to_its_cap_at_its_edge() {
     assert_eq!(involve_viewer::lay::pins_json(&sc, 0), Ok(Vec::new()));
 }
 
-/// The ladder's four-bar run packed (`fourbar.isim`, rung W.4's files, the
-/// `api` fuzz target's looped run since rung W.6; since rung AN.2 run here
+/// The ladder's four-bar run packed (`fourbar.isim`, 1.13.0's files, the
+/// `api` fuzz target's looped run since 1.13.0; since 2.0.0 run here
 /// from its case into a temp folder, `common::case_isim`), served from
 /// its container: `/api/turns?pins=1` answers its pin, its `reaction` its
 /// member `tendon.npz`'s `pin_reaction` bit for bit, its `normals` the

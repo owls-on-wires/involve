@@ -1,4 +1,4 @@
-//! An address the server does not have (rung M.3; walk 6: `/nosuchpage`
+//! An address the server does not have (1.2.0; walk 6: `/nosuchpage`
 //! answered the API's raw JSON).  Under `/api` the answer is the API's,
 //! `{"detail":"Not Found"}`, as before; anywhere else it is a page a
 //! person can read, with the address escaped into it and a link back to
@@ -16,7 +16,7 @@ mod common;
 use involve_viewer::app::App;
 
 /// The app over an empty root, a temp folder named for `tag` and removed
-/// with the returned guard (rung AN.2: until then the folder,
+/// with the returned guard (2.0.0: until then the folder,
 /// `involve-viewer-notfound-<pid>`, was left behind by every run).
 fn app(tag: &str) -> (App, common::Temp) {
     let d = common::Temp::new(&format!("notfound-{tag}"));
