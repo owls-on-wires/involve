@@ -1,6 +1,6 @@
-//! Two meshes overlapping (rung AN.12, 2.0.0's item 5): the design
-//! check's `interference` class asks, at a pose, whether two bodies' parts
-//! pass into each other, and how deep.
+//! Two meshes overlapping (2.0.0): the design check's `interference` class
+//! asks, at a pose, whether two bodies' parts pass into each other, and how
+//! deep.
 //!
 //! **The triangle test** ([`tri_tri`]) is Moller's (1997): each triangle's
 //! vertices' signed distances to the other's plane reject a pair wholly on
@@ -23,22 +23,22 @@
 //! stops at the first crossing.
 //!
 //! **Flush faces** ([`flush_point`]): two faces flat on each other touch,
-//! whichever side their solids are on, so the triangle test alone cannot
-//! tell a block resting on a plate from two parts drawn in one place, or a
-//! block buried in a wall with one face flush with the wall's.  Where two
-//! faces are coplanar within `eps` and their overlap has a point more than
-//! `eps` inside both triangles' edges, the two points `2 eps` either side
-//! of the plane at it are tested with [`MeshQuery::contains`] in both
-//! meshes: one inside both is the two solids on the same side of the
-//! faces, an overlap (rung AN.12's third attempt: the verifier's
-//! coincident parts).  Parity, not the faces' winding, decides it.
+//! whichever side their solids are on, so the triangle test alone cannot tell
+//! a block resting on a plate from two parts drawn in one place, or a block
+//! buried in a wall with one face flush with the wall's.  Where two faces are
+//! coplanar within `eps` and their overlap has a point more than `eps` inside
+//! both triangles' edges, the two points `2 eps` either side of the plane at
+//! it are tested with [`MeshQuery::contains`] in both meshes: one inside both
+//! is the two solids on the same side of the faces, an overlap (found in
+//! 2.0.0: two parts drawn in one place).  Parity, not the faces' winding,
+//! decides it.
 //!
-//! **One inside the other**: with no crossing and no flush overlap, one
-//! mesh may still lie inside the other.  Every vertex of each inside the
-//! other's box is tested (the depth's own pass, below), so a vertex lying on
-//! the other's surface decides nothing (the third attempt: the first vertex
-//! alone was tested, and a buried block whose first vertex lay on a flush
-//! face was missed).
+//! **One inside the other**: with no crossing and no flush overlap, one mesh
+//! may still lie inside the other.  Every vertex of each inside the other's
+//! box is tested (the depth's own pass, below), so a vertex lying on the
+//! other's surface decides nothing (found in 2.0.0: the first vertex alone
+//! had been tested, and a buried block whose first vertex lay on a flush face
+//! was missed).
 //!
 //! **The depth** is the largest penetration of a vertex of one mesh into
 //! the other: inside by [`MeshQuery::contains`] (the ray's parity), how far
@@ -546,7 +546,7 @@ mod tests {
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
     }
 
-    /// Rung AN.12: the four ways two triangles meet, each also with the
+    /// 2.0.0: the four ways two triangles meet, each also with the
     /// triangles swapped (the test is symmetric).
     #[test]
     fn two_triangles_cross_touch_or_are_apart() {
@@ -667,7 +667,7 @@ mod tests {
         Pose { r: I, p }
     }
 
-    /// Rung AN.12: two cubes overlapping by a known depth, touching
+    /// 2.0.0: two cubes overlapping by a known depth, touching
     /// face to face, apart, and one inside the other.
     #[test]
     #[expect(
@@ -709,13 +709,12 @@ mod tests {
         assert!((o.depth() - 0.2).abs() < 1e-12, "{o:?}");
     }
 
-    /// Rung AN.12's third attempt (the verifier's defect 1): a block buried
-    /// in a wall with one face flush with the wall's face is found, with its
-    /// depth, whichever of its vertices comes first (the cube's first vertex
-    /// is its least corner: on the flush face at the wall's -x face, inside
-    /// at the +x face); two parts in one place are found by their flush
-    /// faces, the depth unmeasured; two faces flat on each other with the
-    /// solids on either side are not an overlap.
+    /// 2.0.0: a block buried in a wall with one face flush with the wall's
+    /// face is found, with its depth, whichever of its vertices comes first
+    /// (the cube's first vertex is its least corner: on the flush face at the
+    /// wall's -x face, inside at the +x face); two parts in one place are
+    /// found by their flush faces, the depth unmeasured; two faces flat on
+    /// each other with the solids on either side are not an overlap.
     #[test]
     fn a_block_flush_in_a_wall_or_two_parts_in_one_place_overlap() {
         let wall = cube([0.0; 3], [1.0, 2.0, 2.0]);
@@ -747,7 +746,7 @@ mod tests {
         assert!(overlap(&wall, &flush_lo, &at([2.0, 0.0, 0.0]), EPS).is_none());
     }
 
-    /// Rung AN.12, the module's limit: a thin plate through a thin plate
+    /// 2.0.0, the module's limit: a thin plate through a thin plate
     /// as a cross, no vertex of either inside the other, is found by its
     /// crossing faces with its depth unmeasured.
     #[test]

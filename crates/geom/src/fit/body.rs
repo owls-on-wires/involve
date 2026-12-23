@@ -1,5 +1,4 @@
-//! A body's `shape` from its fitted patches (rung AK.7 of 1.25.0, the
-//! batch's decision "a body's `shape` from the fitter"): where the whole
+//! A body's `shape` from its fitted patches (1.25.0): where the whole
 //! mesh is one cylinder (one `cylinder` patch and two full discs of its
 //! radius at its ends) or one box (six rectangles, pairwise parallel or
 //! perpendicular, each a whole face of their box), the solid the scene's
@@ -16,12 +15,12 @@
 //! end of the axis, a rectangle's four corners at the box's corners.
 //!
 //! Those tests bound where the facets lie, not that they cover: a lone
-//! triangle's least rectangle is its whole face (AK.7 attempt 2's
-//! verifier: a box missing a triangle, a cylinder missing a side facet,
-//! each offered whole).  So the mesh must also be closed ([`Cover`]): a
-//! closed surface lying within a solid's boundary, which is a topological
-//! sphere, is either empty or the whole boundary, as a B-rep's closed shell
-//! is in CAD's recognition.
+//! triangle's least rectangle is its whole face (found in 1.25.0: a box
+//! missing a triangle, a cylinder missing a side facet, each offered
+//! whole).  So the mesh must also be closed ([`Cover`]): a closed surface
+//! lying within a solid's boundary, which is a topological sphere, is
+//! either empty or the whole boundary, as a B-rep's closed shell is in
+//! CAD's recognition.
 
 use super::{Count, Patch, Shape};
 use crate::num::{M3, V3, add, cross, dot, mat_quat, norm, scale, sub};
@@ -56,15 +55,15 @@ pub struct BodyShape {
 }
 
 /// What the mesh's facets cover: their count, which the patches used must
-/// hold whole, and whether they close (rung AK.7, attempt 3).
+/// hold whole, and whether they close (1.25.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cover {
     /// The mesh's facet count.
     pub facets: usize,
-    /// Whether every directed edge is used once and its reverse once: a
-    /// closed, consistently wound 2-manifold (the half-edge pairing; trimesh's
-    /// `is_watertight` and `is_winding_consistent` together).  A missing
-    /// facet leaves its edges unpaired; a duplicated facet uses one twice.
+    /// Whether every directed edge is used once and its reverse once: a closed,
+    /// consistently wound 2-manifold (the half-edge pairing: watertight and
+    /// wound one way).  A missing facet leaves its edges unpaired; a duplicated
+    /// facet uses one twice.
     pub closed: bool,
 }
 
@@ -458,8 +457,8 @@ mod tests {
             closed: true,
         };
         assert_eq!(body_shape(&f, more, 1e-9), None);
-        // every facet in a patch, but the mesh open (attempt 2's verifier:
-        // a face's lone triangle has its whole face for least rectangle)
+        // every facet in a patch, but the mesh open (found in 1.25.0: a
+        // face's lone triangle has its whole face for least rectangle)
         let open = Cover {
             facets: 12,
             closed: false,

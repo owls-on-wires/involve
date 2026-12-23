@@ -1,19 +1,18 @@
-//! The fitter (rung AK.2 of 1.25.0, item 1's first part): a facetted CAD
-//! mesh segmented into the analytic patches the scene format's guides
-//! name, each with its fields, its facet (or mesh edge) count and its fit
-//! residual, and the mesh's chordal deflection inferred from its own
-//! dihedral angles.
+//! The fitter (1.25.0): a facetted CAD mesh segmented into the analytic
+//! patches the scene format's guides name, each with its fields, its
+//! facet (or mesh edge) count and its fit residual, and the mesh's
+//! chordal deflection inferred from its own dihedral angles.
 //!
-//! **The method** (`.external`-free: 1.25.0's plan and its record state
-//! the rules and their prior art).  The meshes Involve reads are
-//! tessellations of CAD solids: their vertices lie on the true surfaces (to
-//! the STL's float32), and a curved surface is cut into chords whose
-//! neighbouring facets turn by a small angle.  So, as surface-mesh tools
-//! find feature edges by a dihedral angle (OCCT `BRepMesh`'s angular
-//! deflection, 0.5 rad by default; VTK's feature angle), and unlike the
-//! RANSAC family built for noisy point clouds (Schnabel, Wahl and Klein
-//! 2007; CGAL's shape detection), whose primitive kinds and residual test
-//! are borrowed here, no sampling is needed:
+//! **The method** (its rules and their prior art).  The meshes Involve
+//! reads are tessellations of CAD solids: their vertices lie on the true
+//! surfaces (to the STL's float32), and a curved surface is cut into
+//! chords whose neighbouring facets turn by a small angle.  So, as
+//! surface-mesh tools find feature edges by a dihedral angle (OCCT
+//! `BRepMesh`'s angular deflection, 0.5 rad by default; VTK's feature
+//! angle), and unlike the RANSAC family built for noisy point clouds
+//! (Schnabel, Wahl and Klein 2007; CGAL's shape detection), whose
+//! primitive kinds and residual test are borrowed here, no sampling is
+//! needed:
 //!
 //! 1. a mesh edge is **smooth** when its two facets turn by less than
 //!    [`CURVE_DIHEDRAL`] and, given a deflection D, the chord's sagitta it
@@ -30,10 +29,9 @@
 //!    seed's plane, so a fine curve's chords do not chain into one) is a
 //!    **cylinder**, or a **bore** when its normals point at the axis; a
 //!    face that is no annulus also gives each round hole in it as an
-//!    **aperture** on the same facets, out to the nearest other boundary
-//!    (rung AK.3, the owner's Q5 (a));
-//! 4. a region that is neither (rung AK.3) is reduced to its 2-D profile,
-//!    an extrusion's section or a surface of revolution's meridian (the
+//!    **aperture** on the same facets, out to the nearest other boundary;
+//! 4. a region that is neither is reduced to its 2-D profile, an
+//!    extrusion's section or a surface of revolution's meridian (the
 //!    `profile` module: Benkő and Várady 2004; the axis of revolution by
 //!    Pottmann and Randrup 1998), whose arcs of at least
 //!    [`MIN_ARC_CHORDS`] chords are a straight **edge** (a fillet,
@@ -43,13 +41,13 @@
 //!    [`MIN_ARC_CHORDS`] chords between two lines is no curve and its
 //!    lines are faces;
 //! 5. the sharp mesh edges between two regions, chained, are an **edge**
-//!    (straight, or a circle about its axis: `radius_minor` 0, the owner's
-//!    Q4 (a): every one printed), or a **rim** where a bore meets a face,
-//!    its plane the face's (Q5 (a));
+//!    (straight, or a circle about its axis: `radius_minor` 0, every one
+//!    printed), or a **rim** where a bore meets a face, its plane the
+//!    face's;
 //! 6. a curved region's chordal **deflection** is the sagitta of its
 //!    fitted radius R over its widest chord c, `R (1 - cos(theta / 2))`
 //!    with `c = 2 R sin(theta / 2)`, c measured across the axis between
-//!    two stored vertices (rung AK.4: a dihedral between thin facets is
+//!    two stored vertices (1.25.0: a dihedral between thin facets is
 //!    float32 noise, and the inferred value was neither bounded nor
 //!    monotone in the sides; a torus's the larger of its arc's and its
 //!    rings' chords'); the mesh's is the largest, at least the float32
@@ -82,9 +80,9 @@ use crate::consts::REF_FALLBACK_X;
 use crate::num::{V3, add, cross, dot, norm, scale, sub};
 
 /// The dihedral under which two facets are a curve's chords (rad): OCCT
-/// `BRepMesh`'s default angular deflection, 0.5 rad (the owner's Q3 (a) of
-/// 1.25.0's plan).  A hexagonal prism's sides turn by 60 degrees (1.047
-/// rad) and stay six faces; a circle cut into 13 or more chords is a curve.
+/// `BRepMesh`'s default angular deflection, 0.5 rad (chosen in 1.25.0).
+/// A hexagonal prism's sides turn by 60 degrees (1.047 rad) and stay six
+/// faces; a circle cut into 13 or more chords is a curve.
 pub const CURVE_DIHEDRAL: f64 = 0.5;
 
 /// The float32 unit roundoff, `2^-24` (`f32::EPSILON / 2`): an STL's
@@ -97,14 +95,14 @@ pub const U32: f64 = f32::EPSILON as f64 / 2.0;
 /// two over the four a centre and a radius can each carry).
 pub const VERTEX_ULPS: f64 = 8.0;
 
-/// The fewest chords an arc of a smooth region's profile is made of (rung
-/// AK.3): three points always lie on some circle, so a bend of two chords
-/// is no evidence of a curve and stays two faces; OCCT's 0.5 rad angular
-/// deflection ([`CURVE_DIHEDRAL`]) cuts a quarter round into at least four.
-/// A cylinder or a bore needs as many flats (AK.3's second attempt: a
-/// face and the chord beside it, or a crease, had been fitted as a
-/// cylinder through its three profile points), so the inferred deflection
-/// is a sagitta of such curves only.
+/// The fewest chords an arc of a smooth region's profile is made of
+/// (1.25.0): three points always lie on some circle, so a bend of two
+/// chords is no evidence of a curve and stays two faces; OCCT's 0.5 rad
+/// angular deflection ([`CURVE_DIHEDRAL`]) cuts a quarter round into at
+/// least four.  A cylinder or a bore needs as many flats (1.25.0: a face
+/// and the chord beside it, or a crease, had been fitted as a cylinder
+/// through its three profile points), so the inferred deflection is a
+/// sagitta of such curves only.
 pub const MIN_ARC_CHORDS: usize = 3;
 
 mod body;
@@ -115,7 +113,7 @@ pub use body::{BodyShape, Cover, Solid, body_shape};
 pub use helix::HelixLine;
 
 /// The most a helical sweep's section chord may turn and still be a
-/// groove's chord (rad, rung AK.6): the start check's own bound for a
+/// groove's chord (rad, 1.25.0): the start check's own bound for a
 /// facet pair read as a curve's tessellation (`check.rs`'s
 /// `MAX_TESSELLATION_TURN`, pi / 3, held equal by a test there).  A
 /// helicoid strip is no face any guide names, so [`CURVE_DIHEDRAL`]'s
@@ -211,7 +209,7 @@ pub enum Shape {
         /// The length (`z1`).
         length: f64,
     },
-    /// `edge`, straight and round (rung AK.3): a fillet, the cylinder of
+    /// `edge`, straight and round (1.25.0): a fillet, the cylinder of
     /// `radius` round `point + z axis`, z in `[0, length]`, over `b` about
     /// it from `reference` (`radius_major` 0, `radius_minor` the radius): a
     /// band of a smooth region's profile tangent to a face.
@@ -229,7 +227,7 @@ pub enum Shape {
         /// The range about the axis, or the whole turn.
         b: Range,
     },
-    /// `edge`, a torus (rung AK.3): the tube of `radius_minor` round the
+    /// `edge`, a torus (1.25.0): the tube of `radius_minor` round the
     /// circle of `radius_major` about `axis` through `point`, over `a` about
     /// the axis and `b` round the tube (from the outward radial toward
     /// +axis).
@@ -249,9 +247,8 @@ pub enum Shape {
         /// The range round the tube, or the whole tube.
         b: Range,
     },
-    /// `aperture` (rung AK.3, the owner's Q5 (a)): a round hole in a face
-    /// that is no annulus, the face's points between `radius` and
-    /// `radius_out` of `point`.
+    /// `aperture` (1.25.0): a round hole in a face that is no annulus,
+    /// the face's points between `radius` and `radius_out` of `point`.
     Aperture {
         /// The hole's centre.
         point: V3,
@@ -262,7 +259,7 @@ pub enum Shape {
         /// The nearest other boundary of the face from the centre.
         radius_out: f64,
     },
-    /// `helix` (rung AK.6): a drum's groove, the tube of `groove_radius`
+    /// `helix` (1.25.0): a drum's groove, the tube of `groove_radius`
     /// about the centre line of `radius` about `axis`, at `phase` from
     /// `reference` (toward `axis x reference`) at `point` (`z0` 0),
     /// advancing `pitch` a turn of `hand`, to `length` along the axis, over
@@ -381,9 +378,9 @@ enum Surface {
         axis: V3,
         radius: f64,
     },
-    /// A piece of a decomposed region's profile (rung AK.3).
+    /// A piece of a decomposed region's profile (1.25.0).
     Torus(profile::Torus),
-    /// A groove of a helical sweep (rung AK.6).
+    /// A groove of a helical sweep (1.25.0).
     Helix(helix::Helix),
     None,
 }
@@ -394,9 +391,9 @@ struct Region {
     surface: Surface,
     residual: f64,
     /// The largest dihedral across its smooth edges (rad): a cylinder's
-    /// angle range's gap (since rung AK.4 no longer its sagitta).
+    /// angle range's gap (since 1.25.0 no longer its sagitta).
     delta: f64,
-    /// An arc of an extrusion's profile (rung AK.3): a cylinder printed as
+    /// An arc of an extrusion's profile (1.25.0): a cylinder printed as
     /// a straight `edge` when convex.
     blend: bool,
     /// A piece of a decomposed region's profile.
@@ -826,18 +823,18 @@ fn fit_cylinder(m: &Mesh, facets: &[u32], vs: &[u32]) -> Option<(V3, V3, f64, f6
 const REFINE_STEPS: usize = 8;
 
 /// A cylinder through vertices refined by Gauss-Newton on their orthogonal
-/// distances (rung AK.4): the axis's direction (two parameters), its point
+/// distances (1.25.0): the axis's direction (two parameters), its point
 /// across it (two) and the radius, from a start `(point, axis, radius)`;
 /// the start itself where a step does not lower the sum of squares.
 ///
-/// Why (rung AK.4, the owner's ruling 1 held a cylinder to the vertex
-/// tolerance, not to its own sagitta): the start's axis is the facets'
-/// normals' least eigenvector, and a long cylinder's facets are thin, so
-/// their float32 corners tilt it, and a true cylinder of the reference set
-/// (mk2's 9 mm outside, 0.197 m long) stood 1.86e-7 m off its vertices
-/// against a vertex tolerance of 9.4e-8.  The geometric fit is the
-/// reference one (Lukács, Marshall and Martin 1998; ISO 10360-6); the
-/// acceptance stays the largest distance against a fixed tolerance.
+/// Why (1.25.0, which held a cylinder to the vertex tolerance, not to its
+/// own sagitta): the start's axis is the facets' normals' least
+/// eigenvector, and a long cylinder's facets are thin, so their float32
+/// corners tilt it, and a true cylinder of the reference set (mk2's 9 mm
+/// outside, 0.197 m long) stood 1.86e-7 m off its vertices against a
+/// vertex tolerance of 9.4e-8.  The geometric fit is the reference one
+/// (Lukács, Marshall and Martin 1998; ISO 10360-6); the acceptance stays
+/// the largest distance against a fixed tolerance.
 fn refine_cylinder(m: &Mesh, vs: &[u32], start: (V3, V3, f64)) -> (V3, V3, f64) {
     let (mut point, mut axis, mut radius) = start;
     // the vertices about their centroid, for conditioning
@@ -974,9 +971,9 @@ fn round_loop(
 }
 
 /// Each region's boundary edges, from one pass over the mesh's edges: an
-/// edge with exactly one facet of a region on it, and that facet (rung
-/// AK.4: each plane region's loops had walked every edge of the mesh, a
-/// cost of regions times edges, half the largest reference mesh's 85.6 G
+/// edge with exactly one facet of a region on it, and that facet (1.25.0:
+/// each plane region's loops had walked every edge of the mesh, a cost of
+/// regions times edges, half the largest reference mesh's 85.6 G
 /// instructions under callgrind).
 #[expect(
     clippy::cast_possible_truncation,
@@ -1187,15 +1184,14 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
     let flat_of = flats_of(&m, &edges, &smooth, tol.v);
     let mut sags: Vec<f64> = Vec::new();
     // a cylinder's acceptance: fixed by the mesh, never by the candidate
-    // (rung AK.4, the owner's ruling 1): the vertex tolerance, or the
-    // deflection given (an export whose vertices stand off their surface
-    // by up to it: mk2's, by 5e-7 m on its declared 5e-7, measured at
-    // AK.4)
+    // (1.25.0): the vertex tolerance, or the deflection given (an export
+    // whose vertices stand off their surface by up to it: mk2's, by 5e-7 m
+    // on its declared 5e-7, measured at 1.25.0)
     let tol_fit = deflection.map_or(tol.v, |d| tol.v.max(d));
     for r in &mut regions {
         plane_or_cylinder(&m, r, &flat_of, (tol.v, tol_fit), &mut sags);
     }
-    // 3b. a region neither is decomposed by its profile (rung AK.3): its
+    // 3b. a region neither is decomposed by its profile (1.25.0): its
     // flats, then lines and arcs
     if regions.iter().any(|r| matches!(r.surface, Surface::None)) {
         let mut next: Vec<Region> = Vec::with_capacity(regions.len());
@@ -1238,7 +1234,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
             }
         }
     }
-    // 3c. a helical sweep's grooves (rung AK.6): the unfitted regions
+    // 3c. a helical sweep's grooves (1.25.0): the unfitted regions
     // sharing one screw, their section's concave arcs (the `helix`
     // module); the facets a helix takes leave their regions, whose rest
     // keeps what it was
@@ -1385,7 +1381,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                 let point = add(axis_point, scale(z0, axis));
                 if r.blend && !inside {
                     // a convex band of an extrusion's profile, tangent to a
-                    // face: a straight edge, not a cylinder (rung AK.3)
+                    // face: a straight edge, not a cylinder (1.25.0)
                     blends.push((
                         r.facets[0],
                         Patch {
@@ -1481,7 +1477,7 @@ pub fn fit(vertices: &[V3], faces: &[[u32; 3]], deflection: Option<f64>) -> Fit 
                 });
                 // a round hole in a face that is no annulus: an aperture
                 // on the same facets, out to the nearest other boundary
-                // (rung AK.3, the owner's Q5 (a))
+                // (1.25.0)
                 for (i, rd) in round.iter().enumerate() {
                     let Some((c, rr)) = *rd else { continue };
                     if Some(i) == outer {
@@ -1810,20 +1806,18 @@ fn plane_or_cylinder(
         return;
     }
     // a cylinder is a curve's evidence only from MIN_ARC_CHORDS flats on
-    // it (rung AK.3's second attempt, attempt 1's verifier's defect 1):
-    // one or two flats' profile is three points, which always lie on some
-    // circle, so a face and the chord beside it, or a crease, came out a
-    // cylinder of any radius, and its sagitta the mesh's deflection; such
-    // a region goes on to its profile, where a bend under MIN_ARC_CHORDS
-    // chords stays faces
+    // it (1.25.0): one or two flats' profile is three points, which
+    // always lie on some circle, so a face and the chord beside it, or a
+    // crease, came out a cylinder of any radius, and its sagitta the
+    // mesh's deflection; such a region goes on to its profile, where a
+    // bend under MIN_ARC_CHORDS chords stays faces
     if flats(r, flat_of) < MIN_ARC_CHORDS {
         return;
     }
-    // held to a tolerance the candidate does not set (rung AK.4, the
-    // owner's ruling 1): until AK.4 it was `tol_v.max(sag / 4)`, the sag
-    // the very radius being judged gave, so four flats on no circle passed
-    // as a cylinder of a wrong radius whose sagitta then loosened every
-    // guide's tolerance
+    // held to a tolerance the candidate does not set (1.25.0): it had
+    // been `tol_v.max(sag / 4)`, the sag the very radius being judged
+    // gave, so four flats on no circle passed as a cylinder of a wrong
+    // radius whose sagitta then loosened every guide's tolerance
     if let Some((axis_point, axis, radius, res)) = fit_cylinder(m, &r.facets, &vs)
         && res <= tol_fit
     {
@@ -1850,15 +1844,15 @@ fn sagitta(r: f64, c: f64) -> f64 {
 /// the `axis` (in its section's plane), each a difference of two stored
 /// vertices.
 ///
-/// Rung AK.4 (AK.3's third verifier, note 5; the owner's ruling 3): the
-/// sagitta had been `R (1 - cos(delta / 2))`, delta the region's largest
-/// dihedral, and a dihedral between thin facets carries `U32 |p| / h` of
-/// float32 noise, h the facet's height over the edge: a cylinder of 32768
-/// sides at 0.5 m inferred 1.21e-6 m against its true 4.6e-11, and the
-/// value was not monotone in the sides.  A chord's length carries `U32 |p|
-/// / c` of its own, so the sagitta from the fitted radius and the measured
-/// chord is the tessellation's, as OCCT's `BRepMesh` states its own
-/// deflection from the radius and the chord it cut.
+/// 1.25.0: the sagitta had been `R (1 - cos(delta / 2))`, delta the
+/// region's largest dihedral, and a dihedral between thin facets carries
+/// `U32 |p| / h` of float32 noise, h the facet's height over the edge: a
+/// cylinder of 32768 sides at 0.5 m inferred 1.21e-6 m against its true
+/// 4.6e-11, and the value was not monotone in the sides.  A chord's
+/// length carries `U32 |p| / c` of its own, so the sagitta from the
+/// fitted radius and the measured chord is the tessellation's, as OCCT's
+/// `BRepMesh` states its own deflection from the radius and the chord it
+/// cut.
 fn chord(m: &Mesh, facets: &[u32], axis: V3) -> f64 {
     let mut c: f64 = 0.0;
     for &f in facets {
@@ -1875,15 +1869,15 @@ fn chord(m: &Mesh, facets: &[u32], axis: V3) -> f64 {
 /// `tol`), a facet joining only when its corners lie within `tol` of the
 /// flat's seed's plane, the seeds taken largest facet first.
 ///
-/// Rung AK.3's third attempt (attempt 2's verifier's defect 1): joined
-/// edge by edge alone (a union-find of the coplanar edges), the flats
-/// chained along a fine curve, whose neighbouring chords are offset by
-/// about `r δ²`, under `tol` once δ is small, so a cylinder of thousands
-/// of sides (or a small pin far from the origin) was one flat and refused
-/// as no curve. Testing a candidate against the region's model and not the
-/// neighbour it is reached from is region growing's remedy for that
-/// leakage (Rabbani et al. 2006; CGAL's Shape Detection); the largest
-/// facet is the seed whose normal its float32 corners disturb least.
+/// 1.25.0: joined edge by edge alone (a union-find of the coplanar
+/// edges), the flats chained along a fine curve, whose neighbouring
+/// chords are offset by about `r δ²`, under `tol` once δ is small, so a
+/// cylinder of thousands of sides (or a small pin far from the origin)
+/// was one flat and refused as no curve. Testing a candidate against the
+/// region's model and not the neighbour it is reached from is region
+/// growing's remedy for that leakage (Rabbani et al. 2006; CGAL's Shape
+/// Detection); the largest facet is the seed whose normal its float32
+/// corners disturb least.
 fn flats_of(m: &Mesh, edges: &[Edge], smooth: &[bool], tol: f64) -> Vec<u32> {
     let n = m.f.len();
     // each facet's neighbours across a smooth, coplanar edge, as offsets
@@ -2059,15 +2053,14 @@ mod tests {
         }
     }
 
-    /// A fine cylinder is one, however small its chords' turn (rung AK.3's
-    /// third attempt, attempt 2's verifier's defect 1): two neighbouring
-    /// chords are offset by about `r δ²`, under the vertex tolerance once
-    /// the sides are many or the part is far from the origin, so flats
-    /// joined edge by edge chained round the whole circle into one flat
-    /// and the cylinder, under `MIN_ARC_CHORDS` flats, was reported
-    /// unfitted. Each case's sides are past where the chaining began: a
-    /// 10 mm cylinder at the origin (about 9000 sides) and a 1 mm pin
-    /// 0.2 m out (about 700).
+    /// A fine cylinder is one, however small its chords' turn (1.25.0):
+    /// two neighbouring chords are offset by about `r δ²`, under the
+    /// vertex tolerance once the sides are many or the part is far from
+    /// the origin, so flats joined edge by edge chained round the whole
+    /// circle into one flat and the cylinder, under `MIN_ARC_CHORDS`
+    /// flats, was reported unfitted. Each case's sides are past where the
+    /// chaining began: a 10 mm cylinder at the origin (about 9000 sides)
+    /// and a 1 mm pin 0.2 m out (about 700).
     #[test]
     fn a_fine_cylinder_is_a_cylinder_near_or_far_from_the_origin() {
         for (n, r, h, x) in [

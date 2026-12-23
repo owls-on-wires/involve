@@ -1,6 +1,6 @@
-//! A drum's groove (rung AK.6 of 1.25.0, item 5): the regions the earlier
-//! steps left unfitted that are one helical sweep, and the arc of its
-//! axial section that is a groove's tube, as a `helix`.
+//! A drum's groove (1.25.0): the regions the earlier steps left unfitted
+//! that are one helical sweep, and the arc of its axial section that is a
+//! groove's tube, as a `helix`.
 //!
 //! **The screw.**  A surface swept by a screw motion (turning about an
 //! axis `a` through `p` while advancing `k` along it a radian) has every
@@ -38,9 +38,8 @@
 //! groove sit on one axial circle to the STL's precision); the format's
 //! `helix` is the pipe about the centre line, which differs from it by at
 //! most `groove_radius (sec(alpha) - 1)` (`tan(alpha) = |k| / R`, 2.7e-8 m
-//! on L5's hub: 0.00021 m times 1.282e-4; AK.6's verifier's minor note
-//! 4, the groove's radius, not the drum's).  The residual printed is the
-//! vertices' distance from the pipe.
+//! on L5's hub: the groove's radius, 0.00021 m, not the drum's, times
+//! 1.282e-4).  The residual printed is the vertices' distance from the pipe.
 
 use super::profile::{Chain, arcs};
 use super::{
@@ -56,7 +55,7 @@ use std::f64::consts::{PI, TAU};
 /// its middle by about `(|k| / R) phi^2 / 12`, far under it (2e-5 rad on
 /// T2's hub), and a quad's diagonal by `atan(across / along)`, its sides'
 /// ratio: 0.02 takes a quad 50 times longer along the sweep than across it
-/// for a ring (rung AK.6: at 0.1, a coil of 16 stations a turn, whose
+/// for a ring (1.25.0: at 0.1, a coil of 16 stations a turn, whose
 /// diagonals turn by 0.106 rad, and T2's hub, by 0.15, were near enough
 /// to be misread).  The edges are read again on the refined screw.
 pub(super) const ALONG: f64 = 0.02;
@@ -410,7 +409,7 @@ const REFINE: usize = 12;
 /// unknowns).
 ///
 /// It stops when the edges close within `tol / 4` *and* the last step
-/// has settled the screw (rung AL.13): the edges' misfits alone are the
+/// has settled the screw (1.26.0): the edges' misfits alone are the
 /// wrong measure of the screw's error for the section that follows.  An
 /// along-edge spans one station, so an error `dk` in the advance shows in
 /// its misfit as `dk` times the station's angle (2 pi / 48 = 0.13 rad on
@@ -527,7 +526,7 @@ impl Group<'_> {
     /// al. 2006): an unfitted region whose facets hold the screw (within
     /// [`SWEEP_RMS`]) and whose along-edges close within `tol` (a chord
     /// strip whose own complex is ill-conditioned: a coarse groove's
-    /// strip over one turn, 32 facets, measured at AK.6 off by a right
+    /// strip over one turn, 32 facets, measured at 1.25.0 off by a right
     /// angle), and a cylinder band coaxial with it; until none joins.
     /// Whether any did.
     fn grow(
@@ -647,7 +646,7 @@ fn sweep(
     // the section: zeta wrapped into the pitch-long window that starts
     // in the widest gap of the vertices' zeta about the pitch (a sweep's
     // section is narrower than its pitch, or its turns would meet), at
-    // its middle (rung AM.18): the gap is reckoned on `z mod pitch` and
+    // its middle (1.27.0): the gap is reckoned on `z mod pitch` and
     // the wrap is `zref + (z - zref) mod pitch`, which round differently,
     // so a window opened *at* the first vertex past the gap put a hair
     // under it a vertex of that node whose raw zeta lies a period away,
@@ -849,12 +848,12 @@ fn sweep(
                 continue;
             }
             let phase = ((z0 - c[1]) / s.k).rem_euclid(TAU);
-            // a phase within the vertex tolerance's angle of a whole turn is
-            // the turn's start (AK.6's verifier's minor note 3: a coil swept
-            // from 0 printed 2 pi - 5e-11): turning the centre line by
-            // delta moves it |k| delta along the axis, so a snap of delta
-            // with |k| delta <= tol moves it within the vertices' rounding
-            // (the residual below is the snapped line's)
+            // a phase within the vertex tolerance's angle of a whole turn
+            // is the turn's start (found in 1.25.0: a coil swept from 0
+            // printed 2 pi - 5e-11): turning the centre line by delta moves
+            // it |k| delta along the axis, so a snap of delta with |k|
+            // delta <= tol moves it within the vertices' rounding (the
+            // residual below is the snapped line's)
             let phase = if phase.min(TAU - phase) * s.k.abs() <= tol {
                 0.0
             } else {

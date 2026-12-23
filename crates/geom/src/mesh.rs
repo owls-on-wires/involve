@@ -1,33 +1,32 @@
-//! Exact point-to-mesh and segment-to-mesh queries in float64:
-//! the Python engine's `involve/proximity.py`'s `MeshQuery` (closest point, signed
-//! distance by angle-weighted pseudo-normals, ray-parity containment,
-//! Moller-Trumbore segment crossings), `design.segment_hits_chunked` and
-//! `tendon.RouteMonitor._inside`, the queries the tendon mode's start
-//! checks and route monitor use.
+//! Exact point-to-mesh and segment-to-mesh queries in float64 (closest
+//! point, signed distance by angle-weighted pseudo-normals, ray-parity
+//! containment, Moller-Trumbore segment crossings, and crossings and
+//! containment tested piece by piece), the queries the tendon mode's start
+//! checks and route monitor use, ported from the first engine's.
 //!
 //! The mesh is in whatever frame its vertices are given in (the tendon mode
 //! queries each body's mesh in the body's own frame).  Its faces are wound
 //! outward: a mesh whose signed volume is negative is turned inside out
-//! first (each face reversed), as `MeshQuery` does, and every sign is read
-//! against that winding.  A signed distance is positive outside.
+//! first (each face reversed), and every sign is read against that winding.
+//! A signed distance is positive outside.
 //!
-//! **Equal to `MeshQuery`, answer for answer.**  Python finds a point's
-//! candidate faces with a k-d tree of the small faces' centres (every face
-//! whose centre is within `reach + r_small`, `r_small` the largest small
-//! face's bounding radius) and the big faces' boxes (every face whose box,
-//! grown by `reach`, holds the point); the answer is the nearest
-//! candidate, a tie to the lowest face index.  A point with no face within
-//! reach can still have candidates, and then its answer is the nearest of
-//! them, not the nearest face of the mesh: that is part of what `MeshQuery`
-//! returns (a caller compares the distance with its reach), so the port
-//! keeps the very same candidate rule and finds the nearest candidate by a
-//! bounding-volume hierarchy over the faces' boxes, pruning only what
+//! **Equal to the first engine's queries, answer for answer.**  A point's
+//! candidate faces are the small faces whose centre is within
+//! `reach + r_small` (`r_small` the largest small face's bounding radius;
+//! the first engine found them with a k-d tree of the centres) and the big
+//! faces whose box, grown by `reach`, holds the point; the answer is the
+//! nearest candidate, a tie to the lowest face index.  A point with no face
+//! within reach can still have candidates, and then its answer is the
+//! nearest of them, not the nearest face of the mesh: that is part of the
+//! query's answer (a caller compares the distance with its reach), so the
+//! port keeps the very same candidate rule and finds the nearest candidate
+//! by a bounding-volume hierarchy over the faces' boxes, pruning only what
 //! cannot be a candidate or cannot be nearer.  The closest point on a
-//! triangle and the crossings are computed in NumPy's own order of
-//! operations ([`crate::num`]), so ties between faces sharing an edge fall
-//! the same way.  A segment's crossings do not depend on the candidates
-//! (every face a segment crosses is one of Python's candidates for it), so
-//! the hierarchy finds them by the segment's slab test.
+//! triangle and the crossings are computed in the fixed order of
+//! operations [`crate::num`] states (the geometry oracle's), so ties
+//! between faces sharing an edge fall the same way.  A segment's crossings do not depend on the candidates
+//! (every face a segment crosses is one of its candidates), so the
+//! hierarchy finds them by the segment's slab test.
 
 use std::collections::HashMap;
 
@@ -95,7 +94,7 @@ pub struct MeshQuery {
     order: Vec<u32>,
 }
 
-/// One point's answer (`MeshQuery.query`'s row): the signed distance
+/// One point's answer (a row of [`MeshQuery::query`]): the signed distance
 /// (positive outside; +inf with no candidate), the closest point, the
 /// outward unit direction there and the face (-1 with no candidate).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,19 +116,18 @@ pub struct Nearest {
 pub type Hit = (usize, u32, f64);
 
 /// How many piece lengths ([`MeshQuery::piece`]) a kept list's skin is by
-/// default (rung AL.9): none, so a list stands while its segment's ends
-/// have not moved at all and is rebuilt by one walk of the whole segment
-/// at any motion.  Chosen by measurement (the rung's rule D4, mk2's cycle
-/// to 2.6 s under callgrind): a skin of 0, 0.05, 0.25 and 1 piece gave
-/// 19.77, 20.03, 20.49 and 22.47 G instructions against the walk a piece's
-/// 21.00 G.  The cords there run through the bodies' holes: a segment grown
-/// by a skin meets the boxes of hundreds of the hole's faces (768 at one
-/// piece, on average), its own slab about one, and each check moves most
-/// spans, so a list kept through motion costs more to narrow than a walk
-/// costs to rebuild it.
+/// default (1.26.0): none, so a list stands while its segment's ends have not
+/// moved at all and is rebuilt by one walk of the whole segment at any motion.
+/// Chosen by measurement (mk2's cycle to 2.6 s under callgrind): a skin of 0,
+/// 0.05, 0.25 and 1 piece gave 19.77, 20.03, 20.49 and 22.47 G instructions
+/// against the walk a piece's 21.00 G.  The cords there run through the bodies'
+/// holes: a segment grown by a skin meets the boxes of hundreds of the hole's
+/// faces (768 at one piece, on average), its own slab about one, and each check
+/// moves most spans, so a list kept through motion costs more to narrow than a
+/// walk costs to rebuild it.
 pub const KEPT_SKIN_PIECES: f64 = 0.0;
 
-/// A segment's kept candidate faces (rung AL.9,
+/// A segment's kept candidate faces (1.26.0,
 /// [`MeshQuery::segment_hits_kept`]): the faces whose box, grown by the
 /// skin, the segment it was built for may meet, the ends it was built for
 /// and the mesh it was built on.  Empty until its first use; the route
@@ -139,17 +137,16 @@ pub struct KeptFaces {
     /// The skin, in piece lengths.
     pieces: f64,
     ends: Option<(V3, V3)>,
-    /// The mesh the list was built on: its face count and a hash of the
-    /// bits of its box and of its first and last faces' corners (rung
-    /// AL.13, AL.9's verifier's note 3: the box alone could not tell a mesh
-    /// from its mirror image through the box's centre, whose face count
-    /// and box are the same).  A list asked of a mesh that differs in any
-    /// of those is rebuilt, never read; two meshes equal in all of them
-    /// and different elsewhere (a face between the first and the last
-    /// moved inside the box) are not told apart, so a caller keeps one
-    /// list a mesh, as the route monitor does (one `Vec` of lists a
-    /// body's mesh, made once): the signature guards a list handed the
-    /// wrong mesh, it is no proof of the same one.
+    /// The mesh the list was built on: its face count and a hash of the bits of
+    /// its box and of its first and last faces' corners (1.26.0: the box alone
+    /// could not tell a mesh from its mirror image through the box's centre,
+    /// whose face count and box are the same).  A list asked of a mesh that
+    /// differs in any of those is rebuilt, never read; two meshes equal in all
+    /// of them and different elsewhere (a face between the first and the last
+    /// moved inside the box) are not told apart, so a caller keeps one list a
+    /// mesh, as the route monitor does (one `Vec` of lists a body's mesh, made
+    /// once): the signature guards a list handed the wrong mesh, it is no proof
+    /// of the same one.
     mesh: (usize, u64),
     faces: Vec<u32>,
     /// How many times the list has been built (its first build counted).
@@ -205,16 +202,16 @@ fn np_min(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `pseudo_normals(V, F)`: each face's seven unit feature normals, summed
-/// in Python's order (`np.add.at` over the faces, vertex slots a b c in
-/// turn; edges ab of every face, then ac, then bc).
+/// Each face's seven unit feature normals (angle-weighted pseudo-normals),
+/// summed in the first engine's order: accumulated over the faces in order,
+/// vertex slots a b c in turn, then edges ab of every face, then ac, then bc.
 #[expect(
     clippy::many_single_char_names,
     reason = "the symbols of the method it implements (points, vectors, indices as its formulas name them)"
 )]
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
     let fnorm: Vec<V3> = f
@@ -228,7 +225,7 @@ fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
     let angle = |p: V3, q: V3, r: V3| {
         let (u, w) = (sub(q, p), sub(r, p));
         let c = dot_ein(u, w) / np_maximum(norm(u) * norm(w), 1e-300);
-        // np.clip keeps a NaN
+        // the clamp keeps a NaN
         let c = if c.is_nan() { c } else { c.clamp(-1.0, 1.0) };
         c.acos()
     };
@@ -285,8 +282,8 @@ fn pseudo_normals(v: &[V3], f: &[[u32; 3]]) -> Vec<[V3; 7]> {
         .collect()
 }
 
-/// `closest_on_triangles` for one point and triangle (Ericson, Real-Time
-/// Collision Detection 5.1.5, the regions tested in Python's order): the
+/// The closest point on a triangle to a point (Ericson, Real-Time Collision
+/// Detection 5.1.5, the regions tested in the first engine's order): the
 /// closest point and its feature, 0 1 2 the vertices a b c, 3 4 5 the edges
 /// ab ac bc, 6 the face.
 #[must_use]
@@ -333,7 +330,7 @@ pub fn closest_on_triangle(p: V3, a: V3, b: V3, c: V3) -> (V3, usize) {
     (add(add(a, scale(v, ab)), scale(w, ac)), 6)
 }
 
-/// Moller-Trumbore as `MeshQuery.segment_hits` computes it: the segment
+/// Moller-Trumbore, in the first engine's order of operations: the segment
 /// from o along `dirn` against triangle t, `Some(t)` when it crosses (t in
 /// [0, 1]; a crossing exactly on an edge may count for both faces sharing
 /// it).
@@ -370,13 +367,13 @@ pub const HIT_EPS: f64 = 1e-12;
 pub const RAY_DIR: V3 = [1.0, 1.234567e-3, 2.345678e-3];
 
 impl MeshQuery {
-    /// `MeshQuery(vertices, faces)`: the outward winding, the pseudo-normals,
-    /// the faces' boxes and radii, the small / big split at 4 x the median
-    /// radius, and the hierarchy.
+    /// The query of a mesh: the outward winding, the pseudo-normals, the faces'
+    /// boxes and radii, the small / big split at 4 x the median radius, and the
+    /// hierarchy.
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     pub fn new(vertices: Vec<V3>, faces: Vec<[u32; 3]>) -> MeshQuery {
         let v = vertices;
@@ -427,7 +424,7 @@ impl MeshQuery {
         let mut r_small = 0.0f64;
         let mut first = true;
         for &i in &small {
-            // np.max: NaN wins
+            // the largest, a NaN winning
             let r = rad[i as usize];
             if first || r.is_nan() || r > r_small {
                 r_small = r;
@@ -464,8 +461,7 @@ impl MeshQuery {
         mq
     }
 
-    /// The mesh as `MeshQuery.from_trimesh(tm)` makes it from a loaded STL's
-    /// arrays.
+    /// The query of a loaded STL's arrays (its merged vertices and its faces).
     #[must_use]
     pub fn from_arrays(vertices: &[[f64; 3]], faces: &[[u32; 3]]) -> MeshQuery {
         MeshQuery::new(vertices.to_vec(), faces.to_vec())
@@ -474,7 +470,7 @@ impl MeshQuery {
     // -- the hierarchy -------------------------------------------------------------------
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     fn build(&mut self) {
         let n = self.faces.len();
@@ -490,7 +486,7 @@ impl MeshQuery {
 
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+        reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
     )]
     fn build_node(&mut self, idx: &mut [u32], start: usize) -> u32 {
         let mut lo = [f64::INFINITY; 3];
@@ -587,8 +583,7 @@ impl MeshQuery {
         r * (1.0 + PRUNE_REL)
     }
 
-    /// `MeshQuery.candidates` for one point: every candidate face, in
-    /// increasing order.
+    /// Every candidate face of one point, in increasing order.
     #[must_use]
     pub fn candidates(&self, p: V3, reach: f64) -> Vec<u32> {
         let mut out = Vec::new();
@@ -617,27 +612,27 @@ impl MeshQuery {
         out
     }
 
-    /// `MeshQuery.query` for one point: the nearest of its candidates at
-    /// `reach` (a tie to the lowest face index), as a signed distance, the
-    /// closest point, the outward direction and the face.
+    /// The nearest of one point's candidates at `reach` (a tie to the lowest
+    /// face index), as a signed distance, the closest point, the outward
+    /// direction and the face.
     #[must_use]
     pub fn nearest(&self, p: V3, reach: f64) -> Nearest {
         self.nearest_in(p, reach, &mut Vec::new())
     }
 
-    /// [`MeshQuery::nearest`] with the walk's stack the caller's (rung
-    /// AL.9): emptied and refilled here, so one stack serves a caller's
-    /// every point instead of one allocated a point (`inside`'s 26,021
-    /// on mk2's cycle to 2.6 s).  The answer does not depend on it.
+    /// [`MeshQuery::nearest`] with the walk's stack the caller's (1.26.0):
+    /// emptied and refilled here, so one stack serves a caller's every point
+    /// instead of one allocated a point (`inside`'s 26,021 on mk2's cycle to
+    /// 2.6 s).  The answer does not depend on it.
     ///
-    /// Inlined always: in [`MeshQuery::nearest`], whose stack is its own
-    /// local, the walk then keeps the stack in registers as it did before
-    /// this rung; called through a reference it was 46.7 M instructions
-    /// (0.095 %) more on `involve guides`' budget (mk2's B, the fitter's
-    /// nearest points), the measurement in the rung's record.
+    /// Inlined always: in [`MeshQuery::nearest`], whose stack is its own local,
+    /// the walk then keeps the stack in registers as it did before 1.26.0;
+    /// called through a reference it was 46.7 M instructions (0.095 %) more on
+    /// `involve guides`' budget (mk2's B, the fitter's nearest points), as
+    /// measured then.
     #[expect(
         clippy::float_cmp,
-        reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
+        reason = "equal distances compare exactly: the tie goes to the lower face index"
     )]
     #[expect(
         clippy::inline_always,
@@ -656,7 +651,7 @@ impl MeshQuery {
         }
         let lim = self.cand_reach(reach);
         // (d, face, closest point, feature); NaN distances (a degenerate
-        // face's) sort last in Python's lexsort: kept apart, the lowest face
+        // face's) sort after every number: kept apart, the lowest face
         let mut best: Option<(f64, u32, V3, usize)> = None;
         let mut nan: Option<(u32, V3, usize)> = None;
         stack.clear();
@@ -730,16 +725,15 @@ impl MeshQuery {
         }
     }
 
-    /// `MeshQuery.query(P, reach, pairs)` for one point whose candidate
-    /// faces are given (a caller's own candidate rule, as
-    /// `check._FacePoints` gives `guides_on_mesh`): the nearest of `faces`
-    /// whatever its distance, a tie to the lowest face index (a NaN
-    /// distance, a degenerate face's, only when no other is finite), or no
-    /// answer (+inf, face -1) when `faces` is empty.
+    /// The nearest face to one point among candidate faces given (a caller's
+    /// own candidate rule, as the start check `guides_on_mesh` gives them): the
+    /// nearest of `faces` whatever its distance, a tie to the lowest face index
+    /// (a NaN distance, a degenerate face's, only when no other is finite), or
+    /// no answer (+inf, face -1) when `faces` is empty.
     #[must_use]
     #[expect(
         clippy::float_cmp,
-        reason = "equal distances compare exactly: the tie goes to the lower face, as the Python's argmin"
+        reason = "equal distances compare exactly: the tie goes to the lower face index"
     )]
     pub fn nearest_of(&self, p: V3, faces: &[u32]) -> Nearest {
         let mut best: Option<(f64, u32, V3, usize)> = None;
@@ -809,7 +803,7 @@ impl MeshQuery {
         out
     }
 
-    /// `MeshQuery.query(P, reach)` over points.
+    /// [`MeshQuery::nearest`] of each point.
     #[must_use]
     pub fn query(&self, pts: &[V3], reach: f64) -> Vec<Nearest> {
         let mut stack = Vec::new();
@@ -821,7 +815,7 @@ impl MeshQuery {
     /// The faces whose boxes the segment from o along `dirn` (t in [0, 1])
     /// may meet, in increasing order: a superset of the faces it crosses.
     ///
-    /// The walk's stack is the caller's (rung AL.9: one a call of
+    /// The walk's stack is the caller's (1.26.0: one a call of
     /// `segment_hits_chunked`, where it was one a piece, 988 k of mk2's
     /// 4.71 M blocks); it is emptied first and its contents decide nothing.
     fn segment_faces(&self, o: V3, dirn: V3, out: &mut Vec<u32>, stack: &mut Vec<u32>) {
@@ -850,8 +844,8 @@ impl MeshQuery {
         out.sort_unstable();
     }
 
-    /// `MeshQuery.segment_hits(P0, P1)`: every (segment, face, t) where
-    /// segment i, `P0[i] -> P1[i]`, crosses a face, by segment and then face.
+    /// Every (segment, face, t) where segment i, `P0[i] -> P1[i]`, crosses a
+    /// face, by segment and then face.
     #[must_use]
     pub fn segment_hits(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let mut out = Vec::new();
@@ -868,11 +862,10 @@ impl MeshQuery {
         out
     }
 
-    /// `design.segment_hits_chunked(mq, P0, P1)`: the same crossings, each
-    /// segment cut into pieces of at most `2 r_small` and each piece tested
-    /// on its own, t mapped back along the whole segment (the pieces'
-    /// arithmetic, and so their t, are Python's).  A crossing exactly at a
-    /// piece's end can be counted twice, as in Python.
+    /// The same crossings, each segment cut into pieces of at most `2 r_small`
+    /// and each piece tested on its own, t mapped back along the whole segment
+    /// (the pieces' arithmetic, and so their t, are the first engine's).  A
+    /// crossing exactly at a piece's end can be counted twice.
     #[must_use]
     pub fn segment_hits_chunked(&self, p0: &[V3], p1: &[V3]) -> Vec<Hit> {
         let mut out = Vec::new();
@@ -961,7 +954,7 @@ impl MeshQuery {
         all
     }
 
-    /// [`MeshQuery::piece_faces`] from the segment's kept list (rung AL.9),
+    /// [`MeshQuery::piece_faces`] from the segment's kept list (1.26.0),
     /// which is refreshed first as [`MeshQuery::segment_hits_kept`] does.
     #[must_use]
     pub fn kept_piece_faces(&self, a: V3, b: V3, kept: &mut KeptFaces) -> Vec<Vec<u32>> {
@@ -988,36 +981,35 @@ impl MeshQuery {
     }
 
     /// [`MeshQuery::segment_hits_chunked`] with each segment's candidate
-    /// faces taken from its kept list, `kept[i]` (rung AL.9): the same
+    /// faces taken from its kept list, `kept[i]` (1.26.0): the same
     /// crossings, bit for bit and in the same order.
     ///
-    /// A route check asks the same spans against the same body's mesh at
-    /// every check.  The walk a piece starts from the root once a piece (2
-    /// `r_small`; 475 pieces a call on mk2's cycle); here a segment's list
-    /// is the faces whose box, grown by the list's skin and the margin, its
-    /// slab meets, built by one walk of the whole segment and kept while
-    /// both its ends stay within the skin of where they were then (the
-    /// Verlet list's rule; with the default skin, none, while the span has
-    /// not moved in the body's frame: a quarter of mk2's).  At each call the list is narrowed to the faces
-    /// the whole segment's slab meets, and each piece takes from that the
+    /// A route check asks the same spans against the same body's mesh at every
+    /// check.  The walk a piece starts from the root once a piece (2 `r_small`;
+    /// 475 pieces a call on mk2's cycle); here a segment's list is the faces
+    /// whose box, grown by the list's skin and the margin, its slab meets,
+    /// built by one walk of the whole segment and kept while both its ends stay
+    /// within the skin of where they were then (the Verlet list's rule; with
+    /// the default skin, none, while the span has not moved in the body's
+    /// frame: a quarter of mk2's).  At each call the list is narrowed to the
+    /// faces the whole segment's slab meets, and each piece takes from that the
     /// faces its own slab test passes, which are exactly the faces the walk
     /// gives it (`slab` is monotone in the box, and a node's box holds its
-    /// faces', so the walk prunes no face that passes): the candidates are
-    /// a fresh query's, only found without the walk.  A segment with a
-    /// coordinate that is not finite is walked as today.
+    /// faces', so the walk prunes no face that passes): the candidates are a
+    /// fresh query's, only found without the walk.  A segment with a coordinate
+    /// that is not finite is walked as today.
     ///
-    /// One exception to "exactly" (rung AL.13, AL.9's verifier's note 2):
-    /// where a piece's direction has a subnormal component, `slab`'s
-    /// reciprocal of it overflows to infinity, the `inf - inf` of a box
-    /// edge at the piece's own coordinate is a NaN that `max` and `min`
-    /// drop, and the walk's test then ignores that axis, admitting faces on
-    /// the box's far side along it; the kept path, narrowed from the whole
-    /// segment's slab (whose component there is normal, or zero when the
-    /// list was built), does not.  The kept candidates are then a subset of
-    /// the walk's, never a superset, and the crossings are the same, bit
-    /// for bit: the faces only the walk admits lie off the piece, and
-    /// `segment_triangle` rejects each (71,684 crossings over six
-    /// adversarial meshes and five skins measured equal at AL.9).
+    /// One exception to "exactly" (found in 1.26.0): where a piece's direction
+    /// has a subnormal component, `slab`'s reciprocal of it overflows to
+    /// infinity, the `inf - inf` of a box edge at the piece's own coordinate is
+    /// a NaN that `max` and `min` drop, and the walk's test then ignores that
+    /// axis, admitting faces on the box's far side along it; the kept path,
+    /// narrowed from the whole segment's slab (whose component there is normal,
+    /// or zero when the list was built), does not.  The kept candidates are
+    /// then a subset of the walk's, never a superset, and the crossings are the
+    /// same, bit for bit: the faces only the walk admits lie off the piece, and
+    /// `segment_triangle` rejects each (71,684 crossings over six adversarial
+    /// meshes and five skins measured equal at 1.26.0).
     ///
     /// `kept` holds one list a segment; a segment past its end is walked as
     /// today.
@@ -1169,7 +1161,7 @@ impl MeshQuery {
         out.sort_unstable();
     }
 
-    /// The hierarchy's node i (rung AN.12, the interference test's dual
+    /// The hierarchy's node i (2.0.0, the interference test's dual
     /// descent, [`crate::interference`]): its box, and either its two
     /// children or its faces.  None for a mesh with no face (no node).
     pub(crate) fn node(&self, i: u32) -> Option<(V3, V3, NodeKids<'_>)> {
@@ -1182,9 +1174,9 @@ impl MeshQuery {
         Some((nd.lo, nd.hi, kids))
     }
 
-    /// `MeshQuery.contains(P)`: inside by the parity of the faces a ray from
-    /// the point crosses (`RAY_DIR`, twice the box's diagonal plus a metre
-    /// long), every crossing counted.
+    /// Inside by the parity of the faces a ray from the point crosses
+    /// (`RAY_DIR`, twice the box's diagonal plus a metre long), every crossing
+    /// counted.
     #[must_use]
     pub fn contains(&self, pts: &[V3]) -> Vec<bool> {
         let d = div(RAY_DIR, norm(RAY_DIR));
@@ -1197,21 +1189,20 @@ impl MeshQuery {
         cnt.iter().map(|c| c % 2 == 1).collect()
     }
 
-    /// `RouteMonitor._inside(mq, P)`: whether each point is inside the mesh -
-    /// the side of its nearest face where one is within `reach` (the route
-    /// monitor's `ROUTE_REACH`), else the parity of the distinct crossings
-    /// (t rounded to 1e-15, as `np.unique(np.round(t, 15))` counts them) of
-    /// the ray `RAY_DIR` cut where it leaves the box, tested in pieces.
+    /// Whether each point is inside the mesh - the side of its nearest face
+    /// where one is within `reach` (the route monitor's `ROUTE_REACH`), else
+    /// the parity of the distinct crossings (t rounded to 15 decimals, the
+    /// equal ones counted once) of the ray `RAY_DIR` cut where it leaves the
+    /// box, tested in pieces.
     ///
     /// A point outside the mesh's box with no face within reach is outside,
-    /// without a ray (1.1.0's N.1 finding 1, fixed in N.6): the ray is the
-    /// box's diagonal plus 1 mm long, which reaches past the box only from
-    /// a point inside it.  From a point outside, it could end inside the
-    /// mesh and count one crossing, odd parity, "inside" - a
-    /// `route_through_body` on a span that was 20 mm clear (involve-examples'
-    /// relay, its drag cord past the drum).  Every face lies in the box, so
-    /// outside it nothing can be inside; a point in the box is tested as
-    /// before, bit for bit.
+    /// without a ray (found and fixed in 1.1.0): the ray is the box's diagonal
+    /// plus 1 mm long, which reaches past the box only from a point inside it.
+    /// From a point outside, it could end inside the mesh and count one
+    /// crossing, odd parity, "inside" - a `route_through_body` on a span that
+    /// was 20 mm clear (involve-examples' relay, its drag cord past the drum).
+    /// Every face lies in the box, so outside it nothing can be inside; a point
+    /// in the box is tested as before, bit for bit.
     pub fn inside(&self, pts: &[V3], reach: f64) -> Vec<bool> {
         let mut out = vec![false; pts.len()];
         let mut far = Vec::new();
@@ -1246,7 +1237,7 @@ impl MeshQuery {
     }
 }
 
-/// What a node of the hierarchy holds (rung AN.12): two children, or (a
+/// What a node of the hierarchy holds (2.0.0): two children, or (a
 /// leaf) its faces.
 pub(crate) enum NodeKids<'a> {
     /// An inner node's two children.
@@ -1255,7 +1246,7 @@ pub(crate) enum NodeKids<'a> {
     Faces(&'a [u32]),
 }
 
-/// `np.median` of the radii (NaN if any is NaN; the mean of the middle two
+/// The median of the radii (NaN if any is NaN; the mean of the middle two
 /// of an even count).
 fn median(x: &[f64]) -> f64 {
     if x.is_empty() || x.iter().any(|v| v.is_nan()) {
@@ -1309,13 +1300,12 @@ fn slab(o: V3, dirn: V3, lo: V3, hi: V3) -> bool {
 mod tests {
     use super::{KeptFaces, MeshQuery};
 
-    /// A kept list built on a mesh is rebuilt, never read, when asked of
-    /// that mesh's mirror image through its box's centre (rung AL.13,
-    /// AL.9's verifier's note 3: the face count and the box, all the old
-    /// signature hashed, are the same, and the list read for the mirror
-    /// missed its crossing).  A tetrahedron of the unit box's corner and
-    /// its mirror in x about 0.5; the segment at (0.2, 0.6) crosses the
-    /// first (x + y < 1 under its slope) and misses the mirror (y + z <=
+    /// A kept list built on a mesh is rebuilt, never read, when asked of that
+    /// mesh's mirror image through its box's centre (1.26.0: the face count and
+    /// the box, all the old signature hashed, are the same, and the list read
+    /// for the mirror missed its crossing).  A tetrahedron of the unit box's
+    /// corner and its mirror in x about 0.5; the segment at (0.2, 0.6) crosses
+    /// the first (x + y < 1 under its slope) and misses the mirror (y + z <=
     /// x).
     #[test]
     fn a_kept_list_is_rebuilt_for_a_mirror_image_through_the_box_centre() {

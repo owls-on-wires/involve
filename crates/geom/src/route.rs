@@ -1,8 +1,9 @@
-//! A cable's route at coordinates q: `TendonSolver._compile`'s node frames,
-//! `_geometry` with its tangent iteration, `_wrap`, `_drum`,
-//! `_commit_refs` and `_s_nodes` of the Python engine's `involve/tendon.py`.
+//! A cable's route at coordinates q: its nodes' frames, its geometry with
+//! the tangent iteration (a wrap's tangent points, a drum's take-off), the
+//! branch references committed after a step, and the nodes' material
+//! coordinates.
 //!
-//! Frames and signs, exactly as tendon.py states them:
+//! Frames and signs, exactly as the first engine stated them:
 //!
 //! - A node is fixed to a body; its `point` (and a wrap's or drum's `axis`
 //!   and `ref`) is in that body's frame, carried into the world by the
@@ -43,13 +44,13 @@
 //!   `(w . X') dpsi/dq`, with `dpsi/dq = grad psi . (J_P(P) - J_drum(P))`.
 //!   `dL0` is the drum segment's rest length's q-dependent part,
 //!   `-xs dpsi/dq` (the wound cord's at the laid strain is divided in by
-//!   the caller, as `_evaluate` does).
+//!   the caller).
 //!
 //! The branch references ([`Branch`]) are the `refs` the solver commits
 //! after each accepted step: a wrap's (tin, dth, tm) and a drum's psi, so
-//! an angle keeps its turn from step to step (`_near`).  The warm start
-//! ([`Warm`]) is the last evaluation's tangent points, committed or not, as
-//! `TendonSolver._tan` keeps them.
+//! an angle keeps its turn from step to step ([`crate::pose::near`]).  The
+//! warm start ([`Warm`]) is the last evaluation's tangent points, committed
+//! or not.
 
 use crate::consts::{INSIDE_EPS, TANGENT_MAX, TANGENT_TOL};
 use crate::num::{
@@ -76,9 +77,9 @@ pub struct Circle {
 }
 
 impl Circle {
-    /// `_compile`'s frame of a wrap or drum: the axis made unit, `e1` the
-    /// `ref` with its axial part removed and made unit (or `_perp(axis)`
-    /// without one), `e2 = axis x e1`.
+    /// The frame of a wrap or drum: the axis made unit, `e1` the `ref` with its
+    /// axial part removed and made unit (or `perp(axis)` without one),
+    /// `e2 = axis x e1`.
     ///
     /// # Errors
     ///
@@ -121,7 +122,7 @@ pub struct Winding {
     pub xs: f64,
 }
 
-/// A node's own geometry (`_compile`'s node dict, its body apart).
+/// A node's own geometry, its body apart.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NodeGeom {
     /// The cord's end: a point, and a hole's normal if given.
@@ -184,7 +185,7 @@ impl RouteNode {
     }
 }
 
-/// `_compile`'s drum fields: `cz = pitch / 2 pi`, `xs = hypot(r, cz)`.
+/// A drum's winding: `cz = pitch / 2 pi`, `xs = hypot(r, cz)`.
 #[must_use]
 pub fn winding(radius: f64, pitch: f64, anchor: f64, z: f64, wound: f64) -> Winding {
     let cz = pitch / TAU;
@@ -222,8 +223,8 @@ pub type Refs = Vec<Option<Branch>>;
 /// last evaluation (None elsewhere).
 pub type Warm = Vec<Option<(V3, V3)>>;
 
-/// One node's world data at q (`_geometry`'s `W[k]`).  Fields a node kind
-/// does not have are left zero (or false).
+/// One node's world data at q.  Fields a node kind does not have are left zero
+/// (or false).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NodeWorld {
     /// Where the cord arrives (an end's or via's point; a wrap's in-tangent
@@ -273,8 +274,8 @@ pub struct NodeWorld {
     pub uo: V3,
 }
 
-/// One straight span of a route (`_geometry`'s `spans`): segment j from A
-/// (on body a) to B (on body b), its unit direction and length.
+/// One straight span of a route: segment j from A (on body a) to B (on body b),
+/// its unit direction and length.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
     /// The segment.
@@ -293,7 +294,7 @@ pub struct Span {
     pub len: f64,
 }
 
-/// A drum end's take-off (`_geometry`'s `drum[k]`).
+/// A drum end's take-off.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrumTakeoff {
     /// The node (0 or K).
@@ -306,8 +307,8 @@ pub struct DrumTakeoff {
     pub wound: f64,
 }
 
-/// A route's geometry at q (`_geometry`'s per-cable output; its default
-/// is empty, the storage [`RouteStore`] starts from).
+/// A route's geometry at q (its default is empty, the storage
+/// [`RouteStore`] starts from).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CableGeometry {
     /// Each node's world data.
@@ -339,12 +340,12 @@ pub struct CableGeometry {
     pub warm: Warm,
     /// The number of coordinates (the width of g and dl0).
     pub nq: usize,
-    /// The twisted segment at this evaluation (rung J.3, 1.9.0;
+    /// The twisted segment at this evaluation (1.9.0;
     /// [`CableGeometry::twisted`]): None for every route without one, which
     /// is every route [`cable_geometry`] builds.
     pub twist: Option<crate::twist::TwistEval>,
     /// A sleeve's pull a unit tension puts on each segment's second node
-    /// (rung K.3, 1.10.0: `(S / P) u` along its axis, the tendon crate's
+    /// (1.10.0: `(S / P) u` along its axis, the tendon crate's
     /// runner sets it, one a segment); empty for every other route, whose
     /// pull is its span's direction or its twisted segment's.
     pub axial: Vec<V3>,
@@ -363,7 +364,7 @@ impl CableGeometry {
         &self.dl0[j * self.nq..(j + 1) * self.nq]
     }
 
-    /// Rung J.3 (1.9.0): segment 0, between the route's two `end` nodes,
+    /// 1.9.0: segment 0, between the route's two `end` nodes,
     /// made the twisted segment `tw` - its length the helix's, its row of
     /// `g` the helix's dP/dq, its polyline the fibre's line in `pieces`
     /// pieces ([`crate::twist::TwistEval::helix`]), every point on
@@ -381,7 +382,7 @@ impl CableGeometry {
 
     /// The force a unit tension in span `sp`'s segment puts on the span's
     /// second body (its negative on the first): the span's direction, or a
-    /// twisted segment's pull along its axis (rung J.3).
+    /// twisted segment's pull along its axis (1.9.0).
     #[must_use]
     pub fn pull(&self, sp: &Span) -> V3 {
         if let Some(w) = self.axial.get(sp.j) {
@@ -393,8 +394,9 @@ impl CableGeometry {
         }
     }
 
-    /// `_commit_refs` for this cable: each wrap's (tin, dth, tm) and each
-    /// drum's psi from this evaluation, to be the next evaluations' branch.
+    /// The branch references to commit for this cable: each wrap's (tin, dth,
+    /// tm) and each drum's psi from this evaluation, to be the next
+    /// evaluations' branch.
     #[must_use]
     pub fn commit_refs(&self, nodes: &[RouteNode]) -> Refs {
         nodes
@@ -413,12 +415,12 @@ impl CableGeometry {
     }
 }
 
-/// `_wrap`: one wrap's tangent points from its neighbours A (where the cord
-/// comes from) and B (where it goes), into `w` (whose c, a, e1, e2 are the
-/// circle in the world).  At `init` the branch is chosen from the angles
-/// themselves (re-chosen on every pass of the tangent iteration) and
-/// written to `nref`; otherwise `nref` holds the committed branch, which
-/// the evaluation does not move.
+/// One wrap's tangent points from its neighbours A (where the cord comes from)
+/// and B (where it goes), into `w` (whose c, a, e1, e2 are the circle in the
+/// world).  At `init` the branch is chosen from the angles themselves
+/// (re-chosen on every pass of the tangent iteration) and written to `nref`;
+/// otherwise `nref` holds the committed branch, which the evaluation does not
+/// move.
 ///
 /// # Panics
 ///
@@ -501,10 +503,10 @@ pub fn wrap(
     });
 }
 
-/// `_drum`: a drum's take-off toward its free neighbour P, into `w` (whose
-/// c, a, e1, e2 are the circle in the world): psi, the take-off point (in =
-/// out), the helix tangent X' and grad psi.  At `init` the turn is the one
-/// nearest `anchor + wound`; otherwise the committed psi in `nref`.
+/// A drum's take-off toward its free neighbour P, into `w` (whose c, a, e1, e2
+/// are the circle in the world): psi, the take-off point (in = out), the helix
+/// tangent X' and grad psi.  At `init` the turn is the one nearest
+/// `anchor + wound`; otherwise the committed psi in `nref`.
 ///
 /// # Panics
 ///
@@ -564,7 +566,7 @@ pub fn drum(
 
 /// The velocity of bodies' points per unit coordinate rate, as a route's
 /// Jacobians read it: a scene's frames, every joint on the world (`[Frame]`,
-/// the bits of before rung M.4b), or a tree of serial joints at its
+/// the bits of before 1.2.0), or a tree of serial joints at its
 /// coordinates ([`crate::chain::Kin`]).
 pub trait PointRates {
     /// For each coordinate that moves body b's point at world x, `f(its
@@ -573,8 +575,8 @@ pub trait PointRates {
     /// `jac(b, x)`: the 3 x nq Jacobian of body b's point at world x.
     fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3];
     /// [`PointRates::jac`] written into `out`'s three rows, each resized to
-    /// nq: the same values, in storage the caller keeps between calls (rung
-    /// AL.8: a drum's two Jacobians were six allocations an evaluation).
+    /// nq: the same values, in storage the caller keeps between calls
+    /// (1.26.0: a drum's two Jacobians were six allocations an evaluation).
     fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]);
 }
 
@@ -622,8 +624,8 @@ impl PointRates for crate::chain::Kin<'_> {
     }
 }
 
-/// `_geometry` for one cable: the route at coordinates q, given every
-/// body's frame and pose at q (`poses[i] = frames[i].pose(q)`).
+/// One cable's route at coordinates q, given every body's frame and pose at q
+/// (`poses[i] = frames[i].pose(q)`).
 ///
 /// `refs` is the committed branch (None: init, the branch chosen from the
 /// route itself, as at the lay); `warm` the last evaluation's tangent points
@@ -631,7 +633,7 @@ impl PointRates for crate::chain::Kin<'_> {
 /// nothing but the last bits: it stops when no tangent point moves by
 /// `TANGENT_TOL` in a pass, or after `TANGENT_MAX` passes.
 ///
-/// A closed route (rung AB.4, 1.18.0: a belt) is laid by
+/// A closed route (1.18.0: a belt) is laid by
 /// [`closed_cable_geometry`], to which this hands it: a route whose first
 /// node is a `via` or a `wrap`.  An open route's first node is always an
 /// `end` or a `drum` (the scene reader refuses anything else there, and a
@@ -659,18 +661,17 @@ pub fn cable_geometry<J: PointRates + ?Sized>(
     )
 }
 
-/// What a caller keeps between one cable's route evaluations so that the
-/// next one allocates nothing it already had (rung AL.8, 1.26.0's item 3):
-/// a discarded evaluation's geometry, whose Vecs [`cable_geometry_in`]
-/// clears and refills, and the drums' two Jacobians' rows.  Storage only:
-/// every value is written as a fresh `vec![0.0; n]` or `collect` would
-/// write it, in the same order, so a route's bits do not depend on what the
-/// store held (`a_reused_store_gives_the_routes_bits` holds that).  The
-/// solver keeps one store for all its cables, and the spare routes in a Vec
-/// beside it, empty between uses, one handed to the store for the cable
-/// being laid (the solver's `Store`); AL.1's profile had the route's
-/// allocations at about a third of r4's blocks, one evaluation's Vecs freed
-/// and allocated again at the next.
+/// What a caller keeps between one cable's route evaluations so that the next
+/// one allocates nothing it already had (1.26.0): a discarded evaluation's
+/// geometry, whose Vecs [`cable_geometry_in`] clears and refills, and the
+/// drums' two Jacobians' rows.  Storage only: every value is written as a fresh
+/// `vec![0.0; n]` or `collect` would write it, in the same order, so a route's
+/// bits do not depend on what the store held
+/// (`a_reused_store_gives_the_routes_bits` holds that).  The solver keeps one
+/// store for all its cables, and the spare routes in a Vec beside it, empty
+/// between uses, one handed to the store for the cable being laid (the solver's
+/// `Store`); 1.26.0's profile had the route's allocations at about a third of
+/// r4's blocks, one evaluation's Vecs freed and allocated again at the next.
 #[derive(Debug, Default)]
 pub struct RouteStore {
     /// A discarded evaluation's geometry (None: allocate afresh).  The
@@ -683,7 +684,7 @@ pub struct RouteStore {
     jd: [Vec<f64>; 3],
 }
 
-/// [`cable_geometry`] in the storage `store` holds (rung AL.8): its spare
+/// [`cable_geometry`] in the storage `store` holds (1.26.0): its spare
 /// geometry's Vecs cleared and refilled, the drums' Jacobians in its rows.
 /// The result is [`cable_geometry`]'s to the bit; a closed route
 /// ([`closed_cable_geometry`]) allocates as it did and leaves the store's
@@ -699,7 +700,7 @@ pub struct RouteStore {
 )]
 // one copy, called (through `cable_geometry` too) from the solver, the viewer's lay and the
 // design check's stroke: inlined into each it was three, 26 KB of the binary's size budget
-// (rung M.4b; the body moved here at AL.8)
+// (1.2.0; the body moved here at 1.26.0)
 #[inline(never)]
 pub fn cable_geometry_in<J: PointRates + ?Sized>(
     nodes: &[RouteNode],
@@ -718,7 +719,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
     }
     let init = refs.is_none();
     let kk = nodes.len() - 1; // K, the number of segments
-    // the spare's storage (rung AL.8): each Vec is cleared before it is written, a twist's and a
+    // the spare's storage (1.26.0): each Vec is cleared before it is written, a twist's and a
     // sleeve's parts are dropped (the solver sets them again on the result)
     let CableGeometry {
         mut w,
@@ -735,7 +736,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
         ..
     } = store.spare.take().unwrap_or_default();
     // exact, as `with_capacity` sized them: a run's last evaluation outlives its steps, and
-    // capacity grown by doubling there was 13 kB of r4's peak heap (AL.8's record)
+    // capacity grown by doubling there was 13 kB of r4's peak heap (measured in 1.26.0)
     w.clear();
     w.reserve_exact(nodes.len());
     for n in nodes {
@@ -769,9 +770,9 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
         None => nref.resize(nodes.len(), None),
     }
     // The tangent points' fixed point (Gauss-Seidel over the curved nodes),
-    // started from the last evaluation's (rung T.2: Newton evaluates near
-    // the same state every time; from the centres it took ~4 passes, from
-    // the last ~2).
+    // started from the last evaluation's (the first engine's: Newton evaluates
+    // near the same state every time; from the centres it took ~4 passes,
+    // from the last ~2).
     if !init && let Some(warm) = warm {
         for &k in &curved {
             if let Some((i, o)) = warm[k] {
@@ -861,7 +862,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
             len,
         });
     }
-    // the spare's take-offs' dpsi rows refilled in order (rung AL.8); `nd` counts this route's
+    // the spare's take-offs' dpsi rows refilled in order (1.26.0); `nd` counts this route's
     let mut nd = 0;
     for k in 0..nodes.len() {
         match &nodes[k].geom {
@@ -877,7 +878,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
                 let uo = div(uo, py_max(norm(uo), 1e-300));
                 let bend = py_max(-1.0, py_min(1.0, dot(ui, uo))).acos();
                 w[k].bend = bend;
-                theta[k] = bend + TAU * *turns as f64; // a capstan's whole turns (rung T.2)
+                theta[k] = bend + TAU * *turns as f64; // a capstan's whole turns
                 w[k].ui = ui;
                 w[k].uo = uo;
             }
@@ -893,7 +894,7 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
                 let wv = sub(xt, p_pt);
                 let wv = div(wv, py_max(norm(wv), 1e-300));
                 // dpsi = gpsi @ (jac(Pb, P) - jac(drum body, P)), the difference m written over
-                // jac(Pb, P)'s rows in the store (rung AL.8; each element x - y as it was)
+                // jac(Pb, P)'s rows in the store (1.26.0; each element x - y as it was)
                 let (jp, jd) = (&mut store.jp, &mut store.jd);
                 frames.jac_into(pb, p_pt, nq, jp);
                 frames.jac_into(nodes[k].body, p_pt, nq, jd);
@@ -962,11 +963,11 @@ pub fn cable_geometry_in<J: PointRates + ?Sized>(
     }
 }
 
-/// `_s_nodes`: the material coordinate (rest arc length from the cable's
-/// first node) at every node.  The inner nodes' are the unknowns `inner`
-/// (K - 1 of them); a start drum's is its wound length at the laid strain,
-/// `wound / (1 + eps_w)`, and a plain start's 0; an end drum's is
-/// `S_tot - wound / (1 + eps_w)`, a plain end's the lay's `s_end`.
+/// The material coordinate (rest arc length from the cable's first node) at
+/// every node.  The inner nodes' are the unknowns `inner` (K - 1 of them); a
+/// start drum's is its wound length at the laid strain, `wound / (1 + eps_w)`,
+/// and a plain start's 0; an end drum's is `S_tot - wound / (1 + eps_w)`, a
+/// plain end's the lay's `s_end`.
 #[must_use]
 pub fn s_nodes(
     inner: &[f64],
@@ -979,7 +980,7 @@ pub fn s_nodes(
     sn
 }
 
-/// [`s_nodes`] written into `sn` (cleared first; rung AL.8).
+/// [`s_nodes`] written into `sn` (cleared first; 1.26.0).
 pub fn s_nodes_into(
     sn: &mut Vec<f64>,
     inner: &[f64],
@@ -1003,7 +1004,7 @@ pub fn s_nodes_into(
 }
 
 /// The segments' rest lengths from the nodes' material coordinates,
-/// `L0_j = s_(j+1) - s_j` (`np.diff`).
+/// `L0_j = s_(j+1) - s_j`.
 #[must_use]
 pub fn rest_lengths(sn: &[f64]) -> Vec<f64> {
     let mut l0 = Vec::new();
@@ -1011,15 +1012,15 @@ pub fn rest_lengths(sn: &[f64]) -> Vec<f64> {
     l0
 }
 
-/// [`rest_lengths`] written into `l0` (cleared first; rung AL.8).
+/// [`rest_lengths`] written into `l0` (cleared first; 1.26.0).
 pub fn rest_lengths_into(l0: &mut Vec<f64>, sn: &[f64]) {
     l0.clear();
     l0.reserve_exact(sn.len().saturating_sub(1));
     l0.extend(sn.windows(2).map(|p| p[1] - p[0]));
 }
 
-/// `d(L0_j)/d(inner_i)`: +1 where node i + 1 ends segment j, -1 where it
-/// starts it (`_evaluate`'s dPds pattern before its factor `kk lam`).
+/// `d(L0_j)/d(inner_i)`: +1 where node i + 1 ends segment j, -1 where it starts
+/// it (the solver's d/ds pattern, before its factor `kk lam`).
 #[must_use]
 pub fn rest_length_ds(j: usize, i: usize) -> f64 {
     if i == j {
@@ -1032,8 +1033,7 @@ pub fn rest_length_ds(j: usize, i: usize) -> f64 {
 }
 
 /// `d(L0_j)/dq`: a drum segment's `dl0` row over `1 + eps_w`, the wound cord
-/// leaving at its laid strain (`_evaluate`'s `dL0[d["j"]] /= 1.0 + eps_w`);
-/// zero for every other segment.
+/// leaving at its laid strain; zero for every other segment.
 #[must_use]
 pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
     let mut out = Vec::new();
@@ -1041,7 +1041,7 @@ pub fn rest_length_dq(geo: &CableGeometry, eps_w: &[(usize, f64)]) -> Vec<f64> {
     out
 }
 
-/// [`rest_length_dq`] written into `out` (its storage reused; rung AL.8).
+/// [`rest_length_dq`] written into `out` (its storage reused; 1.26.0).
 pub fn rest_length_dq_into(out: &mut Vec<f64>, geo: &CableGeometry, eps_w: &[(usize, f64)]) {
     out.clear();
     out.reserve_exact(geo.dl0.len());
@@ -1085,7 +1085,7 @@ fn node_world(n: &RouteNode, pose: &Pose) -> NodeWorld {
     nw
 }
 
-/// Rung AB.3 (1.18.0): [`cable_geometry`] for a closed route, a belt
+/// 1.18.0: [`cable_geometry`] for a closed route, a belt
 /// (`closed: true`): n nodes and n segments, segment j from node j to node
 /// `(j + 1) % n`, so the last, segment n - 1, runs from node n - 1 back to
 /// node 0, and every node is an inner node.  A wrap's neighbours are the
@@ -1102,7 +1102,7 @@ fn node_world(n: &RouteNode, pose: &Pose) -> NodeWorld {
 /// The open function is left as it is (a golden byte of an open cord moves
 /// with no change to it); this is its sibling, which a closed cord calls
 /// instead.  The scene reader refuses an `end`, a `drum` and a runner on a
-/// closed cord (rung AB.2), so only `via` and `wrap` nodes reach here; were
+/// closed cord (1.18.0), so only `via` and `wrap` nodes reach here; were
 /// an `end` or a `drum` passed, it is taken as a fixed point (a drum's at
 /// its centre), never a panic.
 #[must_use]
@@ -1248,7 +1248,7 @@ pub fn closed_cable_geometry<J: PointRates + ?Sized>(
     }
 }
 
-/// Rung AB.3: [`s_nodes`] for a closed route of n nodes.  Every node's
+/// 1.18.0: [`s_nodes`] for a closed route of n nodes.  Every node's
 /// material coordinate is an unknown (`inner`, n of them, node 0's first);
 /// the list closes with `inner[0] + total`, node 0 once round the loop on,
 /// `total` the whole rest length laid (the lay's `s_lay[n]`).  So `s` is a
@@ -1263,7 +1263,7 @@ pub fn s_nodes_closed(inner: &[f64], total: f64) -> Vec<f64> {
     sn
 }
 
-/// Rung AB.3: a closed route's n rest lengths from its n unknowns,
+/// 1.18.0: a closed route's n rest lengths from its n unknowns,
 /// `L0_j = s_(j+1) - s_j` round the loop, `L0_(n-1) = s_0 + total -
 /// s_(n-1)`: their sum is `total` whatever the unknowns (the sliding of
 /// the belt round its pulleys moves no length into or out of it).
@@ -1272,7 +1272,7 @@ pub fn rest_lengths_closed(inner: &[f64], total: f64) -> Vec<f64> {
     rest_lengths(&s_nodes_closed(inner, total))
 }
 
-/// Rung AB.3: [`rest_length_ds`] for a closed route of n nodes,
+/// 1.18.0: [`rest_length_ds`] for a closed route of n nodes,
 /// `d(L0_j)/d(s_i)` with unknown i node i itself (every node is inner): +1
 /// where node i ends segment j (`i == (j + 1) % n`), -1 where it starts it
 /// (`i == j`), their sum where it does both (a loop of one node: 0).
@@ -1282,10 +1282,10 @@ pub fn rest_length_ds_closed(j: usize, i: usize, n: usize) -> f64 {
     f64::from(u8::from(ends)) - f64::from(u8::from(i == j))
 }
 
-/// Rung AB.3 (ruling 5 (a) of 1.18.0): a closed route's wraps' common
-/// axis, the first wrap's in the world; None for a route without a wrap.
-/// A belt's pulleys turn about parallel axes, each its own sense (a
-/// backside idler's reversed: the cord goes round it the other way).
+/// 1.18.0: a closed route's wraps' common axis, the first wrap's in the world;
+/// None for a route without a wrap.  A belt's pulleys turn about parallel axes,
+/// each its own sense (a backside idler's reversed: the cord goes round it the
+/// other way).
 ///
 /// # Errors
 ///
@@ -1313,13 +1313,12 @@ pub fn closed_axis(cg: &CableGeometry, nodes: &[RouteNode]) -> Result<Option<V3>
     Ok(axis)
 }
 
-/// Rung AB.3 (AB.0-derive's section 8): the first pair of a closed
-/// route's spans `(i, j)`, i < j, that cross in the plane normal to
-/// `axis` (the wraps' common axis, [`closed_axis`]): each span projected
-/// on the plane, the two open segments cross when each one's ends lie
-/// strictly on opposite sides of the other's line (both orientation
-/// products negative).  Spans that share a pulley are tested too, so a
-/// two-pulley crossed belt, whose two spans meet between its pulleys, is
+/// 1.18.0: the first pair of a closed route's spans `(i, j)`, i < j, that cross
+/// in the plane normal to `axis` (the wraps' common axis, [`closed_axis`]):
+/// each span projected on the plane, the two open segments cross when each
+/// one's ends lie strictly on opposite sides of the other's line (both
+/// orientation products negative).  Spans that share a pulley are tested too,
+/// so a two-pulley crossed belt, whose two spans meet between its pulleys, is
 /// found; two spans meeting at a via's point touch there and do not cross.
 /// None for a route that does not cross itself.
 #[must_use]
@@ -1350,11 +1349,11 @@ pub fn crossing(cg: &CableGeometry, axis: V3) -> Option<(usize, usize)> {
     reason = "a test module: a failed test is a panic (clippy.toml exempts #[test] functions, this its helpers)"
 )]
 mod tests {
-    //! Rung AB.3's pass line: the closed route's rows of G and its rest
-    //! lengths' d/ds against central differences (Richardson over h and h
-    //! / 2, as `tests/jacobians.rs` checks the open route's), node 0's wrap
-    //! from its neighbours n - 1 and 1, a wrap on a hinge (the +- R omega
-    //! term), and sum L0 = S.
+    //! 1.18.0: the closed route's rows of G and its rest lengths' d/ds against
+    //! central differences (Richardson over h and h / 2, as
+    //! `tests/jacobians.rs` checks the open route's), node 0's wrap from its
+    //! neighbours n - 1 and 1, a wrap on a hinge (the +- R omega term), and sum
+    //! L0 = S.
 
     use super::{
         Circle, NodeGeom, RouteNode, RouteStore, cable_geometry, cable_geometry_in, closed_axis,
@@ -1500,13 +1499,13 @@ mod tests {
         assert_eq!(crossing(&cg, Y), None);
     }
 
-    /// A wrap on a hinged body (the ladder's `belt_ratio`: Small r1 = 0.01 m
-    /// on a hinge at the origin, Large r2 = 0.025 m on a hinge 0.08 m on,
-    /// both about +y): turning a pulley with its marker held lengthens one
-    /// segment by R dphi and shortens the other by as much, so its rows of
-    /// G on the pulley's coordinate are +R and -R (the tangent point taken
-    /// as a point of the wheel, AB.0-derive's section 3), each its length's
-    /// derivative.  Crossed (Large's axis reversed), the two spans cross.
+    /// A wrap on a hinged body (the ladder's `belt_ratio`: Small r1 = 0.01 m on
+    /// a hinge at the origin, Large r2 = 0.025 m on a hinge 0.08 m on, both
+    /// about +y): turning a pulley with its marker held lengthens one segment
+    /// by R dphi and shortens the other by as much, so its rows of G on the
+    /// pulley's coordinate are +R and -R (the tangent point taken as a point of
+    /// the wheel), each its length's derivative.  Crossed (Large's axis
+    /// reversed), the two spans cross.
     #[test]
     fn a_wrap_on_a_hinge_turns_its_two_segments_by_r() {
         let fr = vec![
@@ -1583,7 +1582,7 @@ mod tests {
             }
         }
     }
-    /// Rung AL.8: a route evaluated in a store's storage is the fresh
+    /// 1.26.0: a route evaluated in a store's storage is the fresh
     /// evaluation's to the bit, whatever the store held: two open routes
     /// with a drum (one at each end) and a wrap, on a hinge and a slide,
     /// each evaluated at a run of coordinates with the store's spare the

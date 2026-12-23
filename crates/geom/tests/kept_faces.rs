@@ -1,10 +1,10 @@
-//! The route check's kept candidate lists (rung AL.9): a span's faces
+//! The route check's kept candidate lists (1.26.0): a span's faces
 //! taken from the list it kept since the last check are a fresh query's,
 //! after a check with no motion, after one with motion inside the list's
 //! skin (the list kept) and after one past it (the list rebuilt).
 //!
 //! Held on mk2's nine meshes (the golden L5 runs' own, the scene the
-//! route check spends 7.74 % of its cycle in, AL.1's record), with
+//! route check spends 7.74 % of its cycle in, measured in 1.26.0), with
 //! segments of every kind the check makes: through a body and clear of
 //! it, from a face's centre (a span leaving its hole), along an edge and
 //! through a vertex (where a slab test grazes a box), and as long as the

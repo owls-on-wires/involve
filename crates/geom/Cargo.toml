@@ -1,6 +1,6 @@
 [package]
 name = "involve-geom"
-description = "Vectors, poses, the tendon constructions and exact mesh queries (Involve, phase R)"
+description = "Vectors, poses, the tendon constructions and exact mesh queries, for Involve"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,8 +13,8 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
-# The tests read Python's answers (JSON) and mk2's meshes (STL) with the
+# The tests read the oracle's answers (JSON) and mk2's meshes (STL) with the
 # scene crate's own readers; the library itself depends on nothing.
 involve-scene = { workspace = true }
-# Where the reference set is (rung V.0: one helper for every test).
+# Where the reference set is (1.0.0: one helper for every test).
 involve-testkit.workspace = true

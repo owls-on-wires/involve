@@ -1,10 +1,9 @@
-//! Serial joints (rung M.4b, 1.2.0; N.0's finding 3): a body whose joint
-//! is on another moving body, an elbow on its upper arm.  Before M.4b every
-//! joint was on the world (tier 1): a body's pose was its own joint's motion
-//! of its scene pose ([`Frame::pose`]).  A [`Tree`] adds each body's
-//! parent; [`Tree::at`] gives every body's pose at coordinates q, and
-//! [`Kin`] the velocity of a point on a body per unit rate of each
-//! coordinate that moves it.
+//! Serial joints (1.2.0): a body whose joint is on another moving body, an
+//! elbow on its upper arm.  Before 1.2.0 every joint was on the world (tier 1):
+//! a body's pose was its own joint's motion of its scene pose
+//! ([`Frame::pose`]).  A [`Tree`] adds each body's parent; [`Tree::at`] gives
+//! every body's pose at coordinates q, and [`Kin`] the velocity of a point on a
+//! body per unit rate of each coordinate that moves it.
 //!
 //! **The model.**  Every body's `position`, `quaternion` and `axis` are
 //! given at the scene's pose (every q = 0), in the world, chained or not.
@@ -32,7 +31,7 @@
 //!
 //! A fixed body with a parent has no coordinate and is carried rigidly.
 //! The sums run from the body itself up its chain, the order the
-//! derivation takes them in; nothing here is the Python engine's (it had
+//! derivation takes them in; nothing here is the first engine's (it had
 //! no serial joints), so nothing is held to its bits, but a body on the
 //! world goes through [`Frame`]'s own arithmetic, so every scene without a
 //! parent computes what it always did.
@@ -60,7 +59,7 @@ impl Motion {
     /// (`M_b` of the module docs): a slide's translation by `q axis`, a
     /// hinge's rotation by `q` about its axis through `p0`, none for a
     /// fixed body; a joint of more than one coordinate's [`Frame::spatial`] turn and shift
-    /// (rung AC.3).
+    /// (1.19.0).
     #[must_use]
     pub fn own(frame: &Frame, q: &[f64]) -> Motion {
         match (frame.joint, frame.dof) {
@@ -75,7 +74,7 @@ impl Motion {
                     t: sub(frame.p0, matvec(&r, frame.p0)),
                 }
             }
-            // a screw's (rung X.3): the hinge's turn by `turn x q` and the slide's travel
+            // a screw's (1.14.0): the hinge's turn by `turn x q` and the slide's travel
             (Joint::Screw(k), Some(i)) => {
                 let r = rot(frame.axis, k.get() * q[i]);
                 Motion {
@@ -83,8 +82,8 @@ impl Motion {
                     t: add(sub(frame.p0, matvec(&r, frame.p0)), scale(q[i], frame.axis)),
                 }
             }
-            // a joint of more than one coordinate (rung AC.3): `x -> R x + (point + shift - R
-            // point)`, its point carried by its turn and its shift
+            // a joint of more than one coordinate (1.19.0):
+            // `x -> R x + (point + shift - R point)`, its point carried by its turn and its shift
             (Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free, Some(_)) => {
                 match frame.spatial(q) {
                     Some((r, shift)) => Motion {
@@ -140,14 +139,14 @@ pub struct Tree {
     order: Vec<usize>,
     /// Whether any body has a parent.
     chained: bool,
-    /// Whether any body's joint has more than one coordinate (rung AC.3): its columns need
+    /// Whether any body's joint has more than one coordinate (1.19.0): its columns need
     /// the joints at q, which [`Tree::at`] then makes for every body.
     spatial: bool,
 }
 
 impl Tree {
     /// The tree of `frames` with every joint on the world: what every
-    /// scene before rung M.4b is.
+    /// scene before 1.2.0 is.
     #[must_use]
     pub fn flat(frames: Vec<Frame>) -> Tree {
         let n = frames.len();
@@ -239,10 +238,9 @@ impl Tree {
         &self.order
     }
 
-    /// Whether any body has a parent, or a joint of more than one coordinate (rung AC.4,
-    /// AC.0's decision rule 2: such a body takes the chain's path everywhere, its momentum
-    /// Kane's, on the world too).  A tree that has neither computes what a scene before rung
-    /// M.4b did, by the same arithmetic.
+    /// Whether any body has a parent, or a joint of more than one coordinate (1.19.0: such a
+    /// body takes the chain's path everywhere, its momentum Kane's, on the world too).  A tree
+    /// that has neither computes what a scene before 1.2.0 did, by the same arithmetic.
     #[must_use]
     pub fn has_chains(&self) -> bool {
         self.chained || self.spatial
@@ -250,7 +248,7 @@ impl Tree {
 
     /// Whether body b's own coordinate moves another body's point too, or
     /// body b is moved by another's: whether it is in a chain.  A body whose joint has more
-    /// than one coordinate counts as one (rung AC.4): its columns, its gravity and its
+    /// than one coordinate counts as one (1.19.0): its columns, its gravity and its
     /// momentum are the chain's (`Kin`'s), never a flat column at one index; a body of one
     /// coordinate on the world beside it keeps its own.
     #[must_use]
@@ -259,7 +257,7 @@ impl Tree {
     }
 
     /// Every body's pose, carrying motion and joint at coordinates q.  A tree with a joint of
-    /// more than one coordinate makes them all, chained or not (rung AC.3): its columns read
+    /// more than one coordinate makes them all, chained or not (1.19.0): its columns read
     /// its point and axes at q.
     #[must_use]
     #[expect(
@@ -304,7 +302,7 @@ impl Tree {
                     pivot[b] = c.point(f.p0);
                 }
             }
-            // a joint of more than one coordinate (rung AC.3): its point at q (a free body's
+            // a joint of more than one coordinate (1.19.0): its point at q (a free body's
             // centre of mass travels with it), carried by the body's own motion and its
             // parent's
             if f.joint.n() > 1 {
@@ -337,7 +335,7 @@ pub struct Joints {
     /// Each body's joint axis in the world at q (empty likewise).
     pub axis: Vec<V3>,
     /// Each body's joint position (a hinge's pivot) in the world at q; a ball's and a
-    /// universal's point, a free body's centre of mass (rung AC.3).
+    /// universal's point, a free body's centre of mass (1.19.0).
     pub pivot: Vec<V3>,
 }
 
@@ -357,12 +355,12 @@ impl Kin<'_> {
     /// own coordinate (a is b or a parent of b, and moves): a slide's world
     /// axis, a hinge's `axis x (x - pivot)`, at q.  A body on the world
     /// without children takes its frame's own column (the bits of before).  A joint of more
-    /// than one coordinate gives its first coordinate's, [`Kin::coord_col`] at 0 (rung AC.3).
+    /// than one coordinate gives its first coordinate's, [`Kin::coord_col`] at 0 (1.19.0).
     #[must_use]
     pub fn col(&self, a: usize, x: V3) -> V3 {
         let f = &self.tree.frames[a];
         if f.joint.n() > 1 {
-            // a joint of more than one coordinate: its first coordinate's (rung AC.3)
+            // a joint of more than one coordinate: its first coordinate's (1.19.0)
             return self.coord_col(a, 0, x);
         }
         if !self.tree.chained || self.tree.parent[a].is_none() {
@@ -373,12 +371,12 @@ impl Kin<'_> {
             Joint::Slide => self.st.axis[a],
             Joint::Hinge => cross(self.st.axis[a], sub(x, self.st.pivot[a])),
             // the pivot is the screw's scene position carried by its parent: on its axis at
-            // any travel, which the cross product's line needs (rung X.3)
+            // any travel, which the cross product's line needs (1.14.0)
             Joint::Screw(k) => add(
                 self.st.axis[a],
                 scale(k.get(), cross(self.st.axis[a], sub(x, self.st.pivot[a]))),
             ),
-            // returned above (rung AC.3)
+            // returned above (1.19.0)
             Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
                 self.coord_col(a, 0, x)
             }
@@ -386,9 +384,9 @@ impl Kin<'_> {
     }
 
     /// Body a's angular velocity per unit rate of its own coordinate: a
-    /// hinge's world axis at q, a screw's times its turn per metre (rung
-    /// X.3), zero for a slide or a fixed body.  A joint of more than one coordinate gives its
-    /// first coordinate's, [`Kin::coord_spin`] at 0 (rung AC.3).
+    /// hinge's world axis at q, a screw's times its turn per metre (1.14.0), zero for a slide
+    /// or a fixed body.  A joint of more than one coordinate gives its first coordinate's,
+    /// [`Kin::coord_spin`] at 0 (1.19.0).
     #[must_use]
     pub fn spin(&self, a: usize) -> V3 {
         let f = &self.tree.frames[a];
@@ -396,7 +394,7 @@ impl Kin<'_> {
             Joint::Hinge => 1.0,
             Joint::Screw(k) => k.get(),
             Joint::Slide | Joint::Fixed => return [0.0; 3],
-            // its first coordinate's (rung AC.3)
+            // its first coordinate's (1.19.0)
             Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => {
                 return self.coord_spin(a, 0);
             }
@@ -422,13 +420,12 @@ impl Kin<'_> {
         }
     }
 
-    /// Body a's angular velocity per unit rate of its joint's coordinate k (`0 .. n`; rung
-    /// AC.3, AC.0-derive section 4's spin column, Featherstone's motion subspace's angular
-    /// half): a cylindrical's turn its axis at q and its travel zero; a universal's `a` its
-    /// first axis at q and `b` its second turned by `a`; a ball's `rx`, `ry`, `rz` the
-    /// parent's carried x, y and z (its rate is the angular velocity in the parent's frame); a
-    /// free body's `x`, `y`, `z` zero and `rx`, `ry`, `rz` as a ball's.  A kind of one
-    /// coordinate gives [`Kin::spin`] at k = 0.
+    /// Body a's angular velocity per unit rate of its joint's coordinate k (`0 .. n`; 1.19.0;
+    /// Featherstone's motion subspace's angular half): a cylindrical's turn its axis at q and
+    /// its travel zero; a universal's `a` its first axis at q and `b` its second turned by `a`;
+    /// a ball's `rx`, `ry`, `rz` the parent's carried x, y and z (its rate is the angular
+    /// velocity in the parent's frame); a free body's `x`, `y`, `z` zero and `rx`, `ry`, `rz`
+    /// as a ball's.  A kind of one coordinate gives [`Kin::spin`] at k = 0.
     #[must_use]
     #[expect(
         clippy::many_single_char_names,
@@ -444,7 +441,7 @@ impl Kin<'_> {
         match (f.joint, k) {
             (Joint::Cylindrical | Joint::Universal, 0) => self.st.axis[a],
             // its second axis turned by its first angle: the body's own motion and its
-            // parent's carry it (`R_C rot(a, alpha) b`, AC.0-derive section 4)
+            // parent's carry it (`R_C rot(a, alpha) b`)
             (Joint::Universal, _) => self.st.carry[a].dir(f.axis_b),
             (Joint::Ball, j) => e(j),
             (Joint::Free, j) if j >= 3 => e(j - 3),
@@ -453,12 +450,11 @@ impl Kin<'_> {
         }
     }
 
-    /// The velocity of body b's point at world x per unit rate of body a's joint's coordinate
-    /// k (`0 .. n`; rung AC.3, AC.0-derive section 4): `lin_k + spin_k x (x - pivot)` with
-    /// [`Kin::coord_spin`]'s spin, the pivot the joint's point at q (a cylindrical's position
-    /// on its axis, a free body's centre of mass), and `lin_k` a cylindrical's travel's axis
-    /// or a free body's `x`, `y`, `z` the parent's carried axes.  A kind of one coordinate
-    /// gives [`Kin::col`] at k = 0.
+    /// The velocity of body b's point at world x per unit rate of body a's joint's coordinate k
+    /// (`0 .. n`; 1.19.0): `lin_k + spin_k x (x - pivot)` with [`Kin::coord_spin`]'s spin, the
+    /// pivot the joint's point at q (a cylindrical's position on its axis, a free body's centre
+    /// of mass), and `lin_k` a cylindrical's travel's axis or a free body's `x`, `y`, `z` the
+    /// parent's carried axes.  A kind of one coordinate gives [`Kin::col`] at k = 0.
     #[must_use]
     #[expect(
         clippy::many_single_char_names,
@@ -480,7 +476,7 @@ impl Kin<'_> {
 
     /// For each coordinate that moves body b's point at world x, `f(its
     /// index, its column)`, from the body itself up its chain.  A joint of more than one
-    /// coordinate yields each of its coordinates' in its order (rung AC.3).
+    /// coordinate yields each of its coordinates' in its order (1.19.0).
     pub fn each_col(&self, b: usize, x: V3, f: &mut dyn FnMut(usize, V3)) {
         for &a in &self.tree.chain[b] {
             let fr = &self.tree.frames[a];
@@ -507,7 +503,7 @@ impl Kin<'_> {
         if !self.tree.chained {
             let fr = &self.tree.frames[b];
             if fr.joint.n() > 1 {
-                // each of its coordinates' (rung AC.3)
+                // each of its coordinates' (1.19.0)
                 for k in 0..fr.joint.n() {
                     f(fr.coords.start + k, dot(u, self.coord_col(b, k, x)));
                 }
@@ -539,7 +535,7 @@ impl Kin<'_> {
     /// three rows of nq ([`Frame::jac`] for a tree without parents).
     #[must_use]
     pub fn jac(&self, b: usize, x: V3, nq: usize) -> [Vec<f64>; 3] {
-        // a joint of more than one coordinate fills every column it has (rung AC.3)
+        // a joint of more than one coordinate fills every column it has (1.19.0)
         if !self.tree.chained && self.tree.frames[b].joint.n() <= 1 {
             return self.tree.frames[b].jac(x, nq);
         }
@@ -553,7 +549,7 @@ impl Kin<'_> {
     }
 
     /// [`Kin::jac`] written into `out`'s three rows, each refilled with nq
-    /// zeros first (rung AL.8): the same values, in the caller's storage.
+    /// zeros first (1.26.0): the same values, in the caller's storage.
     pub fn jac_into(&self, b: usize, x: V3, nq: usize, out: &mut [Vec<f64>; 3]) {
         if !self.tree.chained && self.tree.frames[b].joint.n() <= 1 {
             self.tree.frames[b].jac_into(x, nq, out);
@@ -586,7 +582,7 @@ impl Kin<'_> {
         for &a in &self.tree.chain[b] {
             let fr = &self.tree.frames[a];
             if fr.joint.n() > 1 {
-                // each of its coordinates' (rung AC.3)
+                // each of its coordinates' (1.19.0)
                 for k in 0..fr.joint.n() {
                     out = add(out, scale(v[fr.coords.start + k], self.coord_spin(a, k)));
                 }
@@ -659,7 +655,7 @@ mod tests {
         assert!(t.in_chain(0) && t.in_chain(3) && !flat.in_chain(0));
     }
 
-    /// Rung AL.8: `jac_into` writes `jac`'s rows into storage that held
+    /// 1.26.0: `jac_into` writes `jac`'s rows into storage that held
     /// anything, on a chain and on the world, bit for bit.
     #[test]
     fn jac_into_is_jac_in_reused_storage() {
@@ -764,13 +760,13 @@ mod tests {
         assert!(Tree::new(f, vec![Some(9), None, None, None]).is_err());
     }
 
-    /// AC.3's verifier's minor note 5 (rung AC.5): one off-origin, tilted-axis universal, its
-    /// `point` off its position and both off the origin, its axes tilted and across each other,
-    /// on a hinge whose own axis is tilted and off the origin, at a pose with every coordinate
-    /// off zero.  Each column of every coordinate that moves it (the hinge's and its own two) is
-    /// the central difference of a body point's place, and each spin that of its turn, so a
-    /// `point` read as the position, or a parent's carry read as the universal's own (or the
-    /// other way), would show here, which the axis-aligned ladder scenes cannot.
+    /// 1.19.0: one off-origin, tilted-axis universal, its `point` off its position and both off
+    /// the origin, its axes tilted and across each other, on a hinge whose own axis is tilted
+    /// and off the origin, at a pose with every coordinate off zero.  Each column of every
+    /// coordinate that moves it (the hinge's and its own two) is the central difference of a
+    /// body point's place, and each spin that of its turn, so a `point` read as the position,
+    /// or a parent's carry read as the universal's own (or the other way), would show here,
+    /// which the axis-aligned ladder scenes cannot.
     #[test]
     fn an_off_origin_tilted_universal_on_a_turning_parents_columns_are_its_differences() {
         let tilt = [0.1, -0.2, 0.15, 0.963_068_014_212_911_1];

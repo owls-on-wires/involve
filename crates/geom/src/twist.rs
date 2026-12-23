@@ -1,9 +1,9 @@
-//! The twisted segment (rung J.3, goal-v1.9.0's item 1): a segment of a
-//! cord between two `end` nodes whose length is the helix a fibre runs
-//! when the segment is twisted about an axis by its two bodies' relative
-//! turn.  The twisted string actuator's kinematics (Würtz et al. 2010;
-//! Palli et al., IEEE/ASME T-Mech 18(2) 2013; Gaponov et al., T-Mech 19(4)
-//! 2014): a fibre twisted theta at radius r over an axial reach S runs
+//! The twisted segment (1.9.0): a segment of a cord between two `end` nodes
+//! whose length is the helix a fibre runs when the segment is twisted about
+//! an axis by its two bodies' relative turn.  The twisted string actuator's
+//! kinematics (Würtz et al. 2010; Palli et al., IEEE/ASME T-Mech 18(2)
+//! 2013; Gaponov et al., T-Mech 19(4) 2014): a fibre twisted theta at
+//! radius r over an axial reach S runs
 //!
 //! ```text
 //! P = sqrt(S^2 + (r theta)^2),
@@ -18,18 +18,17 @@
 //!   `point` on its axis, the unit `axis` and the `radius` r, all in the
 //!   first node's body's frame, with a cylinder guide's names and meaning.
 //!   The arithmetic takes it as a parameter ([`Twist::eval`]), not as a
-//!   constant of the segment, so that a later batch can hand it a guide.
+//!   constant of the segment, so that a later release can hand it a guide.
 //! - **The twist angle** theta is `2 pi n0` (the turns laid at the lay)
 //!   plus the turn about u since the lay of the first node's body, less the
 //!   second node's body's:
 //!   `theta = 2 pi n0 + sum_A share_i (q_i - q_lay_i) - sum_B share_i (q_i - q_lay_i)`,
 //!   each sum over the hinges on that node's body's chain (itself and its
-//!   parents), `share_i = a_i . u` (+-1; the owner's ruling 1 of
-//!   2026-11-25).  A hinge about another axis has no such share (its turn
-//!   would move the axis and make theta depend on the path taken), so
-//!   [`shares`] refuses it.  A ring turning against a slide twists the
-//!   segment; two bodies turning together (a hinge both chains share) do
-//!   not.
+//!   parents), `share_i = a_i . u` (+-1).  A hinge about another axis has
+//!   no such share (its turn would move the axis and make theta depend on
+//!   the path taken), so [`shares`] refuses it.  A ring turning against a
+//!   slide twists the segment; two bodies turning together (a hinge both
+//!   chains share) do not.
 //! - **The reach** `S = u . (x_B - x_A)`, x the nodes' tie points in the
 //!   world (an end's `point`: where the fibre is tied, on the clamp, off the
 //!   axis), u the axis in the world.  Every hinge on either chain being
@@ -71,24 +70,24 @@ pub const TWIST_PER_TURN: usize = 24;
 /// points a frame at most (`the_pieces_are_a_turns_24_up_to_their_cap`).
 pub const TWIST_PIECES_MAX: usize = 100 * TWIST_PER_TURN;
 
-/// The most angle (rad) a hinge on a twisted segment's chain may turn off
-/// the twist's axis u and still count as turning about it (rung J.3,
-/// attempt 3; attempt 2's 1e-9 refused a scene written to 7 digits).  The
-/// bound is the scene's precision, not the arithmetic's: a scene carries
-/// its maker's decimals, 7 significant digits (each component of a unit
-/// axis or a quaternion rounded by up to 5e-8), and a hinge's world axis is
-/// its body's quaternion (4 components, its rotation off by up to
-/// `2 x sqrt(4) x 5e-8` = 2e-7 rad) times its declared axis (3 components,
-/// `sqrt(3) x 5e-8` = 8.7e-8 rad), against u built the same way: two such
-/// axes differ by up to `2 x (2e-7 + 8.7e-8)` = 5.7e-7 rad
+/// The most angle (rad) a hinge on a twisted segment's chain may turn off the
+/// twist's axis u and still count as turning about it (1.9.0; a first bound
+/// of 1e-9 refused a scene written to 7 digits).  The bound is the scene's
+/// precision, not the arithmetic's: a scene carries its maker's decimals, 7
+/// significant digits (each component of a unit axis or a quaternion rounded
+/// by up to 5e-8), and a hinge's world axis is its body's quaternion (4
+/// components, its rotation off by up to `2 x sqrt(4) x 5e-8` = 2e-7 rad)
+/// times its declared axis (3 components, `sqrt(3) x 5e-8` = 8.7e-8 rad),
+/// against u built the same way: two such axes differ by up to
+/// `2 x (2e-7 + 8.7e-8)` = 5.7e-7 rad
 /// (`the_parallel_tolerance_holds_a_scenes_seven_digits`).  1e-6 is
-/// `involve_design::routes::COAXIAL`'s value, the project's tolerance for
-/// the same axis written twice in a scene.  What a hinge that far off
-/// costs: theta's share is `cos(eps)`, 5e-13 short of 1, and its turn
-/// carries u round a cone of half-angle eps, so the reach moves by at most
-/// `2 eps |x_B - x_A|` however many turns it takes (bounded, not growing
-/// with the turn), 2e-6 of the segment's span; a hinge truly about another
-/// axis (1e-3 rad off, the refusal's test) is a thousand times past it.
+/// `involve_design::routes::COAXIAL`'s value, the project's tolerance for the
+/// same axis written twice in a scene.  What a hinge that far off costs:
+/// theta's share is `cos(eps)`, 5e-13 short of 1, and its turn carries u
+/// round a cone of half-angle eps, so the reach moves by at most
+/// `2 eps |x_B - x_A|` however many turns it takes (bounded, not growing with
+/// the turn), 2e-6 of the segment's span; a hinge truly about another axis
+/// (1e-3 rad off, the refusal's test) is a thousand times past it.
 pub const TWIST_PARALLEL: f64 = 1e-6;
 
 /// The angle (rad, in `[0, pi/2]`) between the line of `a` and the line of
@@ -199,7 +198,7 @@ impl Twist {
         side(0) - side(1)
     }
 
-    /// The lay (rung J.3, "since the lay"): the shares' turn at the lay's
+    /// The lay (1.9.0, "since the lay"): the shares' turn at the lay's
     /// coordinates `q_lay` (a driven body at its table's first value) is
     /// what the twist counts its turns from.
     pub fn set_lay(&mut self, q_lay: &[f64]) {
@@ -359,7 +358,7 @@ impl TwistEval {
 mod tests {
     use super::*;
 
-    /// Rule 5 of the rung's notes: a piece of 1 / `TWIST_PER_TURN` of a
+    /// The pieces' rule (1.9.0): a piece of 1 / `TWIST_PER_TURN` of a
     /// turn sags under a hundredth of the radius inside the surface.
     #[test]
     #[expect(clippy::cast_precision_loss, reason = "a small count: exact in f64")]

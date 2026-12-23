@@ -1,4 +1,4 @@
-//! The fitter's rules for edges, apertures and rims (rung AK.3 of 1.25.0),
+//! The fitter's rules for edges, apertures and rims (1.25.0),
 //! each on a part `involve-testkit`'s `meshgen` writes from its parameters,
 //! its vertices rounded to float32 as an STL stores them:
 //!
@@ -355,9 +355,9 @@ fn a_rounded_rim_about_an_axis_is_a_torus_edge() {
 }
 
 /// The block whose fillet is cut into `segments` chords, each turning a
-/// quarter turn over `segments` (rung AK.3's second attempt: 2 and 3 turn
-/// 45 and 30 degrees, both above [`CURVE_DIHEDRAL`], so each chord is its
-/// own region or shares one with the face it meets at half its turn).
+/// quarter turn over `segments` (1.25.0: 2 and 3 turn 45 and 30 degrees,
+/// both above [`CURVE_DIHEDRAL`], so each chord is its own region or
+/// shares one with the face it meets at half its turn).
 fn coarse_block(segments: u32) -> Part {
     let Part::FilletedBlock { size, fillet, .. } = BLOCK else {
         unreachable!()
@@ -386,12 +386,11 @@ fn curved(f: &Fit) -> Vec<&'static str> {
 
 #[test]
 fn a_bend_of_fewer_chords_than_an_arc_needs_stays_faces() {
-    // rung AK.3's second attempt (attempt 1's verifier, defect 1): a face
-    // and the chord it meets at 15 degrees (the 3-chord block), or at
-    // 22.5 (the 2-chord one), are two flats, whose profile's three points
-    // always lie on some circle; they are no evidence of a curve and stay
-    // faces, and the deflection inferred is the float32 floor's, no
-    // curve's
+    // 1.25.0: a face and the chord it meets at 15 degrees (the 3-chord
+    // block), or at 22.5 (the 2-chord one), are two flats, whose
+    // profile's three points always lie on some circle; they are no
+    // evidence of a curve and stay faces, and the deflection inferred is
+    // the float32 floor's, no curve's
     for segments in [2, 3] {
         let (f, p_max) = fitted(&coarse_block(segments), None);
         let faces = f
@@ -563,14 +562,13 @@ fn an_off_centre_hole_is_an_aperture_out_to_its_nearest_side() {
 
 #[test]
 fn a_fine_fillet_is_one_straight_edge_while_its_chords_sagitta_clears_the_tolerance() {
-    // rung AK.3's third attempt (attempt 2's verifier, defect 1): flats
-    // are grown on their seed's plane, so a fine curve's chords no longer
-    // chain into one flat; this guards the fillets that held before it.
-    // The profile's arc has a ceiling of its own, recorded in the
-    // `fit.arc_chords_least` row: each node's turn is told from its two
-    // neighbours, off their line by about r δ² / 2, so once that nears the
-    // vertex tolerance the arc split (this block at 512 chords, until rung
-    // AK.4 merged the arcs one circle holds whole:
+    // 1.25.0: flats are grown on their seed's plane, so a fine curve's
+    // chords no longer chain into one flat; this guards the fillets that
+    // held before it.  The profile's arc has a ceiling of its own,
+    // recorded in the `fit.arc_chords_least` row: each node's turn is
+    // told from its two neighbours, off their line by about r δ² / 2, so
+    // once that nears the vertex tolerance the arc split (this block at
+    // 512 chords, before the arcs one circle holds whole were merged:
     // `a_fillet_past_the_fine_arc_ceiling_is_no_run_of_short_fillets_and_sets_no_deflection`)
     // or stays unfitted (1024)
     let Part::FilletedBlock { fillet, .. } = BLOCK else {
@@ -626,9 +624,8 @@ fn floor(p_max: f64) -> f64 {
 }
 
 /// How far an inferred deflection may stand from a mesh's true chordal
-/// sagitta (rung AK.4, AK.3's third verifier's notes 4 and 5): within
-/// this factor of it, or at the float32 floor when the sagitta is under
-/// the floor.
+/// sagitta (1.25.0): within this factor of it, or at the float32 floor
+/// when the sagitta is under the floor.
 const SAG_FACTOR: f64 = 4.0;
 
 /// Whether `d`, inferred, is the true sagitta `sag` within [`SAG_FACTOR`]
@@ -646,14 +643,14 @@ fn deflection_holds(d: f64, sag: f64, p_max: f64) -> bool {
     reason = "a quad's corners a, b, c, d and the strip's radius r, as the generators name them"
 )]
 fn a_four_flat_bend_on_no_circle_is_no_cylinder_and_moves_no_deflection() {
-    // rung AK.4 (AK.3's second verifier, note 2; the owner's ruling 1):
-    // the acceptance tolerance of a cylinder was `tol_v.max(sag / 4)`, its
-    // sag from the very radius being judged, so four flats on no circle
-    // were a cylinder whose sagitta then set the mesh's deflection.  Here
-    // an open strip of four chords of a 20 mm circle, 0.2 rad each, its
-    // middle node pushed 10 µm off the circle: no circle holds its five
-    // profile points within the vertex tolerance, so it is four faces (or
-    // withheld), and the deflection stays the float32 floor
+    // 1.25.0: the acceptance tolerance of a cylinder was
+    // `tol_v.max(sag / 4)`, its sag from the very radius being judged, so
+    // four flats on no circle were a cylinder whose sagitta then set the
+    // mesh's deflection.  Here an open strip of four chords of a 20 mm
+    // circle, 0.2 rad each, its middle node pushed 10 µm off the circle:
+    // no circle holds its five profile points within the vertex
+    // tolerance, so it is four faces (or withheld), and the deflection
+    // stays the float32 floor
     let (r, step, bump, width) = (0.02, 0.2, 1e-5, 0.01);
     let sec: Vec<[f64; 2]> = (0..5)
         .map(|k| {
@@ -700,13 +697,12 @@ fn a_four_flat_bend_on_no_circle_is_no_cylinder_and_moves_no_deflection() {
 
 #[test]
 fn a_fine_cylinders_deflection_is_its_sagitta_or_the_floor_and_falls_with_its_sides() {
-    // rung AK.4 (AK.3's third verifier, note 5; the owner's ruling 3): the
-    // inferred deflection was R (1 - cos(delta / 2)), delta the region's
-    // largest dihedral, which on chords a few ulp wide is float32 noise
-    // (1.21e-6 m at 32768 sides and 0.5 m against a true 4.6e-11 m), and
-    // not monotone in the side count; it is now the fitted radius's
-    // sagitta over the measured chord, within SAG_FACTOR of the true one or
-    // the floor, and never rises as the sides double
+    // 1.25.0: the inferred deflection was R (1 - cos(delta / 2)), delta
+    // the region's largest dihedral, which on chords a few ulp wide is
+    // float32 noise (1.21e-6 m at 32768 sides and 0.5 m against a true
+    // 4.6e-11 m), and not monotone in the side count; it is now the
+    // fitted radius's sagitta over the measured chord, within SAG_FACTOR
+    // of the true one or the floor, and never rises as the sides double
     let cases: [(u32, f64, f64); 4] = [
         (65_536, 0.01, 0.0),
         (32_768, 0.01, 0.5),
@@ -770,11 +766,11 @@ fn a_fine_cylinders_deflection_is_its_sagitta_or_the_floor_and_falls_with_its_si
 
 #[test]
 fn a_fillet_past_the_fine_arc_ceiling_is_no_run_of_short_fillets_and_sets_no_deflection() {
-    // rung AK.4 (AK.3's third verifier, note 4; the owner's ruling 3): at
-    // 512 chords the profile's arc split into 53 fillets of 3.93 to 3.99
-    // mm and the deflection inferred was 4.56e-6 m against a true sagitta
-    // of 4.7e-9; one fillet now, or faces with no short fillets, and the
-    // deflection within SAG_FACTOR of the true one or the floor
+    // 1.25.0: at 512 chords the profile's arc split into 53 fillets of
+    // 3.93 to 3.99 mm and the deflection inferred was 4.56e-6 m against a
+    // true sagitta of 4.7e-9; one fillet now, or faces with no short
+    // fillets, and the deflection within SAG_FACTOR of the true one or
+    // the floor
     let Part::FilletedBlock { fillet, .. } = BLOCK else {
         unreachable!()
     };

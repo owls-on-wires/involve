@@ -1,6 +1,6 @@
 //! A smooth region that is neither one plane nor one cylinder, reduced to
-//! its 2-D profile (rung AK.3 of 1.25.0: the fillet, the torus and the
-//! faces tangent to them).
+//! its 2-D profile (1.25.0: the fillet, the torus and the faces tangent
+//! to them).
 //!
 //! A CAD part's smooth region is, in the parts Involve's guides describe,
 //! an **extrusion** (every normal perpendicular to one direction: a
@@ -286,7 +286,7 @@ fn profile(m: &Mesh, fl: &[Flat], vs: &[u32], frame: Frame, tol: f64) -> Option<
     // nodes: a point within tol of a node's first point is that node, the
     // latest node made when several are (the points taken by x); the
     // nodes found through a grid of tol-wide cells, the 3 x 3 about a
-    // point holding every node within tol of it (rung AK.4: a sweep over
+    // point holding every node within tol of it (1.25.0: a sweep over
     // the nodes within tol in x was quadratic where every point has one x,
     // a cylinder's radius about its own axis, 2.6 times the largest
     // reference mesh's whole fit once its cylinders reached the profile)
@@ -456,7 +456,7 @@ pub(super) struct Arc {
 /// [`MIN_ARC_CHORDS`] chords on one circle within `tol`, turning one way,
 /// each chord under `max_turn` ([`CURVE_DIHEDRAL`] for a profile; a
 /// helical sweep's section passes the start check's tessellation bound,
-/// rung AK.6); longest first, none sharing a segment.
+/// 1.25.0); longest first, none sharing a segment.
 #[expect(
     clippy::cast_possible_wrap,
     clippy::cast_possible_truncation,
@@ -465,7 +465,7 @@ pub(super) struct Arc {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "the runs grown, then taken longest first, then merged (rung AK.4), each reading the one before"
+    reason = "the runs grown, then taken longest first, then merged (1.25.0), each reading the one before"
 )]
 pub(super) fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64, max_turn: f64) -> Vec<Arc> {
     let k = ch.segs.len() as i64;
@@ -549,13 +549,13 @@ pub(super) fn arcs(ch: &Chain, nodes: &[[f64; 2]], tol: f64, max_turn: f64) -> V
         found.push((s, e, turn(s + 1)));
     }
     // two arcs turning one way whose nodes, the lines between them
-    // included, lie on one circle are one arc (rung AK.4, AK.3's third
-    // verifier's note 4): a fine arc's run breaks wherever a node's turn
-    // over its two neighbours, about r delta^2 / 2, falls within the
-    // tolerance (a fillet of 512 chords split into 34 short fillets), and
-    // the circle through the whole is the region-growing merge's model
-    // test (Rabbani et al. 2006), the one `fits` holds each run to; only
-    // arcs are merged, so a straight run is never one
+    // included, lie on one circle are one arc (1.25.0): a fine arc's run
+    // breaks wherever a node's turn over its two neighbours, about r
+    // delta^2 / 2, falls within the tolerance (a fillet of 512 chords split
+    // into 34 short fillets), and the circle through the whole is the
+    // region-growing merge's model test (Rabbani et al. 2006), the one
+    // `fits` holds each run to; only arcs are merged, so a straight run is
+    // never one
     found.sort_by_key(|a| a.0.rem_euclid(k));
     let chords_ok = |s: i64, e: i64, r: f64| {
         (s..=e).all(|q| match (at(q), at(q + 1)) {
@@ -692,10 +692,10 @@ fn pieces(
                 .filter(|&q| off_line(node_at(q - 1), node_at(q + 1), node_at(q)) > tol)
                 .collect();
             // the lines between two bends are a curve's chords only when
-            // there are MIN_ARC_CHORDS of them (rung AK.3's second attempt:
-            // a face meeting one chord, or two chords between two faces,
-            // is no evidence of a curve, the constant's rule, and stays
-            // faces, split at each bend)
+            // there are MIN_ARC_CHORDS of them (1.25.0: a face meeting one
+            // chord, or two chords between two faces, is no evidence of a
+            // curve, the constant's rule, and stays faces, split at each
+            // bend)
             if bends.len() > MIN_ARC_CHORDS {
                 free += 1;
                 for q in j..=e {

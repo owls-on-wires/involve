@@ -1,8 +1,8 @@
-//! What the geometry crate's integration tests share: where Python's
-//! answers are (`reference/oracles/geom`, frozen by rung V.0; its
-//! `index.orig.json` names the tool, commit, seed and date), reading them, building
-//! the crate's frames and nodes from the scene fields they record, and the
-//! comparison at phase R's 1e-12 relative.
+//! What the geometry crate's integration tests share: where the oracle's
+//! answers are (`reference/oracles/geom`, frozen; its `index.orig.json`
+//! names the tool, commit, seed and date), reading them, building the
+//! crate's frames and nodes from the scene fields they record, and the
+//! comparison within [`REL`] relative.
 
 #![allow(
     dead_code,
@@ -27,7 +27,8 @@ mod scene_common;
 )]
 pub use scene_common::sha256;
 
-/// rung R.2, 0.2.0: "Rust matches within 1e-12 relative".
+/// The oracle's tolerance (since 0.2.0): every quantity within 1e-12 of
+/// the oracle's, relative.
 pub const REL: f64 = 1e-12;
 
 /// The reference set's root, or `None` in the fast tier.
@@ -41,7 +42,7 @@ pub fn oracle_dir() -> PathBuf {
 }
 
 /// The oracle's index, or `None` in the fast tier (the caller skips).  It
-/// names the Python files the answers came from with their digests
+/// names the first engine's files the answers came from with their digests
 /// (`sources`, as made); the manifest's digest of the oracle itself is
 /// what holds it now (`tools/check_reference.sh`), and each mesh it read
 /// is checked against the digest it recorded where it is used.
@@ -208,7 +209,7 @@ pub struct Worst {
 
 /// The relative difference of two arrays in the infinity norm,
 /// `max|a - b| / max|b|` (exact equality when b is all zero), the measure
-/// phase R's 1e-12 is read as for a vector or matrix: its components
+/// [`REL`] is read as for a vector or matrix: its components
 /// are compared against the quantity's own size, not each against itself
 /// (a component that cancels to 1e-17 is not a quantity in its own right).
 #[expect(
@@ -250,7 +251,7 @@ impl Worst {
             .or_insert((0.0, 0, String::new()));
         e.1 += 1;
         if r > e.0 || (r.is_nan() && !e.0.is_nan()) {
-            *e = (r, e.1, format!("{case}: rust {a:?} python {b:?}"));
+            *e = (r, e.1, format!("{case}: involve {a:?} oracle {b:?}"));
         }
     }
 
@@ -274,7 +275,7 @@ impl Worst {
         e.1 += 1;
         if a != b {
             self.exact_fail
-                .push(format!("{what} {case}: rust {a:?} python {b:?}"));
+                .push(format!("{what} {case}: involve {a:?} oracle {b:?}"));
             e.0 = f64::INFINITY;
         }
     }
@@ -283,10 +284,10 @@ impl Worst {
     /// exact comparison differed.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+        reason = "a negated comparison fails NaN too, so a NaN difference counts as over the limit"
     )]
     pub fn check(&self, title: &str) {
-        println!("{title}: worst relative difference from Python, by quantity (limit {REL:e})");
+        println!("{title}: worst relative difference from the oracle, by quantity (limit {REL:e})");
         for (k, (r, n, case)) in &self.rows {
             println!("  {k:28} {r:10.3e}  over {n} comparisons");
             if *r > REL {
@@ -304,7 +305,7 @@ impl Worst {
             .collect();
         assert!(
             bad.is_empty() && self.exact_fail.is_empty(),
-            "{title}: over 1e-12 relative or inexact: {bad:?}"
+            "{title}: over {REL:e} relative or inexact: {bad:?}"
         );
     }
 }

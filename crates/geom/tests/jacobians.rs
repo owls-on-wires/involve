@@ -1,8 +1,8 @@
-//! Rung R.2's second criterion (phase R, 0.2.0): "Jacobians against finite
-//! differences".  Every analytic derivative the geometry hands the solver
-//! is compared with a central difference of the quantity it differentiates
-//! (Richardson-extrapolated over h and h / 2, so the comparison resolves the
-//! derivative to ~1e-7 even on a 0.15 mm span):
+//! Jacobians against finite differences, one of the port's criteria since
+//! 0.2.0.  Every analytic derivative the geometry hands the solver is
+//! compared with a central difference of the quantity it differentiates
+//! (Richardson-extrapolated over h and h / 2, so the comparison resolves
+//! the derivative to ~1e-7 even on a 0.15 mm span):
 //!
 //! - a body point's velocity column (`Frame::jac_col`, `vel`) against the
 //!   point carried by the pose at q +- h;
@@ -13,33 +13,32 @@
 //! - the rest lengths' derivatives in q (`rest_length_dq`) and in the node
 //!   slides (`rest_length_ds`) against L0 = `diff(s_nodes)`.
 //!
-//! The states are every evaluation of the oracle's routes - Python's random
-//! ones, and every cable of the reference set's T1, T2 and L5 scenes along
-//! its reference trajectory - when the oracle is there, and always the
-//! test's own random routes (so CI, which has no oracle, still checks every
-//! derivative).
+//! The states are every evaluation of the oracle's routes - the first
+//! engine's random ones, and every cable of the reference set's T1, T2 and
+//! L5 scenes along its reference trajectory - when the oracle is there, and
+//! always the test's own random routes (so CI, which has no oracle, still
+//! checks every derivative).
 //!
-//! **Where Python's derivative is not the derivative.**  G and a drum's
+//! **Where the model's derivative is not the derivative.**  G and a drum's
 //! dpsi take each curved node's tangent point as fixed on its body (a
 //! span's `u . (J_b(B) - J_a(A))`; `grad psi . (J_P(P) - J_drum(P))` with P
 //! the neighbour's tangent point).  That is exact when the tangent point's
-//! own slide does not change the quantity to first order: a wrap whose
-//! walk is planar (its arc plus span is stationary in the tangent point:
-//! the envelope theorem), and a drum whose neighbouring tangent point
-//! slides along the take-off span.  It is not exact around a HELICAL wrap
+//! own slide does not change the quantity to first order: a wrap whose walk
+//! is planar (its arc plus span is stationary in the tangent point: the
+//! envelope theorem), and a drum whose neighbouring tangent point slides
+//! along the take-off span.  It is not exact around a HELICAL wrap
 //! (neighbours at different axial places: the marker splitting its arc is
 //! fixed in angle on the body but its axial place moves with the unrolled
 //! line through the tangent points), nor for a drum feeding a wrap whose
 //! tangent point slides out of the take-off span's line.  There the port
-//! still equals Python bit for bit (tests/oracle.rs); what this test asserts
-//! is (1) every derivative over every state of the reference set - every
-//! T1, T2 and L5 route the ladder runs - and (2) on random routes, every
-//! derivative outside those two configurations, plus the sum of a helical
-//! wrap's two segments between fixed neighbours (its total length is
-//! stationary, so the sum is exact).  The rest is measured and printed as
-//! "(approximate)", not asserted: it is Python's model (a finding of rung
-//! R.2, 0.2.0, which this paragraph states), and no reference scene
-//! reaches it.
+//! still equals the first engine bit for bit (tests/oracle.rs); what this
+//! test asserts is (1) every derivative over every state of the reference
+//! set - every T1, T2 and L5 route the ladder runs - and (2) on random
+//! routes, every derivative outside those two configurations, plus the sum
+//! of a helical wrap's two segments between fixed neighbours (its total
+//! length is stationary, so the sum is exact).  The rest is measured and
+//! printed as "(approximate)", not asserted: it is the first engine's model
+//! (found in 0.2.0), and no reference scene reaches it.
 
 #![allow(
     clippy::unwrap_used,
@@ -110,7 +109,7 @@ impl Fd {
 
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+        reason = "a negated comparison fails NaN too, so a NaN counts as a failure"
     )]
     fn check(&self, title: &str) {
         println!("{title}: worst |analytic - Richardson difference| / scale (limit {FD_TOL:e})");
@@ -184,7 +183,7 @@ fn at(
 )]
 #[expect(
     clippy::needless_range_loop,
-    reason = "the index addresses several parallel arrays, as the Python it ports does"
+    reason = "the index addresses several parallel arrays at once"
 )]
 #[expect(
     clippy::many_single_char_names,
@@ -725,7 +724,7 @@ fn own_random_routes() {
     fd.check("own random routes");
 }
 
-// -- the twisted segment (rung J.3, 1.9.0) ------------------------------------------------------
+// -- the twisted segment (1.9.0) ------------------------------------------------------
 
 /// A twisted segment's three bodies, its surface and its lay, built in a
 /// frame the test turns by `mv` and shifts by `dx` (the "moved" pose):
@@ -816,15 +815,15 @@ fn twist_at(rig: &TwistRig, qa: &[f64], qb: &[f64]) -> involve_geom::twist::Twis
     )
 }
 
-/// Rung J.3's pass line: dP/dq of a twisted segment, node by node, against
-/// the Richardson difference of P with only that node's coordinates moved
-/// (the other node's held where they were), at an untwisted lay (n0 = 0),
-/// a mid one (1.5 turns) and the sheath's many turns (10.8), each at a
-/// lay away from q = 0 ("since the lay") and at coordinates off it, and
-/// each again with the whole rig turned and shifted ("moved"), whose
-/// blocks must be the unmoved ones: P and its derivative in q do not
-/// depend on where the world is.  The scale is the block's own size or 1
-/// on a slide, 0.1 m on a hinge (`unit_of`'s), at `FD_TOL`.
+/// 1.9.0: dP/dq of a twisted segment, node by node, against the Richardson
+/// difference of P with only that node's coordinates moved (the other
+/// node's held where they were), at an untwisted lay (n0 = 0), a mid one
+/// (1.5 turns) and the sheath's many turns (10.8), each at a lay away from
+/// q = 0 ("since the lay") and at coordinates off it, and each again with
+/// the whole rig turned and shifted ("moved"), whose blocks must be the
+/// unmoved ones: P and its derivative in q do not depend on where the world
+/// is.  The scale is the block's own size or 1 on a slide, 0.1 m on a hinge
+/// (`unit_of`'s), at `FD_TOL`.
 #[test]
 fn a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_moved() {
     use involve_geom::pose::rot;
@@ -891,10 +890,11 @@ fn a_twisted_segments_dp_dq_holds_node_by_node_untwisted_mid_and_many_turns_move
     fd.check("the twisted segment's dP/dq per node");
 }
 
-/// The owner's ruling 1 (2026-11-25): a hinge on a twisted segment's chain
-/// about another axis is refused, the hinge's body named (its index here,
-/// the model's message its name: `crates/tendon`'s test) with the angle
-/// it is off; one off by the rounding a scene's 7 digits carry is not.
+/// 1.9.0: a hinge on a twisted segment's chain about another axis (whose
+/// turn would make the twist angle depend on the path taken) is refused,
+/// the hinge's body named (its index here, the model's message its name:
+/// `crates/tendon`'s test) with the angle it is off; one off by the
+/// rounding a scene's 7 digits carry is not.
 #[test]
 fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
     let hinge = |axis: V3| Frame {
@@ -924,15 +924,16 @@ fn a_hinge_about_another_axis_is_refused_and_one_parallel_to_the_bit_is_not() {
     );
 }
 
-/// Rung J.3, attempt 3 (the verifier's defect 1): the parallel tolerance is
-/// the scene's precision.  A ring tilted by a quaternion, its hinge's axis
-/// and its twist's axis each written to 7 decimals (the verifier's
-/// `tilt.json`: 30 degrees about x, `[0.2588190, 0, 0, 0.9659258]`, the
-/// hinge `[0, -0.5, 0.8660254]`, the twist `[0, 0, 1]` in the ring's frame),
-/// and a sweep of such rings tilted every way: the two axes, built as the
-/// model builds them (the twist's turned by the rounded quaternion), are
-/// never further apart than `TWIST_PARALLEL`'s derivation says (5.7e-7
-/// rad), which is under it, and the hinge runs.
+/// 1.9.0: the parallel tolerance is the scene's precision (a first bound of
+/// 1e-9 refused such a scene).  A ring tilted by a quaternion, its hinge's
+/// axis and its twist's axis each written to 7 decimals (the scene that
+/// found it, `tilt.json`: 30 degrees about x,
+/// `[0.2588190, 0, 0, 0.9659258]`, the hinge `[0, -0.5, 0.8660254]`, the
+/// twist `[0, 0, 1]` in the ring's frame), and a sweep of such rings tilted
+/// every way: the two axes, built as the model builds them (the twist's
+/// turned by the rounded quaternion), are never further apart than
+/// `TWIST_PARALLEL`'s derivation says (5.7e-7 rad), which is under it, and
+/// the hinge runs.
 #[test]
 fn the_parallel_tolerance_holds_a_scenes_seven_digits() {
     use involve_geom::pose::quat_mat;

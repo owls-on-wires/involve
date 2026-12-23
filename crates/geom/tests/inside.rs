@@ -1,5 +1,5 @@
-//! `MeshQuery::inside` from a point outside the mesh's box (1.1.0, the
-//! viewer batch: N.1's finding, fixed in N.6).
+//! `MeshQuery::inside` from a point outside the mesh's box (found and fixed
+//! in 1.1.0).
 //!
 //! The route monitor's inside test casts its parity ray `RAY_DIR` for the
 //! box's diagonal plus 1 mm.  From a point in the box that is past the

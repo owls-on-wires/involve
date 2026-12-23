@@ -1,11 +1,11 @@
-//! The joints of more than one coordinate (rung AC.3, 1.19.0's item 1; AC.0-derive sections 4
-//! and 5): each kind's pose, its own motion, and its point and spin columns per coordinate,
-//! against the pose's central differences.  The inputs are the ladder's own scenes
-//! (`tests/cases/gimbal`, `conical_pendulum` and `dropped_part`, their bodies read with the
-//! scene crate's JSON reader: the cases are on the ladder's `RED` list, and the conical
-//! pendulum's joint damping is a field the scene reads from a later rung) and poses built from
-//! fractions of pi; a cylindrical joint, which no ladder case has yet,
-//! is the gimbal's platform with its `axis_a` for its axis.
+//! The joints of more than one coordinate (1.19.0): each kind's pose, its own motion, and
+//! its point and spin columns per coordinate, against the pose's central differences.  The
+//! inputs are the ladder's own scenes (`tests/cases/gimbal`, `conical_pendulum` and
+//! `dropped_part`, their bodies read with the scene crate's JSON reader: the cases are on
+//! the ladder's `RED` list, and the conical pendulum's joint damping is a field the scene
+//! reads from a later step of 1.19.0) and poses built from fractions of pi; a cylindrical
+//! joint, which no ladder case has yet, is the gimbal's platform with its `axis_a` for its
+//! axis.
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -532,7 +532,7 @@ fn the_coordinates_are_the_scenes_kind_by_kind() {
 }
 
 /// A one-coordinate body in a tree that has a joint of more than one coordinate keeps its
-/// pose's and its columns' bits: the tree makes every body's joints at q then (rung AC.3),
+/// pose's and its columns' bits: the tree makes every body's joints at q then (1.19.0),
 /// and a body on the world takes its frame's own arithmetic as before.
 #[test]
 fn a_one_coordinate_body_beside_a_new_kind_keeps_its_bits() {

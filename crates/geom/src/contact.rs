@@ -1,7 +1,6 @@
-//! A contact's gap between two declared patches (rung Y.3, 1.15.0; the
-//! derivation is Y.0's, section 5): the gap g, its unit normal nu (from b's
-//! surface toward a), the two found points and the region the convex
-//! patch's core is in, each in closed form, in the world frame.
+//! A contact's gap between two declared patches (1.15.0): the gap g, its unit
+//! normal nu (from b's surface toward a), the two found points and the region
+//! the convex patch's core is in, each in closed form, in the world frame.
 //!
 //! **The pairs.**  `a` is the convex patch ([`Convex`]: a face's `point`, a
 //! cylinder or a straight fillet, a torus); `b` the surface it meets
@@ -9,36 +8,34 @@
 //! pairs are a point on a face, a cylinder on a face, a cylinder in a bore,
 //! an edge on a face (`involve_scene::CONTACT_PAIRS`).
 //!
-//! **The core.**  Every pair but the bore is a distance from a's *core*
-//! `x_c` (the point itself; the found point of the cylinder's axis; the
-//! torus's found rim point) to b's face, less the core's radius r (0, the
-//! cylinder's radius, the tube's).  The core's height over the face's plane
-//! is `h = n . (x_c - o)`.  Inside the face's extent the gap is the plane's,
-//! `h - r` (Y.0's rule 1, the stop's law); beyond it, the **unsigned**
-//! distance from the core to the face's nearest border point, less r (rule
-//! 2: a face's edge has no back).  Which of the two a contact reads, and
-//! whether a core that came round the edge from behind is open, is the
-//! step's (the behind flag, rule 3, kept by the solver from step to step):
-//! [`Gap`] carries what it needs, `inside`, `h` and the region's gap.
+//! **The core.**  Every pair but the bore is a distance from a's *core* `x_c`
+//! (the point itself; the found point of the cylinder's axis; the torus's found
+//! rim point) to b's face, less the core's radius r (0, the cylinder's radius,
+//! the tube's).  The core's height over the face's plane is
+//! `h = n . (x_c - o)`.  Inside the face's extent the gap is the plane's,
+//! `h - r` (rule 1, the stop's law); beyond it, the **unsigned** distance from
+//! the core to the face's nearest border point, less r (rule 2: a face's edge
+//! has no back).  Which of the two a contact reads, and whether a core that
+//! came round the edge from behind is open, is the step's (the behind flag,
+//! rule 3, kept by the solver from step to step): [`Gap`] carries what it
+//! needs, `inside`, `h` and the region's gap.
 //!
-//! **Closed form only** (Y.0's decision rule 2): a projection, a clamp to
-//! an extent or an angle range, and at most the least of four
-//! segment-segment distances (Ericson, *Real-Time Collision Detection*,
-//! 2005, section 5.1.9).  Nothing here iterates, so the step's Newton
-//! evaluates it as it evaluates the stop's gap.
+//! **Closed form only**: a projection, a clamp to an extent or an angle range,
+//! and at most the least of four segment-segment distances (Ericson, *Real-Time
+//! Collision Detection*, 2005, section 5.1.9).  Nothing here iterates, so the
+//! step's Newton evaluates it as it evaluates the stop's gap.
 //!
-//! **The Jacobian** is the caller's: by Danskin's theorem the gap's
-//! gradient at a unique minimiser is the relative velocity of the two found
-//! material points along nu, `nu . (v_a(pa) - v_b(pb))` ([`Gap::pa`],
-//! [`Gap::pb`]), with no term from the found point's motion on its patch.
-//! At a line contact (a cylinder's axis in the face's plane) the found point
-//! is the middle of the axis's overlap with the face: a coordinate that
-//! tilts the line sees that point's row (Clarke's generalised gradient's
-//! centre), a documented limit (Y.0 5.2).
+//! **The Jacobian** is the caller's: by Danskin's theorem the gap's gradient at
+//! a unique minimiser is the relative velocity of the two found material points
+//! along nu, `nu . (v_a(pa) - v_b(pb))` ([`Gap::pa`], [`Gap::pb`]), with no
+//! term from the found point's motion on its patch.  At a line contact (a
+//! cylinder's axis in the face's plane) the found point is the middle of the
+//! axis's overlap with the face: a coordinate that tilts the line sees that
+//! point's row (Clarke's generalised gradient's centre), a documented limit.
 
 #![expect(
     clippy::many_single_char_names,
-    reason = "the symbols of the derivation it implements (Y.0 section 5: o, n, u, v, h, r, g, k)"
+    reason = "the symbols of the derivation it implements (o, n, u, v, h, r, g, k)"
 )]
 #![expect(
     clippy::float_cmp,
@@ -61,11 +58,10 @@ use crate::pose::Pose;
 /// unrotated scene, while any tilt a maker draws is far above it.
 pub const LINE: f64 = 1e-12;
 
-/// m: a pin within this of its bore's axis is concentric (Y.0 5.3), its
-/// normal taken along the bore's `ref` so that the output is defined; the
-/// gap is then the clearance, positive, so the row is open and its normal
-/// unused.  Under the resolution of a coordinate of a metre (1.1e-16 m)
-/// times ten.
+/// m: a pin within this of its bore's axis is concentric, its normal taken
+/// along the bore's `ref` so that the output is defined; the gap is then the
+/// clearance, positive, so the row is open and its normal unused.  Under the
+/// resolution of a coordinate of a metre (1.1e-16 m) times ten.
 pub const CONCENTRIC: f64 = 1e-15;
 
 /// An angle range about an axis, from `a0` over `da` (rad), with the frame
@@ -115,17 +111,17 @@ impl Arc {
     }
 }
 
-/// a's patch, the convex one, in the world (Y.0 5.1, 5.2, 5.4).
+/// a's patch, the convex one, in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Convex {
-    /// A face's `point` (5.1).
+    /// A face's `point`.
     Point {
         /// The point.
         x: V3,
     },
     /// A cylinder, or a straight fillet (an `edge` of `radius_major` 0, its
     /// `b` range the angle range): the points `c + z k + r e(a)`, z in
-    /// `[z0, z1]`, a in the arc (5.2).
+    /// `[z0, z1]`, a in the arc.
     Cylinder {
         /// The axis's point at z = 0.
         c: V3,
@@ -143,7 +139,7 @@ pub enum Convex {
     /// A torus patch (an `edge` of `radius_major` above 0): the tube of
     /// `rho` round the rim circle of `rm` about `k` through `c`, over `arc`
     /// about k and `b0 .. b0 + db` round the tube from the outward radial
-    /// toward +k (5.4).
+    /// toward +k.
     Torus {
         /// The rim circle's centre.
         c: V3,
@@ -199,9 +195,9 @@ pub enum Surface {
         /// The angular range about n.
         arc: Arc,
     },
-    /// A full-turn bore: the cylinder of radius `big_r` about `k` through
-    /// `c`, z in `[z0, z1]`, met from inside (5.3).  `e1` is its `ref`, the
-    /// normal's direction at concentric.
+    /// A full-turn bore: the cylinder of radius `big_r` about `k` through `c`,
+    /// z in `[z0, z1]`, met from inside.  `e1` is its `ref`, the normal's
+    /// direction at concentric.
     Bore {
         /// The axis's point at z = 0.
         c: V3,
@@ -357,9 +353,9 @@ pub struct Gap {
     pub h: f64,
 }
 
-/// The contact's gap of `a` against `b` at one pose: the pair's closed
-/// form (Y.0 5.1 to 5.4), with 5.0's face extent.  `None` for a pair not of
-/// the four (a point or a torus in a bore), which the reader refuses.
+/// The contact's gap of `a` against `b` at one pose: the pair's closed form,
+/// with the face's extent.  `None` for a pair not of the four (a point or a
+/// torus in a bore), which the reader refuses.
 #[must_use]
 pub fn gap(a: &Convex, b: &Surface) -> Option<Gap> {
     match (a, b) {
@@ -477,10 +473,10 @@ fn border_gap(xc: V3, r: f64, pb: V3, n: V3, h: f64) -> Gap {
     }
 }
 
-/// A cylinder on a face (Y.0 5.2): the generator facing the plane, at
-/// the angle of `-n_perp` clamped to the arc; along the axis, z0 or z1 by
-/// the sign of `n . k`, or, with the axis in the plane (`|n . k| <=`
-/// [`LINE`]), the middle of the axis segment's overlap with the face.
+/// A cylinder on a face: the generator facing the plane, at the angle of
+/// `-n_perp` clamped to the arc; along the axis, z0 or z1 by the sign of
+/// `n . k`, or, with the axis in the plane (`|n . k| <=` [`LINE`]), the middle
+/// of the axis segment's overlap with the face.
 fn cylinder_on_face(a: &Convex, b: &Surface) -> Gap {
     let Convex::Cylinder {
         c,
@@ -667,12 +663,12 @@ fn segment_segment(p0: V3, p1: V3, q0: V3, q1: V3) -> (V3, V3) {
     (add(p0, scale(s, d1)), add(q0, scale(t, d2)))
 }
 
-/// A torus on a face (Y.0 5.4): the rim circle's point furthest along
-/// `-n` (its angle clamped to the arc), then the tube's point nearest the
-/// plane (the angle round the tube of `-n`'s part in the radial plane,
-/// clamped to the tube's range); beyond the extent, rule 2 from the rim
-/// point (exact where the border edge is parallel to the rim's tangent
-/// there, else an over-read of at most `2 rm`, Y.0 5.0's documented limit).
+/// A torus on a face: the rim circle's point furthest along `-n` (its angle
+/// clamped to the arc), then the tube's point nearest the plane (the angle
+/// round the tube of `-n`'s part in the radial plane, clamped to the tube's
+/// range); beyond the extent, rule 2 from the rim point (exact where the border
+/// edge is parallel to the rim's tangent there, else an over-read of at most
+/// `2 rm`, a documented limit).
 fn torus_on_face(a: &Convex, b: &Surface) -> Gap {
     let Convex::Torus {
         c,
@@ -729,7 +725,7 @@ fn torus_on_face(a: &Convex, b: &Surface) -> Gap {
     border_gap(m, rho, pb, n, h)
 }
 
-/// A cylinder (a's: c, k, r, z0, z1) in a full-turn bore (Y.0 5.3): the
+/// A cylinder (a's: c, k, r, z0, z1) in a full-turn bore: the
 /// clearance less the axes' offset, `(R - r) - |d_perp|`, its normal the
 /// bore's wall normal `-d_perp / |d_perp|` (toward the axis), the found
 /// point on the wall at the middle of the two axial ranges' overlap; no
@@ -815,13 +811,10 @@ mod tests {
         }
     }
 
-    /// The least of `f` over an (m + 1) x (m + 1) grid of its two
-    /// parameters in [0, 1], and the patch's point where it is: the brute
-    /// force the found point is checked against (rung Y.3, attempt 3, the
-    /// verifier's minor note 4 of attempt 2: the found point, its drawn
-    /// point `p`, is held to the sampling's arg-min, not the gap's value
-    /// alone; rung Y.4 took out the first sentence's `m x m`, Y.3's verifier's
-    /// minor note 1 of attempt 3).
+    /// The least of `f` over an (m + 1) x (m + 1) grid of its two parameters in
+    /// [0, 1], and the patch's point where it is: the brute force the found
+    /// point is checked against (1.15.0: the found point, its drawn point `p`,
+    /// is held to the sampling's arg-min, not the gap's value alone).
     fn brute(m: usize, f: &dyn Fn(f64, f64) -> (f64, V3)) -> (f64, V3) {
         let mut best = (f64::INFINITY, [f64::NAN; 3]);
         #[expect(clippy::cast_precision_loss, reason = "a sample index, small")]
@@ -844,10 +837,10 @@ mod tests {
         norm(sub(d, scale(dot(d, drop), drop)))
     }
 
-    /// Y.0 5.1's worked number: the latch's nose (0.01, 0, 0.002) on the
-    /// tooth through it, n = -x: touching, g 0; and a point inside the
-    /// extent reads the plane's height, one beyond it the unsigned distance
-    /// to the border (the range clamp), continuous at the border.
+    /// A worked number of the derivation (1.15.0): the latch's nose (0.01, 0,
+    /// 0.002) on the tooth through it, n = -x: touching, g 0; and a point
+    /// inside the extent reads the plane's height, one beyond it the unsigned
+    /// distance to the border (the range clamp), continuous at the border.
     #[test]
     fn a_point_on_a_face_reads_the_plane_inside_and_the_border_beyond() {
         let tooth = rect(
@@ -906,11 +899,11 @@ mod tests {
         assert!((at(-1e-12) - at(1e-12)).abs() <= 1e-15);
     }
 
-    /// Y.0 5.2's worked number: the lever's tip (0.06, 0, 0.004), axis y, r
-    /// 4 mm, on the block's top through (0.06, 0, 0), n = z: g 0, its point
-    /// (0.06, 0, 0); turned 0.2 rad about the hinge at the origin and the
-    /// block moved 10 mm, the closed form against the brute force over the
-    /// tube (Y.0's 0.011840426159068638).
+    /// A worked number of the derivation (1.15.0): the lever's tip (0.06, 0,
+    /// 0.004), axis y, r 4 mm, on the block's top through (0.06, 0, 0), n = z:
+    /// g 0, its point (0.06, 0, 0); turned 0.2 rad about the hinge at the
+    /// origin and the block moved 10 mm, the closed form against the brute
+    /// force over the tube (the derivation's 0.011840426159068638).
     #[test]
     fn a_cylinder_on_a_face_is_y0s_worked_number_and_the_brute_forces() {
         let top = rect([0.06, 0.0, 0.0], Z, X, [-0.05, 0.05, -0.05, 0.05]);
@@ -1047,10 +1040,10 @@ mod tests {
         );
     }
 
-    /// Y.0 5.3's worked number: a shaft r 2.5 mm at the origin in a bore R
-    /// 3 mm whose centre is at x = -0.5 mm: touching, nu = -x, the point
-    /// (2.5 mm, 0, 0); the bushing moved -0.2 mm, g = -0.2 mm; concentric,
-    /// the clearance; axial ranges apart, open.
+    /// A worked number of the derivation (1.15.0): a shaft r 2.5 mm at the
+    /// origin in a bore R 3 mm whose centre is at x = -0.5 mm: touching, nu =
+    /// -x, the point (2.5 mm, 0, 0); the bushing moved -0.2 mm, g = -0.2 mm;
+    /// concentric, the clearance; axial ranges apart, open.
     #[test]
     fn a_cylinder_in_a_bore_is_y0s_worked_number() {
         let pin = |c: V3| Convex::Cylinder {
@@ -1104,11 +1097,12 @@ mod tests {
         assert!(!g.inside && g.g > 0.0);
     }
 
-    /// Y.0 5.4's worked number: the detent's nose, a torus `R_m` 1 mm, rho
-    /// 1.5 mm about z, seated on the flank through the origin with n = (sin
-    /// 30, 0, cos 30) at the height `(R_m / 2 + rho)` / cos 30: g 0 to an
-    /// ulp, its point (-1.75 mm, 0, 1.0104 mm), against the brute force over
-    /// the torus; the tube's range clamped where it does not face the plane.
+    /// A worked number of the derivation (1.15.0): the detent's nose, a torus
+    /// `R_m` 1 mm, rho 1.5 mm about z, seated on the flank through the origin
+    /// with n = (sin 30, 0, cos 30) at the height `(R_m / 2 + rho)` / cos 30: g
+    /// 0 to an ulp, its point (-1.75 mm, 0, 1.0104 mm), against the brute force
+    /// over the torus; the tube's range clamped where it does not face the
+    /// plane.
     #[test]
     fn an_edge_on_a_face_is_y0s_worked_number_and_the_brute_forces() {
         let a30 = PI / 6.0;

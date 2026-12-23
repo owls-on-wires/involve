@@ -1,9 +1,12 @@
-//! Rung R.2's pass criterion for the tendon geometry (phase R, 0.2.0): unit
-//! cases against Python's functions on random inputs, within 1e-12
-//! relative.  The answers are Python's own, recorded by
-//! the Python engine's `tools/geom_oracle.py` (2000 random cases a function, every
-//! cable of the reference set's T1, T2 and L5 scenes driven through its
-//! reference trajectory); the test reads them, never runs Python.
+//! The geometry oracle for the tendon geometry: unit cases on random
+//! inputs, each within `REL` (1e-12) relative of the oracle's answer, and
+//! every cable of the reference set's T1, T2 and L5 scenes driven through
+//! its reference trajectory (2000 random cases a function).
+//!
+//! Provenance: the answers (`reference/oracles/geom`, frozen) were made by
+//! the first engine's geometry functions on 2026-11-10, with a fixed seed;
+//! the index names the tool, commit, seed and date.  The test reads them
+//! and never runs the first engine.
 
 #![allow(
     clippy::unwrap_used,
@@ -239,7 +242,7 @@ fn wrap_and_drum_constructions() {
     w.check("wrap and drum constructions");
 }
 
-/// Python's refs ([kind, k, value]) as the crate's.
+/// The oracle's refs (`[kind, k, value]`) as the crate's.
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -299,7 +302,7 @@ fn warm_of(v: &Json, k_nodes: usize) -> Warm {
     out
 }
 
-/// One evaluation's outputs against Python's.
+/// One evaluation's outputs against the oracle's.
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -435,7 +438,7 @@ fn compare_geometry(
 #[test]
 #[expect(
     clippy::needless_range_loop,
-    reason = "the index addresses several parallel arrays, as the Python it ports does"
+    reason = "the index addresses several parallel arrays at once"
 )]
 #[expect(
     clippy::too_many_lines,
@@ -484,7 +487,7 @@ fn cable_geometry_sequences() {
             assert_eq!(q.len(), nq);
             let init = b(g(ev, "init"));
             assert_eq!(init, refs.is_none());
-            // the inputs the evaluation saw are Python's
+            // the inputs the evaluation saw are the oracle's
             if let Some(r) = opt(ev, "refs_in") {
                 w.see(
                     &format!("{tag}: refs carried"),

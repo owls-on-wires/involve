@@ -1,15 +1,18 @@
-//! Rung R.2's third criterion (phase R, 0.2.0): "Mesh queries equal
-//! `proximity.MeshQuery` on mk2's meshes".  For every distinct mesh of the
-//! reference set's T2 and L5 scenes (mk2 as exported for its runs, the
-//! 218 k-face drum included) and T1's boxes, Python's answers on 10^4
-//! random points and 10^4 random segments of each kind
-//! (the Python engine's `tools/geom_oracle.py`): the build (winding, `r_small`, the
-//! small / big split, the pseudo-normals), `query` at two reaches (the face
-//! equal; the signed distance, closest point and direction within 1e-12),
-//! the route monitor's inside test and `contains` (equal), and the
-//! crossings of short segments (`segment_hits`) and long ones
-//! (`segment_hits_chunked`): the same (segment, face) pairs, in the same
-//! order, t within 1e-12.
+//! The mesh oracle: the mesh queries equal the oracle's on every distinct
+//! mesh of the reference set's T2 and L5 scenes (mk2 as exported for its
+//! runs, the 218 k-face drum included) and T1's boxes, on 10^4 random
+//! points and 10^4 random segments of each kind: the build (winding,
+//! `r_small`, the small / big split, the pseudo-normals), `query` at two
+//! reaches (the face equal; the signed distance, closest point and
+//! direction within 1e-12), the route monitor's inside test and `contains`
+//! (equal), and the crossings of short segments (`segment_hits`) and long
+//! ones (`segment_hits_chunked`): the same (segment, face) pairs, in the
+//! same order, t within 1e-12.
+//!
+//! Provenance: the answers (`reference/oracles/geom/meshes`, frozen) were
+//! made by the first engine's mesh queries on 2026-11-10, with a fixed
+//! seed, beside the geometry oracle (`oracle.rs`); the index names the
+//! tool, commit, seed and date.
 
 #![allow(
     clippy::unwrap_used,
@@ -55,7 +58,7 @@ fn hits_equal(
             &format!("{what} pairs"),
             r.get(first).copied(),
             p.get(first).copied(),
-            &format!("{case} (rust {} hits, python {})", r.len(), p.len()),
+            &format!("{case} (involve {} hits, oracle {})", r.len(), p.len()),
         );
         return;
     }
@@ -71,7 +74,7 @@ fn hits_equal(
         if d > e.0 {
             e.0 = d;
             e.2 = format!(
-                "{case}: segment {} face {} rust {} python {}",
+                "{case}: segment {} face {} involve {} oracle {}",
                 h.0, h.1, h.2, tp
             );
         }
@@ -105,7 +108,7 @@ fn mesh_queries_equal_meshquery() {
     let mut timing = Vec::new();
     for m in meshes {
         let name = g(m, "name").as_str().unwrap();
-        // relative to the reference set's root (rung V.0)
+        // relative to the reference set's root (1.0.0)
         let src = involve_testkit::reference_dir().join(g(m, "source").as_str().unwrap());
         let data = std::fs::read(&src).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
         assert_eq!(
@@ -224,7 +227,7 @@ fn mesh_queries_equal_meshquery() {
         );
         let t_hits = t3.elapsed().as_secs_f64();
         timing.push(format!(
-            "  {name:36} {:7} faces: build {t_build:.3} s, {} queries {t_query:.3} s, inside + {} contains {t_inside:.3} s, 2 x {} segments {t_hits:.3} s (Python {:.1} s for all)",
+            "  {name:36} {:7} faces: build {t_build:.3} s, {} queries {t_query:.3} s, inside + {} contains {t_inside:.3} s, 2 x {} segments {t_hits:.3} s (the oracle's tool {:.1} s for all)",
             mq.faces.len(),
             pts.len() * reaches.len(),
             py_c.len(),
@@ -239,7 +242,7 @@ fn mesh_queries_equal_meshquery() {
     w.check("mesh queries");
 }
 
-/// Python's `f"{x:g}"` for the reaches the oracle names its files by.
+/// A reach as the oracle names its files by it (`%g`: `0.002`, `0.0001`).
 #[expect(
     clippy::float_cmp,
     reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
