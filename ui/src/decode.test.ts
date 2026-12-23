@@ -4,8 +4,10 @@
 // frozen bytes from 2026-11-11, decoded here as the server's frozen
 // responses are held by crates/viewer/tests/v_reference.rs: the format
 // may not drift from them.  The other JSON fixtures are the server's
-// answers now, written by crates/viewer/tests under INVOLVE_WRITE_DOCS=1
-// and held to the server there.
+// answers now, held to the server where they are written: display.json
+// by crates/viewer/tests/display.rs under INVOLVE_WRITE_DOCS=1, and
+// looks_run.json, looks_nodes.json and springs_turns.json by
+// crates/viewer/tests/springs.rs under INVOLVE_WRITE_FIXTURES=1.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DecodeError, decodeChunk, decodeMesh } from "./decode";

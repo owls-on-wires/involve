@@ -210,7 +210,7 @@ export function escapeAction(s: { inColumn: boolean; columnOpen: boolean; rulerO
 //
 // OrbitControls swaps an orbit and a pan while Shift, Ctrl or Meta (Cmd)
 // is held (its onMouseDown); a dolly ignores them.  That swap is a binding
-// like any other (in 1.5.0 Shift and a right-drag orbited and no row said
+// like any other (Shift and a right-drag once orbited with no row saying
 // so), so every scheme has a row for each button
 // with and without a modifier held (`mod`), and keys.test.ts holds the
 // table to `dragAction` both ways: every row does what it says, and every

@@ -100,8 +100,7 @@ const SHIPPED = SHIPPED_NAMES;
 const DOCS = fs.readdirSync(path.join(REPO, "docs", "examples")).filter((n) => fs.existsSync(path.join(REPO, "docs", "examples", n, "scene.json"))).sort();
 /** The exhibit, a scene a user reported (`cycle_no_sheath.isim`): a file
  *  outside the repository, read only when INVOLVE_EXHIBIT names it, so
- *  the suite runs it by hand,
- *  `INVOLVE_EXHIBIT=<path>/cycle_no_sheath.isim`. */
+ *  it is run by hand, `INVOLVE_EXHIBIT=<path>/cycle_no_sheath.isim`. */
 const EXHIBIT = process.env.INVOLVE_EXHIBIT ?? "";
 
 test.describe.configure({ mode: "serial" });

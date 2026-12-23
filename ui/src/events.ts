@@ -333,7 +333,8 @@ export function rowValues(values: Record<string, number | string | boolean | nul
  *  line, was cut at the 1400 px column's edge).  A kind's sentence
  *  (`eventSentence`) is prose that grows with the scene's names, so it
  *  wraps between its words; every other value stays whole on its line
- *  (1.1.0).  A sentence that fits its row lays out as before; one
+ *  (1.2.0, after 1.1.0's walk-through).  A sentence that fits its row
+ *  lays out as before; one
  *  too long for it, a cord's or a coupling's as well as loop_singular's,
  *  now wraps where it was cut (1.13.0). */
 export function rowParts(values: Record<string, number | string | boolean | null>, e?: EventPlace): { words: string; wraps: boolean }[] {
