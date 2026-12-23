@@ -538,7 +538,7 @@ const UNKEYED: [(&str, Option<&str>); 22] = [
     // (a count's 10 is one), held to the run by ladders.rs's
     // `a_hinged_handover_runs_where_its_faces_meet_and_stops_across_a_gap`
     ("a gap of 10 micrometres", None),
-    // the handover's measured line (1.27.0's attempt 2): the widest gap of
+    // the handover's measured line (measured in 1.27.0): the widest gap of
     // contact_handover_hinged's that runs and the narrowest that stops, in micrometres, held to
     // the runs by the same test
     ("ran with gaps up to 6 micrometres and stopped from 7", None),
@@ -998,7 +998,7 @@ fn a_chained_joints_drag_is_taken_and_a_slide_on_it_refused() {
     );
 }
 
-/// docs/model.md's "Friction at a joint" (1.3.0's item 5):
+/// docs/model.md's "Friction at a joint" (1.3.0):
 /// a slide on the world whose entry names a hinge on the world as the body
 /// it slides on is refused by `involve check` and `involve run` alike (65),
 /// by name: before 1.3.0 the joint took the hinge's material and nothing
@@ -1041,8 +1041,8 @@ fn a_slide_naming_a_hinge_on_the_world_as_its_parent_is_refused() {
     assert_eq!(r.names("friction"), ["S|Hook"]);
 }
 
-/// docs/model.md's "Drives" and "The events" (1.3.0's item
-/// 6): a motor's current line and its two monitors.  A motor on a hinge
+/// docs/model.md's "Drives" and "The events" (1.3.0):
+/// a motor's current line and its two monitors.  A motor on a hinge
 /// whose arm a cord holds to a hook, its duty 0 to 0.1 s and 1 from 0.11
 /// s: it winds the cord taut and stalls against it.  `trajectory.npz`'s
 /// `motor_current` is the line's at every frame (`i0` only while the duty
@@ -1361,7 +1361,7 @@ fn a_screws_motor_monitors_read_its_turn_rate() {
     );
 }
 
-/// docs/model.md's "Drives" (1.3.0's verifier's fault 1): a
+/// docs/model.md's "Drives" (found in 1.3.0): a
 /// motor's current is its own torque's, never a no-back's hold.  A 0.1 kg
 /// arm 0.1 m out on a motor hinge, driven for 0.1 s and then held by its
 /// two-way no-back at duty 0 under its weight: while held, `motor_torque`
@@ -1428,15 +1428,15 @@ fn a_no_backs_hold_draws_no_motor_current() {
     assert!(!events.contains("motor_current"), "{events}");
 }
 
-/// docs/model.md's "The step" and "Friction at a node" (1.3.0's
-/// verifier's fault 1): a stiff, heavily damped cord at a fine step.  78
+/// docs/model.md's "The step" and "Friction at a node" (found in
+/// 1.3.0): a stiff, heavily damped cord at a fine step.  78
 /// and 103 g over a via with mu 0.1, EA 20000 N, damping 0.02 s, laid 1 mm
 /// slack, at a step of 1e-5 s: the catch's tension resolves to 1.1e-8 N a
 /// double, over `newton_tol`, and before 1.3.0 the step was halved to the
 /// floor and the run stopped at t = 0.010271 s; it runs to its end with no
 /// step halved, a few accepted at float64's floor.  And two vias on fixed
-/// posts, the cord laid at rest, a weight thrown up at 0.1 s (the
-/// verifier's stress cord 101): the middle segment, stretched between the
+/// posts, the cord laid at rest, a weight thrown up at 0.1 s (stress
+/// cord 101 of 1.3.0's sweep): the middle segment, stretched between the
 /// posts and carrying nothing, with each neighbour slack, held both nodes
 /// before 1.3.0 and stopped at t = 0.143 s; its nodes slide now, no step
 /// halved and none at the floor.
@@ -1465,11 +1465,11 @@ fn a_stiff_damped_cord_at_a_fine_step_runs() {
     assert!(!summary.contains("float64"), "{summary}");
 }
 
-/// docs/model.md's "The step" (1.3.0's verifier's fault 2): a run
+/// docs/model.md's "The step" (found in 1.3.0): a run
 /// whose steps stand at float64's floor, which before 1.26.0 needed the
 /// body positions' reach in the floor's acceptance (1.2.0), which before
 /// 1.3.0 only a unit test held (`fixed_reach_is_one_double_of_the_cords_ends`).
-/// The 1.3.0 verifier's stress cord 208: two weights over a frictionless via
+/// Stress cord 208 of 1.3.0's sweep: two weights over a frictionless via
 /// and wrap on fixed posts, `EA` 20000 N, damping 0.02 s, laid 20 mm slack,
 /// one weight pulled down at 0.1 s, at a step of 1e-5 s.  It runs, steps
 /// accepted at float64's floor.  With the reach left out (the hidden hook
@@ -1523,8 +1523,8 @@ fn a_cords_run_at_its_float_floor_runs_without_the_positions_reach() {
 }
 
 /// The scene of `a_cords_run_at_its_float_floor_runs_without_the_positions_reach`
-/// with its cord's `EA` ten times stiffer, 2e5 N (1.26.0, attempt 1's
-/// verifier's defect 1: since 1.26.0's floor acceptance that scene no longer
+/// with its cord's `EA` ten times stiffer, 2e5 N (1.26.0: since 1.26.0's
+/// floor acceptance that scene no longer
 /// needs the reach, and `INVOLVE_TEST_NO_POSITIONS_REACH`'s row in
 /// docs/cli.md says a test shows a run that does).  With the reach it runs
 /// to its end, thousands of its steps accepted at float64's floor, none
@@ -1567,7 +1567,7 @@ fn a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach() {
     assert!(err.contains("not at float64's floor"), "{err}");
 }
 
-/// docs/model.md's "Cords" (1.3.0's item 1; the opposite
+/// docs/model.md's "Cords" (1.3.0; the opposite
 /// of the F1 test it replaces, on the same scenes): a damped cord that
 /// comes taut one segment first over a via catches the weight and runs,
 /// at the default step and at a tenth of it, no step halved, its tension
@@ -1575,8 +1575,8 @@ fn a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach() {
 /// inner node, two segments coming taut together and a cord whose fixed
 /// side stays at its rest length; two free weights thrown apart over a via
 /// are caught too, and the run ends where the thrown one is drawn back up
-/// past its via a centimetre beside it: a run-out (1.3.0's verifier's fault
-/// 2), not the catch.  Before 1.3.0 the first stopped at the halving's floor
+/// past its via a centimetre beside it: a run-out (found in 1.3.0), not
+/// the catch.  Before 1.3.0 the first stopped at the halving's floor
 /// with "the step does not converge", at either step.
 #[test]
 fn a_damped_cord_coming_taut_one_segment_first_runs() {
@@ -1645,8 +1645,8 @@ fn a_damped_cord_coming_taut_one_segment_first_runs() {
     );
     // ... with both ends on free weights both go slack and the cord catches them; the thrown
     // one is drawn back up past its via, a centimetre beside it, and runs out there, laid at
-    // rest or at the weights' tension (before 1.3.0 the step failed there, at 0.576 s, and the
-    // fix round after trial 1 took it for the catch)
+    // rest or at the weights' tension (before 1.3.0 the step failed there, at 0.576 s, and a
+    // first fix took it for the catch)
     for (name, cord) in [
         ("model_catch_thrown_free", r#""damping": 0.004,"#),
         (
@@ -1671,7 +1671,7 @@ fn a_damped_cord_coming_taut_one_segment_first_runs() {
     }
 }
 
-/// docs/model.md's "Friction at a node" (1.3.0's item 1):
+/// docs/model.md's "Friction at a node" (1.3.0):
 /// a node between two segments both stretched and carrying nothing (a
 /// damped cord relaxing faster than its damping lets it pull) does not
 /// hold; cord runs over it at the node's drag.  A 2 kg car seated on its
@@ -1715,7 +1715,7 @@ fn a_damped_cord_relaxing_over_a_node_runs() {
 }
 
 /// What docs/model.md states and no other test holds, each on a small
-/// scene run by the binary (the page's statements checked by a run, rung
+/// scene run by the binary (the page's statements checked by a run,
 /// 1.2.1): a node's capstan law and its slide's sign; a wrap's whole turns in
 /// its length and its theta, a via's in its theta alone; a drum paying out
 /// as it turns positively, by the helix's radius a radian, and its take-off
@@ -1824,8 +1824,8 @@ fn tail_under_a_via(extra: &str) -> String {
     )
 }
 
-/// docs/model.md's "A segment that runs out" and "The events" (1.3.0 of
-/// 1.3.0's item 3): a tail drawn up to its via, and a tail driven
+/// docs/model.md's "A segment that runs out" and "The events" (1.3.0):
+/// a tail drawn up to its via, and a tail driven
 /// through it on a slack cord, each stop the run, exit 1, with one
 /// `route_run_out` event naming the cord, the segment and the node, the
 /// words on stderr, the ABORTED note in summary.md, and the frames up to
@@ -1872,8 +1872,8 @@ fn a_segment_run_out_stops_the_run_with_its_event() {
     }
 }
 
-/// docs/model.md's "A segment that runs out" (1.3.0,
-/// 1.3.0's verifier's fault 1): a step failing at the smallest step is
+/// docs/model.md's "A segment that runs out" (found in 1.3.0): a step
+/// failing at the smallest step is
 /// attributed by the segment's straight span and its rest length, within
 /// `solver.run_out_steps` steps.  A damped tail drawn onto a wrap's post
 /// (its segment's length and rest length hold half the arc, 26 mm, and
@@ -1913,8 +1913,8 @@ fn a_damped_tail_drawn_onto_its_wrap_runs_out_by_its_span() {
     assert!(f("span") < 1e-3 && f("length") > 0.02, "{events}");
 }
 
-/// docs/model.md's "A segment that runs out" (1.3.0,
-/// 1.3.0's verifier's fault 2): an end that passes its node beside it, its
+/// docs/model.md's "A segment that runs out" (found in 1.3.0): an end
+/// that passes its node beside it, its
 /// span turned against its direction at its longest while shorter than
 /// `solver.run_out_pass` of that length, runs out there.  A tail driven up
 /// 2 mm beside its via, and `docs/examples/5-drum`'s weight wound in past
@@ -2005,8 +2005,8 @@ fn an_end_passing_its_node_beside_it_runs_out() {
     );
 }
 
-/// docs/model.md's "The step" (1.3.0's verifier's
-/// fault 3): a frame interval's leftover under `solver.step_absorb` of the
+/// docs/model.md's "The step" (found in 1.3.0): a frame interval's
+/// leftover under `solver.step_absorb` of the
 /// step is its last step's.  `docs/examples/9-counterweight` undamped with
 /// its bracket lowered, at a `step` of 3.333333e-5 s (300 steps a frame and
 /// 1e-9 s over) and at the default step with 99.99999 frames a second
@@ -2072,7 +2072,7 @@ fn a_leftover_under_a_share_of_the_step_is_the_last_steps() {
     }
 }
 
-/// docs/model.md's "The step" (1.3.0's item 2): the
+/// docs/model.md's "The step" (1.3.0): the
 /// run's clock is a count of steps.  A weight hung on a cord for 20 s at
 /// the default step and 100 frames a second takes 200000 steps of the step
 /// exactly, none halved, and every frame's time is f / 100 to the bit.
@@ -2133,7 +2133,7 @@ fn the_twisted_segments_section_states_its_rules() {
         "**The parallel-axis rule.**",
         parallel.as_str(),
         "**The radius is constant**",
-        // 1.10.0: the folds fill each segment's own span (1.10.0 removed 1.9.0's
+        // 1.10.0: the folds fill each segment's own span (it removed 1.9.0's
         // gathering at the first node's end), and the segment's pressure on its core
         "**draws its slack as folds** over the segment's own span",
         "**Its pressure on its core** (1.10.0)",
@@ -2201,7 +2201,7 @@ fn the_runners_section_states_its_rules() {
         "**Its friction.**",
         "at most `mu N_k`",
         "**The runner count is a resolution.**",
-        // 1.10.0, the owner's ruling (a): the slips' booking, the rows' work
+        // 1.10.0: a slip is booked at the work its row does, the angle's too
         "booked as the energy record's `node` at the work its two rows do",
         "the same on the arc `r |dpsi|`",
     ] {
@@ -2237,7 +2237,9 @@ fn the_runners_section_states_its_rules() {
             "docs/model.md's \"Runners\" does not name {name} in its Proved by"
         );
     }
-    println!("Runners: its rules stated; Proved by names {cases:?}, K.3's tests and the example");
+    println!(
+        "Runners: its rules stated; Proved by names {cases:?}, the runner's tests and the example"
+    );
 }
 
 /// `docs/model.md`'s section `title`, its heading to the next, flattened.
@@ -2254,8 +2256,8 @@ fn section(text: &str, title: &str) -> String {
 /// booked in `slide`, self-locking as the bound's consequence, the chain
 /// rule, the held train's indeterminacy and what is refused, and its
 /// Proved-by names the coupling ladder cases (every live case
-/// `tests/cases/coupling_*`, read from the folder), 1.12.0's and 1.12.0's unit
-/// tests of the rows, 1.21.1's catch tests (1.21.1: a catch books
+/// `tests/cases/coupling_*`, read from the folder), 1.12.0's unit
+/// tests of the rows, 1.21.1's catch tests (a catch books
 /// the mesh's slip, with its load on b or behind it, the step after it the
 /// power's share), the event's and the design check's tests and the docs
 /// example with its derivation; "The energy balance" says `slide` holds the
@@ -2275,13 +2277,13 @@ fn the_couplings_section_states_its_rules() {
         "its bound `c |ratio lam|` with `c = 1 / eta - 1`",
         "`body_a` receives `2 - 1 / eta` of `body_b`'s power",
         "The loss's work is booked in the energy record's `slide`",
-        // 1.21.1 (1.21.1's item 3): a catch books the mesh's slip, not the catch's energy
+        // 1.21.1: a catch books the mesh's slip, not the catch's energy
         "A catch books the mesh's slip, not the catch's energy (since 1.21.1)",
         "the step after a catch books `(1 / eta - 1)` times the power the mesh passes times the step",
-        // 1.21.1 attempt 2: the impulse taken out is the whole mechanism's, not b's alone
+        // 1.21.1: the impulse taken out is the whole mechanism's, not b's alone
         "so a wheel behind `body_b` adds its inertia as `body_b`'s own does",
         "times the move after the teeth met",
-        // 1.21.1 attempt 3: the loss's own share of the impulse where it rides on body_a
+        // 1.21.1: and the loss's own share of the impulse where it rides on body_a
         "so the impulse taken out has the loss's own in it, and a heavy crank's catch books no jump either",
         "**Self-locking is a consequence, not a flag.**",
         "**The chain rule.**",
@@ -2355,14 +2357,15 @@ fn the_couplings_section_states_its_rules() {
         energy.contains("`slide` (lost to joint friction and to a coupling's mesh"),
         "docs/model.md's \"The energy balance\" does not say `slide` holds the mesh's loss"
     );
-    // 1.15.0: and a contact's friction (1.15.0's section 11), proved by its booking's test
+    // 1.15.0: and a contact's friction, proved by its booking's test
     assert!(
         energy.contains("to a contact's friction")
             && energy.contains("`a_contacts_friction_is_booked_as_slide`"),
         "docs/model.md's \"The energy balance\" does not say `slide` holds a contact's friction"
     );
     println!(
-        "Couplings: its rules stated; Proved by names {cases:?}, U.3's and U.4's tests, the \
+        "Couplings: its rules stated; Proved by names {cases:?}, the band's and the loss's \
+         tests, the \
          event, the design check and the example; the energy balance books the mesh in slide"
     );
 }
@@ -2372,8 +2375,8 @@ fn the_couplings_section_states_its_rules() {
 /// force with each body on its own chain, that a pin does no work, the
 /// rank and singular poses and what is refused, and its Proved-by names the
 /// five loop ladder cases (every case whose scene has a pin or a slot, read
-/// from the folder), 1.13.0's unit tests of the rows and the start's
-/// refusals, 1.13.0's design check tests, the energy walk and the docs example
+/// from the folder), 1.13.0's unit tests of the rows, the start's
+/// refusals and the design check, the energy walk and the docs example
 /// with its derivation; "Parents and chains" ends, before its proofs, with
 /// the paragraph that a loop is closed by a pin's force and each body keeps
 /// one parent.
@@ -2416,8 +2419,8 @@ fn the_closed_loops_section_states_its_rules() {
         .collect();
     cases.sort();
     // (1.21.1) the five of 1.13.0 until 1.21.1's dragged four-bar, on RED, joined them: the
-    // live ones, each named (their names share no prefix, so the count is the folders'); rung
-    // 1.21.1 held its drag and it is live, six named
+    // live ones, each named (their names share no prefix, so the count is the folders'); its
+    // drag held, the four-bar is live, six named
     let cases = live_family(
         cases,
         proved,
@@ -2468,12 +2471,13 @@ fn the_closed_loops_section_states_its_rules() {
          force, each body keeping one parent"
     );
     println!(
-        "Closed loops: its rules stated; Proved by names {cases:?}, W.3's and W.5's tests, the \
+        "Closed loops: its rules stated; Proved by names {cases:?}, the rows' and the design \
+         check's tests, the \
          energy walk and the example; Parents and chains ends with the pin's force"
     );
 }
 
-/// 1.21.1 (1.21.1's item 5, issue 0009): a drag on a joint whose rate
+/// 1.21.1 (issue 0009): a drag on a joint whose rate
 /// a closed loop fixes is the slip's at that rate, never a stick.  "Closed
 /// loops" says it in its own paragraph and "Friction at a joint" beside the
 /// given coordinate's, each naming the case and the solver's three tests in
@@ -2486,7 +2490,7 @@ fn a_drag_inside_a_loop_is_stated_and_proved() {
         "fourbar_drag",
         "`a_drag_inside_a_driven_loop_slips_at_the_loops_rate_through_a_reversal`",
         "`a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`",
-        // the free loop's stick in a run (1.21.1's verifier's note 7)
+        // the free loop's stick in a run (1.21.1)
         "`a_drag_inside_an_undriven_loop_holds_it_against_a_weak_motor`",
     ];
     for (title, words) in [
@@ -2529,7 +2533,7 @@ fn a_drag_inside_a_loop_is_stated_and_proved() {
 /// normal force as the stop's row, the friction's two rows in a frame fixed
 /// in body a held within `mu lam` (the box and its limit), what it does not
 /// do and what it writes; its Proved-by names every contact ladder case
-/// (`tests/cases/contact_*`, read from the folder), 1.15.0's and 1.15.0's
+/// (`tests/cases/contact_*`, read from the folder), 1.15.0's
 /// unit tests and the docs example with its derivation; and "Stops" says
 /// that a stop is a frictionless point-on-face contact and stays a stop,
 /// proved by the twin's test.
@@ -2575,7 +2579,7 @@ fn the_contacts_section_states_its_rules() {
     cases.sort();
     assert!(
         cases.len() >= 6,
-        "the contact ladder cases, the batch's six and the journal: {cases:?}"
+        "the contact ladder cases, 1.15.0's six and the journal: {cases:?}"
     );
     for name in cases.iter().map(|c| format!("`tests/cases/{c}/`")).chain(
         [
@@ -2628,15 +2632,16 @@ fn the_contacts_section_states_its_rules() {
         "\"Stops\" names the twin's test in its Proved by"
     );
     println!(
-        "Contacts: its rules stated; Proved by names {cases:?}, Y.3's and Y.4's tests and the \
+        "Contacts: its rules stated; Proved by names {cases:?}, the pairs' and the friction's \
+         tests and the \
          example; Stops: the frictionless twin"
     );
 }
 
-/// "Laws between joints" (1.16.0's item 6) states the law's
+/// "Laws between joints" (1.16.0) states the law's
 /// rules as the model runs them, and its Proved by names the ladder's law
 /// cases (read from the folders: every case whose scene gives
-/// `laws`), 1.16.0's reader, 1.16.0's and 1.16.0's unit tests and the
+/// `laws`), 1.16.0's reader and unit tests and the
 /// example; "The energy balance" names a law's friction and its landings.
 #[test]
 #[expect(
@@ -2759,8 +2764,9 @@ fn the_laws_section_states_its_rules() {
         );
     }
     println!(
-        "Laws between joints: its rules stated; Proved by names {cases:?}, Z.2's, Z.3's and \
-         Z.4's tests and the example; The energy balance: a law's friction and its landings"
+        "Laws between joints: its rules stated; Proved by names {cases:?}, the reader's, the \
+         step's and the friction's tests and the example; The energy balance: a law's friction \
+         and its landings"
     );
 }
 
@@ -2773,8 +2779,8 @@ fn the_laws_section_states_its_rules() {
 /// at the first frame, the radial load, the omitted elements); "The design
 /// check" has `pin_load`.  Each of the four names, in its Proved-by, the
 /// ladder's reaction cases (every `tests/cases/` scene that has a chain
-/// or a joint's pin and is one of the batch's, read from the folders),
-/// 1.17.0's, 1.17.0's and 1.17.0's unit tests and `docs/examples/19-arm`.
+/// or a joint's pin and is one of 1.17.0's, read from the folders),
+/// 1.17.0's unit tests and `docs/examples/19-arm`.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -2802,7 +2808,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
                 "`mu` x `pin_radius` x the reaction across its axis",
                 "`mu` x `radius` x the reaction along it",
                 "`drag` + `mu` x the reaction across its axis",
-                // 1.17.0 attempt 2 (its verifier's defect 1): a hold by the pin's friction
+                // 1.17.0: a hold by the pin's friction
                 // alone is refused only near level; its gain carries the centre's sin(theta)
                 "the hold takes `mu` x `pin_radius` at least `d sin(theta)`",
                 "the gain is then at least `M d^2 sin(theta) / I_a`",
@@ -2854,7 +2860,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
         // 1.17.0: the example
         "`docs/examples/19-arm/claims.json`",
     ];
-    // the batch's ladder cases with a joint's pin, read from the folders: each is named
+    // 1.17.0's ladder cases with a joint's pin, read from the folders: each is named
     let pinned: Vec<String> = std::fs::read_dir(root().join("tests/cases"))
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -2908,7 +2914,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
             );
         }
     }
-    // the stiff elbow's refusal is not stated for every pose (1.17.0 attempt 2): a centre near
+    // the stiff elbow's refusal is not stated for every pose (1.17.0): a centre near
     // hanging is held by the pin's friction alone at a gain under solver.pin_lag_gain
     let friction = section(text, "Friction at a joint");
     assert!(
@@ -2928,7 +2934,7 @@ fn the_reactions_sections_state_their_rules_and_name_their_proofs() {
     }
 }
 
-/// 1.23.1 (1.23.1, GitHub #27): "Friction at a joint" says what a world
+/// 1.23.1 (GitHub #27): "Friction at a joint" says what a world
 /// slide's normal force and a thread's N count, a contact's push among them
 /// (its normal of the step before, not its friction, and none at the first
 /// step), what they leave out, and names the pair's proofs.
@@ -2969,7 +2975,7 @@ fn the_friction_section_counts_a_contacts_push() {
 
 /// 1.18.0: the belt on the page.  "Cords" has the closed cord
 /// (its route's segments, what is refused, the circle of `s`, the lay, no
-/// creep stated as a limit, a belt's slip and an open cord's, since rung
+/// creep stated as a limit, a belt's slip and an open cord's, since
 /// 1.21.1; what a slip can slide until then); "Nodes", under
 /// "Friction at a node", the belt's slip (the held wrap's torque on its
 /// pulley, the tight and slack sides at fixed centres and with a
@@ -3089,7 +3095,8 @@ fn the_belts_sections_state_their_rules_and_name_their_proofs() {
 /// their inertia, a block a body with its coupling to the parent's.  Each
 /// names, in its Proved-by, every ladder case with such a joint (read from
 /// the folders: a body of kind `ball`, `cylindrical`, `universal` or `free`
-/// in a scene with `tendons`), tests of each of 1.19.0, and
+/// in a scene with `tendons`), a test of each part of 1.19.0 (the maps,
+/// the turn's momentum rows, the chain's inertia, the friction), and
 /// `docs/examples/21-gimbal`.
 #[test]
 #[expect(
@@ -3136,28 +3143,28 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
         "`docs/examples/21-gimbal/claims.json`",
         "`the_gimbals_level_tilt_and_holding_torque_are_derived_from_its_scene`",
     ];
-    // a test of each rung, 1.19.0 (the maps) to 1.19.0 (friction), in each section
-    let rungs: [(&str, &[&str]); 4] = [
+    // a test of each part of 1.19.0, from the maps to the friction, in each section
+    let parts: [(&str, &[&str]); 4] = [
         (
-            "AC.3",
+            "the maps (1.19.0)",
             &[
                 "`a_balls_columns_are_its_poses_differences_through_jl`",
                 "`a_one_coordinate_body_beside_a_new_kind_keeps_its_bits`",
             ],
         ),
         (
-            "AC.4",
+            "the turn's momentum rows (1.19.0)",
             &["`the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl`"],
         ),
         (
-            "AC.5",
+            "the chain's inertia and its mass matrix (1.19.0)",
             &[
                 "`a_turn_moved_additively_misses_the_bound`",
                 "`chain_inertia_kane_s_force_and_the_mass_matrix_on_every_kind`",
             ],
         ),
         (
-            "AC.6",
+            "a ball's and a universal's friction (1.19.0)",
             &["`a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it`"],
         ),
     ];
@@ -3186,7 +3193,7 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
     for c in ["conical_pendulum", "gimbal", "dropped_part"] {
         assert!(
             cases.contains(&format!("`tests/cases/{c}`")),
-            "the batch's case {c} has such a joint: {cases:?}"
+            "1.19.0's case {c} has such a joint: {cases:?}"
         );
     }
     for (title, words) in &said {
@@ -3208,10 +3215,10 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
                 "docs/model.md's {title:?} does not name {p} among its proofs"
             );
         }
-        for (rung, names) in &rungs {
+        for (part, names) in &parts {
             assert!(
                 names.iter().any(|n| proved.contains(n)),
-                "docs/model.md's {title:?} names no test of rung {rung} ({names:?})"
+                "docs/model.md's {title:?} names no test of {part} ({names:?})"
             );
         }
     }
@@ -3221,7 +3228,7 @@ fn the_joints_of_more_than_one_coordinate_are_on_the_page_with_their_proofs() {
     );
 }
 
-/// 1.20.0 (1.20.0's item 6): "Force laws" is the section after
+/// 1.20.0: "Force laws" is the section after
 /// "Springs" (the springs' siblings), states each kind's law, its lay, its
 /// energy's account and what is refused, and its Proved by names every
 /// ladder case whose scene gives `forces` and every docs example
@@ -3307,7 +3314,7 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     assert_eq!(
         cases,
         ["bumper_settle", "damper_terminal", "magnet_latch"],
-        "the ladder's force-law cases (rung AD.1's three)"
+        "the ladder's force-law cases (1.20.0's three)"
     );
     for c in &cases {
         assert!(
@@ -3375,7 +3382,7 @@ fn the_force_laws_section_states_its_rules_and_names_its_proofs() {
     );
 }
 
-// GitHub #31's doc items (1.23.1's item 9): each sentence the
+// GitHub #31's doc items (1.23.1): each sentence the
 // page gained for an item, shown on the smallest scene that shows it.
 
 /// `involve check --design` on `scene` (its JSON) in a scratch folder named
@@ -3607,14 +3614,14 @@ fn first_pressed(ran: &Ran) -> usize {
 /// the closing step only brings the gap to zero, its velocity `-z_p / h`
 /// with `z_p` the gap at the frame before, and the next step stops the
 /// rest: `N_f = m (|v_p| - z_p / h) / h + m g`, and
-/// `N_f + N_{f+1} = m |v_p| / h + 2 m g` at a frame a step (1.23.1
-/// attempt 2, the verifier's defect 1).  A 0.1 kg nose dropped about 1 mm
+/// `N_f + N_{f+1} = m |v_p| / h + 2 m g` at a frame a step (found in
+/// 1.23.1).  A 0.1 kg nose dropped about 1 mm
 /// onto a face, h = 0.1 ms, a frame a step: three drops a few micrometres
 /// apart split the same impact differently, and the last frame reads the
 /// weight, m g.
 ///
-/// At a coarser `output_rate` (attempt 3, the verifier's defect 1 of
-/// attempt 2) a frame is the last step's force and no sum: the same scene
+/// At a coarser `output_rate` (found in 1.23.1 too) a frame is the last
+/// step's force and no sum: the same scene
 /// at ten steps a frame reads, at the close's frame, the closing step's
 /// share, the stopping step's force or the seated load m g, by where the
 /// closing step ends against the frames; each drop below lands in one.
@@ -3771,8 +3778,8 @@ fn a_law_on_a_chained_follower_reads_and_pushes_its_joint_on_the_parent() {
     );
 }
 
-/// docs/model.md's "Laws between joints", its friction (#31 item 12, 1.23.1
-/// attempt 2's verifier's note 4): a coaxial clutch's slip drag is a `drag`
+/// docs/model.md's "Laws between joints", its friction (#31 item 12,
+/// 1.23.1): a coaxial clutch's slip drag is a `drag`
 /// on `body_b`'s joint, and it acts on the slip only when `body_b` is
 /// parented on `body_a`; on a hinge on the world it acts against the frame.
 /// A driven turn A (an angle table, at rest to 0.05 s and at W after: a
@@ -4264,7 +4271,7 @@ fn a_belt_runs_on_with_a_pulley_carried_along_its_axis() {
     assert!((moved[2] - fixed[1]).abs() <= 1e-6, "{moved:?} {fixed:?}");
 }
 
-/// GitHub #31's doc items (1.23.1's item 9): each item's
+/// GitHub #31's doc items (1.23.1): each item's
 /// sentence is in its section of docs/model.md, and the test that shows it
 /// is named in that section's Proved by.  (item, section, phrase, proof); a
 /// row whose phrase is reworded or whose proof is dropped fails by its item.
@@ -4780,7 +4787,7 @@ fn tidy(x: f64) -> String {
     format!("{}", (x * 1e9).round() / 1e9)
 }
 
-/// `x` as Python's `repr` writes a small float, and the scene file does
+/// `x` in the exponent form a small float has in the scene file
 /// (`1.462e-05`): the exponent of two digits at least.
 fn py_small(x: f64) -> String {
     let s = format!("{x:e}");
@@ -4932,7 +4939,7 @@ fn named_item<'a>(sc: &'a Json, list: &str, name: &str) -> &'a Json {
         .unwrap_or_else(|| panic!("no {list} {name}"))
 }
 
-/// 2.0.0 (2.0.0's item 6): `docs/building-scenes.md`'s "The scene as
+/// 2.0.0: `docs/building-scenes.md`'s "The scene as
 /// the parts" states no number of its own.  Each one is derived here, from
 /// a docs example's scene, mesh or script, from `involve limits --json`, or
 /// from the worked example's inputs (a steel wire's moduli and sizes, the

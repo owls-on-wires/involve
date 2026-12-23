@@ -1,5 +1,4 @@
-//! The workflow the docs teach, run as the pages write it (1.22.0,
-//! 1.22.0, item 6):
+//! The workflow the docs teach, run as the pages write it (1.22.0):
 //! `docs/building-scenes.md`'s *Checking and running a step* and
 //! `docs/cli.md`'s *A worked session* teach one path, in this order: the
 //! assets in a folder, `involve pack` making the `.iscene`, `involve run
@@ -15,8 +14,8 @@
 //! missing input) and when its scene is not under `docs/examples/` or a
 //! file an earlier line wrote.  `involve view` never exits: run with
 //! `INVOLVE_NO_BROWSER`, its first line must be the address, and it is
-//! stopped there.  Prior art (cram's and trycmd's `$` lines in a sandbox
-//! copy, rustdoc's doctests) is in the rung's notes.
+//! stopped there.  The way is that of cram's and trycmd's `$` lines in a
+//! sandbox copy and of rustdoc's doctests.
 
 #![allow(
     clippy::unwrap_used,
@@ -135,15 +134,14 @@ fn is_binary(w: &str) -> bool {
 /// command block is refused when it sits among the binary's lines, since
 /// the lines after it would run elsewhere.  Other programs' lines
 /// (README's step 1 downloads with `sha256sum`, `chmod`, `mv`) are not
-/// run and not refused: they leave the folder where it is (1.22.0's
-/// verifier's note 2 narrowed this comment to what the code does).
+/// run and not refused: they leave the folder where it is.
 fn commands(lines: &[&str]) -> Result<Vec<Line>, String> {
     let mut out: Vec<Line> = Vec::new();
     let mut i = 0;
     while i < lines.len() {
         // An indented fence (inside a list item) would be skipped by the
         // column-0 test below and its lines never run: refused by name
-        // (1.22.0's verifier's note 5).
+        // (1.22.0).
         if !lines[i].starts_with("```") && lines[i].trim_start().starts_with("```") {
             return Err(format!(
                 "{:?}: an indented fence; its commands would not be run (start the fence at \
@@ -237,8 +235,8 @@ fn run_all(dir: &Path, lines: &[Line]) -> Result<(), String> {
             let p = Path::new(input);
             // A `..` component would leave docs/examples/ behind a prefix
             // that names it, or reach out of the scratch copy to a file
-            // of the checkout no earlier line wrote (1.22.0's verifier's
-            // note 3): refused by name.
+            // of the checkout no earlier line wrote (found in 1.22.0):
+            // refused by name.
             if p.components().any(|c| c == std::path::Component::ParentDir) {
                 return Err(format!(
                     "{:?}: {input} has a `..` component (a page names a scene under {SCENES} \
@@ -315,7 +313,7 @@ fn view(dir: &Path, l: &Line) -> Result<(), String> {
     Ok(())
 }
 
-/// The order the pass line asks: the first pack, the first run of a
+/// The order the pages teach: the first pack, the first run of a
 /// packed scene (an `.iscene`), the first view and the first export, in
 /// that order, every one there; and no loose-folder line (a run with
 /// `--out` a folder, an unpack) before the first export.

@@ -1,12 +1,11 @@
-//! `docs/mechanisms.md`, "what Involve models" (goal-v1.11.0's item 5, rung
-//! 1.11.0): the catalogue of the mechanisms a maker prints, each row's state
-//! held to the ladder harness's own lists (ground rule 9: a page's facts
-//! come from the code).
+//! `docs/mechanisms.md`, "what Involve models" (1.11.0): the catalogue of
+//! the mechanisms a maker prints, each row's state held to the ladder
+//! harness's own lists (a page's facts come from the code).
 //!
 //! The lists are read from `crates/involve/tests/ladders.rs`'s text, as
 //! `files.rs` reads `RED`: `RED`'s rows (the case, the capability it waits
 //! for, the field its refusal names), one a line, and `CAPABILITIES`, the
-//! eleven words of the goal's item 1 and (1.21.0) a fix's, "a
+//! eleven capability words of 1.11.0 and (1.21.0) a fix's, "a
 //! strike on a driven follower", and (1.21.1) four more fixes,
 //! each red by its own number.  The live cases are the folders under
 //! `tests/cases/` less `RED`'s (`every_ladder_case_holds` holds the folders
@@ -24,7 +23,7 @@
 //! 4. a row's state not the lists' ("runs" for a live case, "waits for
 //!    {capability}" for a `RED` one);
 //! 5. a row's capability not the lists' (not one of `CAPABILITIES`, or,
-//!    1.11.0, several of them joined by " and ", as a case that waits
+//!    since 1.11.0, several of them joined by " and ", as a case that waits
 //!    for each is on `RED`; a waiting row's not its `RED` row's; a running
 //!    row's not "none").
 //!
@@ -267,10 +266,9 @@ fn table_free_section<'a>(page: &'a str, title: &str) -> &'a str {
     &rest[..rest.find("\n## ").unwrap_or(rest.len())]
 }
 
-/// The catalogue's least size: goal-v1.11.0's item 1, "at least twenty
-/// mechanisms a maker prints" (1.11.0's pass line, "the page has at least
-/// twenty rows"), held so the page cannot shrink under it unnoticed (moved
-/// above the test's own doc at 1.11.0: 1.11.0's verify, minor note 2).
+/// The catalogue's least size: "at least twenty mechanisms a maker prints"
+/// (1.11.0), held so the page cannot shrink under it unnoticed.  It sits
+/// above the test's doc so that the doc attaches to the test.
 const CATALOGUE_AT_LEAST: usize = 20;
 
 /// The page lists every case, each in the state and with the capability
@@ -295,14 +293,14 @@ fn the_mechanisms_page_is_the_harness_s_lists() {
     assert!(
         rows >= CATALOGUE_AT_LEAST,
         "docs/mechanisms.md's catalogue has {rows} rows, under the {CATALOGUE_AT_LEAST} \
-         goal-v1.11.0's item 1 asks for"
+         the catalogue's least size"
     );
 }
 
 /// The check fails on each of the five mismatches (the module's doc), each
 /// made on the real page: a `RED` case's row taken out, a live case's row
 /// taken out, a case renamed to no case, a waiting row's state written
-/// "runs", and a waiting row's capability written as another, and (rung
+/// "runs", and a waiting row's capability written as another, and (since
 /// 1.11.0) a row waiting for two whose second is written as no capability
 /// ("the gears"; 1.15.0: written on a waiting row of one, as no `RED`
 /// case waits for two now).  Each must give a mismatch of its kind naming the case,
@@ -355,7 +353,7 @@ fn the_check_fails_on_each_mismatch() {
         .find(|c| *c != red_cap && *c != "none")
         .unwrap();
     let red_row = row_of(red);
-    // (1.11.0: 1.11.0's verify, minor note 4) a waiting row of several capabilities, one part of
+    // (1.11.0) a waiting row of several capabilities, one part of
     // which is no capability.  1.15.0: the snap-fit, the one RED case that waited for two, waits
     // for contact alone (its beam 1.14.0's joint spring), so the row of several is written on a
     // waiting row of one: its capability and "the gears", which the page's reader must split and
@@ -414,10 +412,10 @@ fn the_check_fails_on_each_mismatch() {
     }
 }
 
-/// The page writes down what the catalogue leaves out (1.11.0,
-/// goal-v1.11.0's boundary): a mechanism whose parts meet wherever their
-/// printed shapes touch needs collision between meshes, which no case
-/// builds; the finding is on the page, under its own heading, naming it.
+/// The page writes down what the catalogue leaves out (1.11.0): a
+/// mechanism whose parts meet wherever their printed shapes touch needs
+/// collision between meshes, which no case builds; the finding is on the
+/// page, under its own heading, naming it.
 #[test]
 fn the_page_writes_down_what_the_catalogue_leaves_out() {
     let page = read("docs/mechanisms.md");
@@ -448,7 +446,7 @@ fn anchor(heading: &str) -> String {
         .collect()
 }
 
-/// 1.20.0 (1.20.0's item 6): every link of the page, `[words](PAGE.md#ANCHOR)`,
+/// 1.20.0: every link of the page, `[words](PAGE.md#ANCHOR)`,
 /// names a page of the folder and a heading of it (the folder needs
 /// nothing outside itself, so a link out of it fails here too), and each
 /// catalogue row whose case gives `forces` and (1.27.0) no law
@@ -513,12 +511,12 @@ fn every_link_names_a_heading_of_the_folder_and_the_force_law_rows_link_their_pr
     );
 }
 
-/// The last of `CAPABILITIES` that adds to what a scene can say (rung
-/// 2.0.0): the ones after it are fixes of how a mechanism runs, and the
+/// The last of `CAPABILITIES` that adds to what a scene can say (2.0.0):
+/// the ones after it are fixes of how a mechanism runs, and the
 /// page says so.
 const LAST_ELEMENT: &str = "a force law";
 
-/// 2.0.0 (2.0.0's item 6): "Where each capability is in the scene"
+/// 2.0.0: "Where each capability is in the scene"
 /// reads against the format 2.0.  Its rows are `CAPABILITIES` from the first
 /// after "none" to [`LAST_ELEMENT`], in their order; each backticked name of
 /// a row is a field of the format (`involve_scene::format::FIELDS`' path), a
