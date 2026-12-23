@@ -1,4 +1,4 @@
-//! The force laws in the `spring` class (1.20.0, goal-v1.20.0's item 4):
+//! The force laws in the `spring` class (1.20.0):
 //! a magnet that does not alone hold its part at rest (WARN), a bumper laid
 //! compressed without `preload` (REFUSE).  The force laws are the spring's siblings,
 //! each a force along the line between two points (`forces[]`), so
@@ -50,7 +50,7 @@
 //! not the force laws) and couplings carry, and a bumper's push easing as
 //! the gap opens.
 //!
-//! **A force law's point off its part** (2.0.0's item 5): a
+//! **A force law's point off its part** (2.0.0): a
 //! NOTED row (`crate::Finding::note`), `force <name>: point_a` (or
 //! `point_b`), for an end whose point lies outside its body's mesh by more
 //! than the touch tolerance (the clearance class's: the scene's
@@ -62,11 +62,11 @@
 //! inside the mesh or on its surface is on the part.
 //!
 //! **A bumper laid compressed without `preload`.**  Judged by the run's own
-//! lay (`Solver::new`, 1.20.0's `lay_forces`, its laid length's rounding
+//! lay (`Solver::new`, `lay_forces`, its laid length's rounding
 //! allowance included), so the check and a run refuse one bumper by one
 //! rule: a bumper whose `rest_length` is longer than the length it is laid
 //! at, beyond that rounding.  `involve run` refuses it at the lay (exit 65);
-//! the design check names it before (1.20.0's documented limit: `check` did
+//! the design check names it before (in 1.20.0 `check` did
 //! not), with the `preload` that lays it as stated.
 
 use involve_geom::mesh::MeshQuery;
@@ -86,7 +86,7 @@ use crate::{Class, Finding, Findings, Level, at_mm, mm};
 /// (2e-10 of the place); both far under the margin a magnet is warned
 /// across.  `G` differences the line's two ends, not its length, and
 /// projects on the line's direction at rest, so a gap under the step (a
-/// magnet laid touching) reads as any other (1.20.0's attempt 2).
+/// magnet laid touching) reads as any other (since 1.20.0).
 pub const FD_STEP: f64 = 1e-6;
 
 /// The magnet WARN's relative tolerance (1.23.1, GitHub #30): a magnet
@@ -251,8 +251,8 @@ fn needed(st: &Stroke, k: usize) -> Option<(f64, f64)> {
     if gap.is_nan() || gap <= 0.0 {
         return None;
     }
-    // `G_i = dir . dd/dq_i`, `dir` the line's unit direction at rest (1.20.0's attempt 2, its
-    // verify's defect 1): the length's own central difference, (|d(q+h)| - |d(q-h)|) / 2h,
+    // `G_i = dir . dd/dq_i`, `dir` the line's unit direction at rest (since
+    // 1.20.0): the length's own central difference, (|d(q+h)| - |d(q-h)|) / 2h,
     // reads L / h, not 1, where the gap L is under the step h (a magnet laid touching, 1e-9 m:
     // a need 1000 times its load); the relative position's is smooth through any L > 0
     let dir = scale(1.0 / gap, d0);
@@ -300,7 +300,7 @@ pub fn point_off(end: &str, body: &str, d: f64) -> String {
     )
 }
 
-/// The force laws' ends against their bodies' meshes (module doc; rung
+/// The force laws' ends against their bodies' meshes (module doc;
 /// 2.0.0): a NOTED row an end outside its body's mesh by more than `tol`.
 pub fn points(st: &Stroke, meshes: &[Option<MeshQuery>], tol: f64, found: &mut Findings) {
     let md = &st.model;
@@ -456,7 +456,7 @@ fn bumpers(st: &Stroke, found: &mut Findings) {
 mod tests {
     use crate::stroke::Stroke;
 
-    /// GitHub #31's item 22 (1.23.1): a magnet whose line lies square
+    /// GitHub #31 (1.23.1): a magnet whose line lies square
     /// to every motion the drives leave free (G = dL/dq zero at the lay) has
     /// no pull to compare with its need, so `needed` reads none and the
     /// class says nothing, neither a WARN nor a note, though nothing holds

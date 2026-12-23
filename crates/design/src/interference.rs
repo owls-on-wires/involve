@@ -1,4 +1,4 @@
-//! `interference` (2.0.0, goal-v2.0.0's item 5): two bodies' meshes
+//! `interference` (2.0.0): two bodies' meshes
 //! overlapping, at rest and at each pose of the stroke the check builds
 //! ([`crate::stroke`]).
 //!
@@ -255,7 +255,7 @@ mod tests {
             .collect()
     }
 
-    /// 2.0.0's pass line: each WARN fixture's depth is the overlap
+    /// Each WARN fixture's depth is the overlap
     /// derived from its parts (their meshes' extents and their bodies'
     /// positions, read here), within the scene's mesh tolerance (its
     /// `mesh_deflection`, else the touch tolerance the check uses); the
@@ -338,7 +338,7 @@ mod tests {
         }
     }
 
-    /// 2.0.0's third attempt (the verifier's defect 1): a block buried
+    /// A case found in 2.0.0's review: a block buried
     /// in the wall with one face flush is warned at half the wall's
     /// thickness (its inner face on the wall's mid-plane), whichever of its
     /// vertices its STL lists first; a part drawn in the wall's place is

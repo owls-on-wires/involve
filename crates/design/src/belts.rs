@@ -1,10 +1,10 @@
-//! `belt` (1.18.0's item 4): each closed cord's grip, at rest,
+//! `belt` (1.18.0): each closed cord's grip, at rest,
 //! against the torque its motor can put on it.
 //!
 //! A belt drives while the tension ratio across its binding pulley stays
 //! within the capstan law's `e = e^(mu theta)`; the torque it carries at the
 //! motor's pulley is `r_m dT`, `dT` the tension difference across it
-//! (1.18.0-derive section 7, verified there).  The check reads the lay: each
+//! (derived in 1.18.0, and re-derived apart).  The check reads the lay: each
 //! wrap's `theta` at rest, the segments' rest lengths `L0_j` (`L` their
 //! sum) and the tension the belt is laid at, and judges
 //!
@@ -39,12 +39,12 @@
 //! out.
 //!
 //! REFUSE when the drive is past `r_m dT`, WARN when past
-//! `r_m dT / safety_factor` (the owner's ruling 7 (a)).  A loop the
-//! derivation does not cover (a via or a drum on it, two motors, more than
-//! two pulleys carrying the drive, a pulley's centre moved by a joint
-//! other than one tensioner's slide, a tensioner whose slide has friction,
-//! a stop, or a load that changes) is not judged, and the report's notes
-//! say why.
+//! `r_m dT / safety_factor` (the cord's own field, so the WARN band needs
+//! no constant of its own).  A loop the derivation does not cover (a via or
+//! a drum on it, two motors, more than two pulleys carrying the drive, a
+//! pulley's centre moved by a joint other than one tensioner's slide, a
+//! tensioner whose slide has friction, a stop, or a load that changes) is
+//! not judged, and the report's notes say why.
 
 use involve_geom::num::{V3, dot, norm, scale, sub};
 use involve_geom::route::NodeGeom;
@@ -101,7 +101,7 @@ pub struct Grip {
     pub ways: Vec<(i8, f64, f64)>,
     /// The tension the belt holds at rest (N): on fixed centres the lay's
     /// `S0 / L` (each segment's tension at its rest length, averaged over
-    /// the loop), with a tensioner the `T0 = F / c` its slide holds (rung
+    /// the loop), with a tensioner the `T0 = F / c` its slide holds (since
     /// 1.21.0: a grip of 0 is "laid slack" only when this is 0).
     pub tension: f64,
     /// The belt's `mu` at the binding pulley (0 where both are toothed):
@@ -136,7 +136,7 @@ fn judge(md: &Model, c: &Cable, g: &Grip, found: &mut Findings) {
         let way = if sign > 0 { "forward" } else { "backward" };
         // the grip is proportional to the tension the belt holds at rest, so the factor that
         // clears the finding (and its safety_factor) is the drive over the grip, times sf; a grip
-        // of 0 is told by its cause (1.21.0 and 1.18.0's note 6): no tension at rest (laid slack),
+        // of 0 is told by its cause (since 1.21.0): no tension at rest (laid slack),
         // or no friction at the binding pulley (mu 0, so e = 1 and no tension grips it), where
         // it said "laid slack" for both
         let frictionless = cap <= 0.0 && g.tension > 0.0 && g.mu <= 0.0;
@@ -589,7 +589,7 @@ mod tests {
     use super::grip;
     use crate::stroke::Stroke;
 
-    /// A ladder case's scene text, on one line (`json.dumps`'s defaults):
+    /// A ladder case's scene text, on one line (`DumpOptions::compact`):
     /// 2.0.0 wrote the cases a field to a line, and the edits below name
     /// a field beside its neighbour.
     fn text(case: &str) -> String {
@@ -612,7 +612,7 @@ mod tests {
         stroke_of(&text(case))
     }
 
-    /// The sprung tensioner (1.18.0-derive section 7): `belt_tensioner` with
+    /// The sprung tensioner: `belt_tensioner` with
     /// each carriage's constant load replaced by a spring along its slide
     /// to a world point 0.1 m beyond it, of rate k and a preload of the
     /// load's force, so the carriage's force at the lay is the same and T0
@@ -710,7 +710,7 @@ mod tests {
         assert!(cap > drive);
     }
 
-    /// GitHub #31's item 23 (1.23.1): a belt whose every wrap is
+    /// GitHub #31 (1.23.1): a belt whose every wrap is
     /// toothed has no binding pulley, so its grip is not judged, and the
     /// class says nothing of it, neither a finding nor a note (model.md's
     /// `belt` bullet states it): `belt_ratio` with both wraps `teeth`.

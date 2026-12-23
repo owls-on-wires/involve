@@ -1,4 +1,4 @@
-//! `screw` (1.14.0's item 5): each screw (`bodies[]` of kind
+//! `screw` (1.14.0): each screw (`bodies[]` of kind
 //! `screw`) judged on its thread from the scene alone, before any stroke is
 //! posed, as the couplings' self-locking is (a screw the model refuses
 //! leaves no stroke to pose, and the lock is the thread's numbers, not a
@@ -9,11 +9,11 @@
 //! friction angle phi, `tan(phi) = mu_eff = mu / cos(alpha_n)` (the entry's
 //! `mu`, or the friction table's between the screw and the fixed body its
 //! entry names as its nut, over the cosine of its `flank_angle`: the
-//! owner's ruling 2 (a), the model's `thread_fric`).  A screw whose lead
+//! effective friction the model's `thread_fric` takes).  A screw whose lead
 //! angle is at or under its friction angle, `mu_eff >= tan(lambda)`,
 //! self-locks: a load along its axis presses the thread with a friction
 //! bound at least the load itself, so it holds the load with no torque
-//! (1.14.0-derive section d.4; the model is held to this edge by
+//! (derived in 1.14.0; the model is held to this edge by
 //! `a_screw_self_locks_at_mu_eff_tan_lambda_on_either_side`, so the check
 //! and the run agree on it).  Its raising efficiency is then `tan(lambda)
 //! / tan(lambda + phi)`, at most a half.
@@ -52,7 +52,7 @@
 //!   (`a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound`),
 //!   and at a fine step the steps the halving's floor cannot solve are
 //!   solved on the push of the step before, counted on the run's line
-//!   (1.27.0, attempt 3: they stopped the run before).
+//!   (an earlier form of the step stopped the run there).
 //!   Raising, the push and its friction both resist the travel and the run
 //!   is steady (`tests/cases/screw_contact_heavy`).  A WARN, not a
 //!   REFUSE: the check cannot tell a raise from a lowering, and a coarse
@@ -144,12 +144,12 @@ pub fn thread(scene: &Scene, body: &involve_scene::Body, j: &TendonJoint) -> Opt
     })
 }
 
-/// What a self-locking screw's drives leave it doing with its load (rung
+/// What a self-locking screw's drives leave it doing with its load (since
 /// 1.14.0): a motor is a torque, so the thread holds the load with the motor
 /// off; an angle table or a velocity prescribes the turn whatever the
 /// thread's friction, so it is only undriven that the thread would hold it
-/// (1.14.0's verifier's minor note 4: "its velocity off" read as a motor's
-/// words).
+/// (the note once said "its velocity off", a motor's words; put right in
+/// 1.14.0).
 fn holds(drives: &[&str]) -> String {
     if drives.contains(&"motor") {
         "it holds its load with its motor off".into()
@@ -325,8 +325,8 @@ mod tests {
     use super::{Thread, holds};
 
     /// A motor's screw holds its load with the motor off; a prescribed
-    /// drive's is said to turn it, never to be "off" (1.14.0's verifier's
-    /// minor note 4).
+    /// drive's is said to turn it, never to be "off" (put right in
+    /// 1.14.0).
     #[test]
     fn a_self_locking_screws_note_names_what_its_drive_does() {
         assert_eq!(holds(&["motor"]), "it holds its load with its motor off");
@@ -344,8 +344,8 @@ mod tests {
 
     /// The lock's edge is `mu_eff = tan(lambda)` and the efficiency the
     /// textbook's: `screw_lock`'s `Hold` (p 2 mm, r 4 mm, mu 0.2) locks at
-    /// an efficiency of tan(lambda) / tan(lambda + phi), 0.2801 (1.14.0's
-    /// verifier's figure, computed apart), and its `Slip` (p 8 mm) does not;
+    /// an efficiency of tan(lambda) / tan(lambda + phi), 0.2801 (a figure
+    /// computed apart in 1.14.0), and its `Slip` (p 8 mm) does not;
     /// a part in a million either side of the edge decides it.
     #[test]
     fn a_thread_self_locks_at_and_under_its_friction_angle() {

@@ -3,8 +3,8 @@
 //! Rest is the run's own start: every prescribed coordinate at its drive's
 //! value at t = 0, every other at 0 (the scene's pose), the routes laid
 //! from scratch as `Solver::new` lays them (no committed branch).  The
-//! stroke is the scene's drives sampled without solving (1.0.0's
-//! scope): [`STROKE_POSES`] instants evenly over [0, duration] and each
+//! stroke is the scene's drives sampled without solving (since
+//! 1.0.0): [`STROKE_POSES`] instants evenly over [0, duration] and each
 //! angle table's extreme times; a prescribed coordinate at its drive's
 //! value then (an `angle` table clamped at its ends, `velocity` v t, a
 //! joint whose table hands it to a motor holding the table's last value),
@@ -41,10 +41,10 @@ use involve_tendon::model::Prescribed;
 
 use crate::loops::Closer;
 
-/// The stroke's evenly spaced instants after rest (1.0.0's scope:
+/// The stroke's evenly spaced instants after rest (since 1.0.0:
 /// K = 16).  Sixteen is a pose every 6 % of the run - finer than a
 /// drive's ramps in the reference set - at a cost that keeps the largest
-/// tendon scene there under a quarter second (1.0.0's record); a
+/// tendon scene there under a quarter second (measured in 1.0.0); a
 /// drive table's turning points are added to them,
 /// so no extreme is missed between two.
 pub const STROKE_POSES: usize = 16;
@@ -404,7 +404,7 @@ fn walk(
 /// The most any body turns in the world between coordinates `q0` and `q1`, bounded by the
 /// hinges' turns summed up its chain (rad): a body on a hinge carried by hinges turns by its own
 /// joint's turn composed with every parent's, and a rotation composed of several turns no
-/// further than their sum (1.2.0's verifier's fault 3: the largest single hinge's turn,
+/// further than their sum (found in 1.2.0: the largest single hinge's turn,
 /// as before, let five links turning the same way an eighth each carry the last by five
 /// eighths, over [`HINGE_SUBSTEP`]).  A body on the world takes its own hinge's turn alone, so a
 /// scene without a chain is sub-stepped as it was.
@@ -502,7 +502,7 @@ mod tests {
         Model::new(&Scene::parse(&text, None).unwrap(), None).unwrap()
     }
 
-    /// 1.2.0's verifier's fault 3: at depth 5, every link turning the same way 0.9 of an eighth
+    /// Found in 1.2.0: at depth 5, every link turning the same way 0.9 of an eighth
     /// of a turn turns the last link 4.5 eighths in the world, so the routes are laid in five
     /// sub-steps, not the one the largest single hinge's turn asked for.
     #[test]

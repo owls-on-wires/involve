@@ -1,41 +1,39 @@
-//! The closed loops in the design check (1.13.0, goal-v1.13.0's item 2's
-//! design half and item 5's design check): the stroke closes each loop at
-//! every pose ([`Closer`], called from [`crate::stroke`]), and two classes
-//! judge what the closure found ([`check`]):
+//! The closed loops in the design check (1.13.0): the stroke closes each
+//! loop at every pose ([`Closer`], called from [`crate::stroke`]), and two
+//! classes judge what the closure found ([`check`]):
 //!
 //! - **`pin`** (REFUSE): a pin's two points (a slot's point and its line)
 //!   left more than `eps_p` (`PIN_GAP`'s top, the scene's own precision for
-//!   a pin drawn closed, the owner's ruling 4 (a)) apart at a pose the
-//!   drives give, or on the way to it: the drives over-constrain the loop
-//!   (two joints of a one-joint linkage driven by tables that disagree) or
-//!   drive it past its reach (a toggle pushed past straight).  Its region
-//!   `pin NAME` or `slot NAME`, at the first pose found.  1.23.1
-//!   (1.23.1, GitHub #25) added a WARN for one laid open within `eps_p` at
-//!   the run's start beside a law laid at gap 0 on a joint of the loop
-//!   (region `pin NAME: law LAW`), predicting a stop in the first step;
-//!   1.24.0 (1.24.0, each row's gam in its own units) retired it: the
-//!   law's row read the scene's largest mass and stopped on the pin's
-//!   closing, and at its own scale the step settles it (#25's minimal, its
-//!   closed twin and its drive-opened twin all run, the ladder's
-//!   `law_pin_lay`), so a WARN predicting that stop would be a wrong one.
+//!   a pin drawn closed, refused beyond, never snapped shut) apart at a
+//!   pose the drives give, or on the way to it: the drives over-constrain
+//!   the loop (two joints of a one-joint linkage driven by tables that
+//!   disagree) or drive it past its reach (a toggle pushed past
+//!   straight).  Its region `pin NAME` or `slot NAME`, at the first pose
+//!   found.  1.23.1 (GitHub #25) added a WARN for one laid open within
+//!   `eps_p` at the run's start beside a law laid at gap 0 on a joint of
+//!   the loop (region `pin NAME: law LAW`), predicting a stop in the first
+//!   step; 1.24.0 (each row's gam in its own units) retired it: the law's
+//!   row read the scene's largest mass and stopped on the pin's closing,
+//!   and at its own scale the step settles it (#25's minimal, its closed
+//!   twin and its drive-opened twin all run, the ladder's `law_pin_lay`),
+//!   so a WARN predicting that stop would be a wrong one.
 //! - **`singular`** (WARN): the first pose where a loop's rows, the columns
 //!   of the coordinates a drive gives there removed, have a scaled least
-//!   singular value under `sigma_s` = sqrt(`eps_p` / L) (the owner's
-//!   rulings 2 (a) and 3 (a), 1.13.0-derive's sections 8 and 9): a dead point
-//!   of the loop as those drives move it (the toggle at straight), where
-//!   the drive no longer determines the other joints and a run takes
-//!   least-norm steps (`loop_singular`).  Its region `loop PINS: COORDS`,
-//!   naming the loop's pins and slots and the driven coordinates.  Rung
-//!   1.23.1 (1.23.1, GitHub #22) also warned a loop laid within that bound
-//!   of a dead point with friction on it (region `loop PINS: friction of
-//!   ELEMENT`), predicting the stop #22's minimal made 2.7 ms in; rung
-//!   1.24.0 (1.24.0, the determined-row rule) retired it: the stuck row
-//!   repeats a rate the loop's rows and the pad's normal fix, so it takes
-//!   the slip at its rate's sign and the step settles it rigidly (#22's
-//!   minimal and its twins run, the ladder's `dead_point_rub`), and a WARN
-//!   predicting that stop would be a wrong one.
+//!   singular value under `sigma_s` = sqrt(`eps_p` / L) (the bound derived
+//!   in 1.13.0): a dead point of the loop as those drives move it (the
+//!   toggle at straight), where the drive no longer determines the other
+//!   joints and a run takes least-norm steps (`loop_singular`).  Its region
+//!   `loop PINS: COORDS`, naming the loop's pins and slots and the driven
+//!   coordinates.  From 1.23.1 (GitHub #22) it also warned a loop laid
+//!   within that bound of a dead point with friction on it (region
+//!   `loop PINS: friction of ELEMENT`), predicting the stop #22's minimal
+//!   made 2.7 ms in; 1.24.0 (the determined-row rule) retired it: the stuck
+//!   row repeats a rate the loop's rows and the pad's normal fix, so it
+//!   takes the slip at its rate's sign and the step settles it rigidly
+//!   (#22's minimal and its twins run, the ladder's `dead_point_rub`), and
+//!   a WARN predicting that stop would be a wrong one.
 //!
-//! **The loops as the run watches them.**  A loop here is 1.13.0's
+//! **The loops as the run watches them.**  A loop here is the run's
 //! `LoopSet`: the pins and slots joined by a coordinate either one's rows
 //! read, its span L (the largest distance at the scene's pose from a joint
 //! of its coordinates to a loop's point `x_a`, at least `eps_p`), its
@@ -49,7 +47,7 @@
 //!
 //! **The closure** (Nikravesh's and Haug's kinematic analysis: the drivers
 //! fix some coordinates, Newton-Raphson finds the dependent ones from the
-//! last instant's solution; notes.md): at each sub-step the prescribed
+//! last instant's solution): at each sub-step the prescribed
 //! coordinates are where their drives put them, and Newton on the rows of
 //! every loop a drive moves, over that loop's unprescribed coordinates,
 //! moves those from where the last sub-step left them.  Each direction is
@@ -91,7 +89,7 @@ fn fine_mm(x: f64) -> String {
 /// not finite.
 const SWEEPS: usize = 64;
 
-/// A loop as the run watches it (1.13.0's `LoopSet`; the module doc).
+/// A loop as the run watches it (the run's `LoopSet`; the module doc).
 #[derive(Clone, Debug)]
 pub struct LoopSet {
     /// Its loops' indices in `Model::loops` (pins first).
@@ -561,7 +559,7 @@ mod tests {
 
     /// A ladder case's scene (`tests/cases/CASE/scene.json`), edited by
     /// `edit`, and its stroke.  The text `edit` gets is the scene on one
-    /// line (`json.dumps`'s defaults), each object `{"key": value, ...}`:
+    /// line (`DumpOptions::compact`), each object `{"key": value, ...}`:
     /// 2.0.0 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -610,8 +608,8 @@ mod tests {
         (0..st.poses.len()).map(err).fold(0.0, f64::max)
     }
 
-    /// 1.13.0's closure, held to each ladder loop's closed form at every
-    /// pose of its stroke (decision rule 3): the four-bar's rocker end the
+    /// The closure, held to each ladder loop's closed form at every
+    /// pose of its stroke: the four-bar's rocker end the
     /// intersection of its two circles on the branch it is laid on (the
     /// four-bar's Freudenstein equation solved for the rocker), the
     /// crank-slider's slider `c cos th + sqrt(l^2 - (c sin th)^2)`, the
@@ -721,8 +719,7 @@ mod tests {
     }
 
     /// A loop a motor alone drives is held at rest, every joint of it, and
-    /// the stroke's note says so (the pass line's "with the existing
-    /// note").
+    /// the stroke's note says so.
     #[test]
     fn a_loop_a_motor_alone_drives_is_held_at_rest() {
         let st = ladder("fourbar", |t| {
@@ -744,7 +741,7 @@ mod tests {
         );
     }
 
-    /// The design check's loops are the run's (1.13.0's `LoopWatch`,
+    /// The design check's loops are the run's (the run's `LoopWatch`,
     /// whose builder is the tendon crate's own): the same sets, spans and
     /// bounds, and at each pose of the toggle's stroke (its jaw driven to
     /// the dead point and back past its holds) the same least singular
@@ -781,12 +778,12 @@ mod tests {
         }
     }
 
-    /// The least-norm arm (decision rule 4): `tests/design/pin/closed`, the
+    /// The least-norm arm: `tests/design/pin/closed`, the
     /// parallelogram with its rocker driven too, has two rows over one free
     /// column (the coupler) past t = 2 s, so its padded block has a zero
     /// column, the LU refuses it and every direction is the least-norm
     /// solve's: the closure is the least-squares one, its gap at the end
-    /// pose the closed form's `eps_p` / 2 (make.py's delta), and at every
+    /// pose the closed form's `eps_p` / 2 (`tests/design/make.py`'s delta), and at every
     /// pose within `eps_p`.
     #[test]
     fn an_over_constrained_loop_is_closed_by_least_squares() {

@@ -1,4 +1,4 @@
-//! `free_body` (1.19.0, goal-v1.19.0's item 4): each free body of the
+//! `free_body` (1.19.0): each free body of the
 //! tendon mode (`bodies[]` of kind `free` beside a `tendons` section, six
 //! coordinates, on the world: a free body with a `parent` is refused by the
 //! reader) judged from the scene alone, before any stroke is posed.

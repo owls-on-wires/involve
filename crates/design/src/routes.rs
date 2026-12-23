@@ -1,4 +1,4 @@
-//! The route classes of 1.0.0's scope, node by node at rest and
+//! The route classes of 1.0.0's check, node by node at rest and
 //! along the stroke: `bend_radius` (2), `wrap_angle` (3), `via_angle` (4),
 //! `capstan` (5) and `drum_capacity` (6).
 //!
@@ -26,7 +26,7 @@ use crate::{Class, Finding, Findings, Level, deg, mm};
 
 /// An angle near the end of a route's range (rad): 5 deg.  A wrap's arc
 /// under it, or within it of a whole turn, a via's bend within it of pi or
-/// (without turns) under it: 1.0.0's scope, classes 3 and 4.
+/// (without turns) under it: classes 3 and 4.
 pub const ANGLE_NEAR: f64 = 5.0 * PI / 180.0;
 
 /// The capstan's holding ratio past which friction is not known well
@@ -46,13 +46,13 @@ pub const DEFAULT_BEND_DIAMETERS: f64 = 2.0;
 pub const COAXIAL: f64 = 1e-6;
 
 /// How far a wrap's arc may exceed the turn its neighbours imply before
-/// the check calls it drawn on the wrong side (rad; class 3, 1.22.0 of
+/// the check calls it drawn on the wrong side (rad; class 3, since
 /// 1.22.0): one degree, `FOLD_MARGIN`, the bound a via is judged folded
 /// by.  The cord turns positively about a wrap's `axis`, so a reversed
 /// axis sends it round the far side of the post, crossing itself between
 /// its tangent points; nothing in the run reports that.  On the side
 /// drawn the arc is the expected turn to rounding (the solver lays its
-/// tangents by the same construction, 1.22.0's derive measured 0.0 in
+/// tangents by the same construction, measured 0.0 in 1.22.0 in
 /// three geometries), and on the far side it exceeds it by
 /// `2 (pi - phi)`, phi the bend the neighbours imply: so a wrong side is
 /// missed only where the neighbours fold the cord to within half this
@@ -468,8 +468,8 @@ pub fn check(
 /// (a sharp exit) at the cord's own radius.
 ///
 /// `x` is the via's point in its body's frame, `r` the cord's radius and
-/// `d` its diameter.  Public for the viewer (1.1.0 of the viewer
-/// batch): it rounds a drawn cord's corner at a via with this radius, the
+/// `d` its diameter.  Public for the viewer (since
+/// 1.1.0): it rounds a drawn cord's corner at a via with this radius, the
 /// one the check judges, so the picture and the check never disagree.
 #[must_use]
 #[expect(
@@ -730,7 +730,7 @@ mod tests {
             uncrossed < threshold && threshold - uncrossed < 1e-5,
             "{threshold}"
         );
-        // on one line (`json.dumps`'s defaults), each point `[x, y, z]`: 2.0.0 wrote the
+        // on one line (`DumpOptions::compact`), each point `[x, y, z]`: 2.0.0 wrote the
         // fixtures a number to a line
         let scene = |n: &str| {
             let text = std::fs::read_to_string(

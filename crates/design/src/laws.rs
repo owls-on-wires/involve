@@ -1,8 +1,8 @@
-//! `law` (1.16.0's item 4): each law between two joint
+//! `law` (1.16.0): each law between two joint
 //! coordinates (`laws[]`, a cam's lift against its angle, a
 //! ratchet's pawl against its wheel) judged on its table and the geometry
-//! at its `point`, before any step.  1.16.0's derivation (sections 4 and 6)
-//! and the owner's ruling 5 (a) give the rules:
+//! at its `point`, before any step.  The derivation of the laws (1.16.0)
+//! gives the rules:
 //!
 //! - **The pressure angle** at a sample `q_a` of the table, b laid on it
 //!   (`q_b = f(q_a)`, every other coordinate at rest): b's point p moves
@@ -11,11 +11,11 @@
 //!   is normal to t in the plane; the pressure angle phi is the angle
 //!   between that normal and e, `tan(phi) = |e . t| / |e x t|` (a radial
 //!   follower's `f' / (R_p + y)`, a wedge's `f'`, a pawl's `f' l_b / r`:
-//!   Norton's, 1.16.0 section 4.2).  The jam angle is `90 deg - atan(mu)`: a
+//!   Norton's).  The jam angle is `90 deg - atan(mu)`: a
 //!   drive pushing the follower up a face through a contact of friction
-//!   mu needs `P tan(phi + atan(mu))` (1.16.0 section 4.3, the inclined
+//!   mu needs `P tan(phi + atan(mu))` (the inclined
 //!   plane), which grows without bound as phi reaches it.
-//! - **REFUSE** (`law <name>: past at rest`, attempt 2's verify, defect 1:
+//! - **REFUSE** (`law <name>: past at rest`:
 //!   the stop's and the contact's rule, `crate::stops`) a law whose gap at
 //!   the stroke's first pose, `s (q_b - f(q_a))` in b's unit (m or rad, as
 //!   `law_gap` is written), is below `-STOP_PAST`: the run would start with
@@ -27,7 +27,7 @@
 //!   one of the two coordinates given by a drive"), and a law's two bodies
 //!   each have a coordinate; with b free the law moves b, as it must.
 //! - **REFUSE** (`law <name>: jam`) a face the drive pushes up at or past
-//!   the jam angle (ruling 5 (a)): `body_a`'s coordinate driven (an angle
+//!   the jam angle: `body_a`'s coordinate driven (an angle
 //!   table, a velocity or a motor), and a sample where turning it the way
 //!   the drive does moves the table into the follower (`s f' d > 0`, `d`
 //!   the drive's sense: each sign its rates or its duties take) at a
@@ -64,7 +64,7 @@
 //!   `lam = s (M f'' w^2 - Q_b) < 0`, M b's generalized mass, w the drive's
 //!   rate, `Q_b` the generalized force on b from gravity, the loads, the
 //!   springs and the joint springs on it, with b on the table (the jump
-//!   condition, 1.16.0 section 6.2).  The adjustment names the rate under
+//!   condition).  The adjustment names the rate under
 //!   which the return holds it there, `w* = sqrt(-s Q_b / (-s M f''))`.
 //!   A run of the law opens there (`law_open`): a WARN, not a REFUSE, since
 //!   a thrown follower that lands again may be the design, and the run
@@ -75,8 +75,8 @@
 //!   top, and the follower is driven where the table's rows do not say
 //!   (the extremes found at the roots of the piece's f', a quadratic).
 //!   The adjustment: `interp` linear there, or rows closer together.
-//! - **WARN** (`law <name>|contact <contact>: both closed`, 1.27.0, GitHub #44's item
-//!   7, the fallback family's fifth configuration, `crate::fallback`) a law closed at the lay
+//! - **WARN** (`law <name>|contact <contact>: both closed`, 1.27.0, GitHub #44,
+//!   the fallback family's fifth configuration, `crate::fallback`) a law closed at the lay
 //!   (its gap within `STOP_PAST` in b's unit) beside a contact closed at the lay (its gap
 //!   within `STOP_PAST`) whose normal moves the law's follower coordinate (the contact's gap
 //!   rate on it above `RATE_NONE`): a cam holding a gate on its seat, the seat a contact.  Two
@@ -93,7 +93,7 @@
 //! The samples: every row and [`SAMPLES`] points on each piece of the
 //! table between, each piece's own polynomial (its slope at a corner the
 //! piece's, both sides of a knot judged).  A law without a `point` has no
-//! pressure angle and gets a note, and (2.0.0's item 5) a NOTED
+//! pressure angle and gets a note, and (since 2.0.0) a NOTED
 //! row at the lay, `law <name>: no point`, [`NO_POINT`]: the viewer draws
 //! its profile from the follower's origin, which is seldom where it
 //! touches; a motor-driven `body_a` has no rate
@@ -104,7 +104,7 @@
 
 #![expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols (Z.0-derive sections 4 to 6): l, q, t, w, e, u, d, m, x, y"
+    reason = "the symbols of the derivation of the laws (1.16.0): l, q, t, w, e, u, d, m, x, y"
 )]
 
 use involve_geom::consts::STOP_PAST;
@@ -252,8 +252,8 @@ pub fn check(scene: &Scene, st: &Stroke, found: &mut Findings, notes: &mut Vec<S
     }
 }
 
-/// The NOTED row's reason for a law with no `point` (2.0.0's
-/// item 5): the viewer draws its profile from `body_b`'s origin, which is
+/// The NOTED row's reason for a law with no `point` (since
+/// 2.0.0): the viewer draws its profile from `body_b`'s origin, which is
 /// seldom where the follower touches.
 pub const NO_POINT: &str = "the profile is drawn from the follower's origin; give `point`";
 
@@ -275,7 +275,7 @@ fn no_point(st: &Stroke, l: &Law, found: &mut Findings) {
     }
 }
 
-/// The law-and-contact WARN (module doc; 1.27.0, GitHub #44's item 7): each contact
+/// The law-and-contact WARN (module doc; 1.27.0, GitHub #44): each contact
 /// closed at the lay whose normal moves the law's follower coordinate, the law closed there
 /// too.  Judged at the stroke's first pose alone, as the other fallback WARNs are.
 fn closed_beside(st: &Stroke, l: &Law, rest: &[f64], found: &mut Findings) {
@@ -899,7 +899,7 @@ mod tests {
     }
 
     /// The pressure angle of two orthogonal slides (a wedge) is atan(f'),
-    /// and of a radial follower on a cam atan(f' / R) (1.16.0 section 4.2);
+    /// and of a radial follower on a cam atan(f' / R);
     /// the jam edge is `tan(phi) = 1 / mu` there, decided a part in a
     /// million either side.
     #[test]
@@ -960,7 +960,7 @@ mod tests {
     }
 
     /// `law/liftoff` and `law/liftoff_under` (`cam_liftoff`'s fast and slow
-    /// pairs alone): the threshold the WARN names is 1.16.0's omega* =
+    /// pairs alone): the threshold the WARN names is the derived omega* =
     /// sqrt(P* / (m (-M*))), computed here from the fixture's numbers (the
     /// spring's stiffness and preload, the follower's mass, gravity, and the
     /// most negative of the table's natural spline moments, at its top row,
@@ -1041,7 +1041,7 @@ mod tests {
         let x: Vec<f64> = rows.iter().map(|r| num(&arr(r)[0])).collect();
         let y: Vec<f64> = rows.iter().map(|r| num(&arr(r)[1])).collect();
         let mm = involve_tendon::law::natural_moments(&x, &y);
-        // the cubic on piece i (1.16.0 section 5), its worst excursion past the two rows
+        // the cubic on piece i, its worst excursion past the two rows
         let mut worst: f64 = 0.0;
         for i in 0..x.len() - 1 {
             let d = x[i + 1] - x[i];
@@ -1186,7 +1186,7 @@ mod tests {
         ((num(&r0[0]), num(&r0[1])), (num(&r1[0]), num(&r1[1])))
     }
 
-    /// 1.16.0, attempt 2 (its first verify's defect 1): the stop's "past
+    /// The stop's "past
     /// at rest" for a law.  `law/past`, `law_wedge`'s table raised 2 mm
     /// (the follower, at its rest coordinate 0, laid 2 mm into it): REFUSE,
     /// its severity the gap's depth and its adjustment the move up that
@@ -1217,7 +1217,7 @@ mod tests {
         println!("past: {}\n  -> {seat}", f.reason);
     }
 
-    /// 1.16.0, attempt 2: the stop's "the drives move it past" has no
+    /// The stop's "the drives move it past" has no
     /// case for a law, since the reader refuses one whose follower a drive
     /// gives as it gives its cam: `law_wedge` with its follower held at
     /// rest by an angle table (the wedge's drive would bring its table
@@ -1226,7 +1226,7 @@ mod tests {
     fn a_law_with_both_coordinates_driven_is_the_readers_refusal() {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases/law_wedge/scene.json");
-        // on one line (`json.dumps`'s defaults): 2.0.0 wrote the case a field to a line
+        // on one line (`DumpOptions::compact`): 2.0.0 wrote the case a field to a line
         let doc = loads(&std::fs::read_to_string(p).unwrap()).unwrap();
         let text = involve_scene::json::dumps(&doc, &involve_scene::json::DumpOptions::compact());
         let drive = r#""drives": [{"body": "Wedge""#;
@@ -1247,8 +1247,8 @@ mod tests {
         );
     }
 
-    /// The jam's wording follows the sense (attempt 1's verify, minor note
-    /// 4): `law/jam_down`, `law/jam` mirrored (sense `<=`, its table
+    /// The jam's wording follows the sense (since 1.16.0):
+    /// `law/jam_down`, `law/jam` mirrored (sense `<=`, its table
     /// negated), is refused at the same pressure angle with the follower
     /// pushed down its table.
     #[test]

@@ -1,8 +1,7 @@
-//! `stop`, extended to the contacts (1.15.0, goal-v1.15.0's item 4; 1.15.0's
-//! section 10): each contact's gap at rest and along the stroke, whether
-//! any joint closes it, whether its patches meet where it closes, and
-//! whether a line contact's one point stands for its line under the joints
-//! that move it.
+//! `stop`, extended to the contacts (1.15.0): each contact's gap at rest
+//! and along the stroke, whether any joint closes it, whether its patches
+//! meet where it closes, and whether a line contact's one point stands for
+//! its line under the joints that move it.
 //!
 //! [`crate::stops`] is the template, rule for rule, with a contact's own gap
 //! in place of the stop's: the pair's closed form (`involve_geom::contact::gap`,
@@ -14,9 +13,9 @@
 //! list does not grow.
 //!
 //! - REFUSE past at rest: the gap under `-STOP_PAST`, the pair not open by
-//!   its behind flag (1.15.0 5.0, rule 3: a core beyond the face's extent more
-//!   than `STOP_PAST` behind its plane starts flagged, and its column never
-//!   reads past).
+//!   its behind flag (`involve_geom::contact`'s rule 3: a core beyond the
+//!   face's extent more than `STOP_PAST` behind its plane starts flagged,
+//!   and its column never reads past).
 //! - WARN cannot close: no coordinate moves the gap.
 //! - REFUSE the drives move it past, WARN the stroke never closes it: both
 //!   bodies fixed or prescribed, as a stop's (a free body may be brought to
@@ -25,7 +24,7 @@
 //!   it closes (for a pair whose bodies are both fixed or prescribed, each
 //!   its own joint, or whose closer is a drive's coordinate, the first pose
 //!   along the stroke where the gap is within `STOP_PAST`, the run's behind
-//!   flag carried along it, 1.23.1 and GitHub #28's dog clutch; else, or
+//!   flag carried along it, since 1.23.1 for GitHub #28's dog clutch; else, or
 //!   where the stroke never closes it, the lay's linear closing, a slide's
 //!   travel by the gap over its rate, or rest where the gap is within
 //!   `STOP_PAST`), the found point inside the face's
@@ -33,8 +32,8 @@
 //!   patch facing b there ([`facing`]: an arc or a tube range that leaves
 //!   the direction toward b off the patch bears with its patch's edge,
 //!   which is no pair of the four).
-//! - WARN a line contact's middle point is not exact (1.15.0 5.2's documented
-//!   limit): at that pose, a cylinder whose axis lies in the face's plane
+//! - WARN a line contact's middle point is not exact (`involve_geom::contact`'s
+//!   documented limit): at that pose, a cylinder whose axis lies in the face's plane
 //!   or a rim square to it touches along a line (a circle), and the model
 //!   bears it at one point of it; a joint that turns a against b about an
 //!   axis that tilts the line puts the bearing elsewhere than that point,
@@ -67,7 +66,7 @@ pub const FACING: f64 = 1e-6;
 /// one direction to the rules on several contacts ([`several`], 1.23.1):
 /// [`FACING`], a scene's seven digits of an angle near a radian, so two
 /// faces a maker meant coplanar and wrote with rounded digits (GitHub
-/// #29's probe: a 4.5e-9 rad tilt at rest) are coplanar here, and the
+/// #29: a 4.5e-9 rad tilt at rest) are coplanar here, and the
 /// triage's workaround (the second face tilted 1e-4 rad, so the two planes
 /// cross inside both faces) is clear of it by two orders.
 pub const COPLANAR_ANGLE: f64 = FACING;
@@ -136,7 +135,7 @@ pub fn facing(a: &Convex, nu: V3) -> bool {
 }
 
 /// How a pair touching along more than a point does (a line contact,
-/// 1.15.0 5.2 and 5.4), and so what tilts it.
+/// `involve_geom::contact`'s documented limit), and so what tilts it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Line {
     /// A cylinder whose axis lies in the face's plane: a line, tilted by a
@@ -202,8 +201,8 @@ pub(crate) fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
 /// the routes are laid), so no body turns more than `HINGE_SUBSTEP` between
 /// two samples: the stroke's poses are a sixteenth of the run apart, and a
 /// dog turning faster than the face's extent's window at its lug's radius
-/// in a sixteenth (the fixture's ±0.72 rad, the verifier's probe at attempt
-/// 2: 11 rad/s over 3 s) steps from in front of the face to beyond its
+/// in a sixteenth (the fixture's ±0.72 rad; a dog at 11 rad/s over 3 s,
+/// tried in 1.23.1) steps from in front of the face to beyond its
 /// extent with no pose past between.
 ///
 /// A sample within `STOP_PAST` is the pose.  Else, from the last open
@@ -215,20 +214,20 @@ pub(crate) fn rates(md: &Model, c: &Contact, q: &[f64], gp: &Gap) -> Vec<f64> {
 /// (the minimal's, 0.675 s to 0.75 s), and a face that sweeps past and out
 /// of its extent in one interval leaves the lug behind its plane.
 ///
-/// The run's behind flag (1.15.0 5.0, rule 3; the solver sets it where the core
-/// lies beyond the face's extent more than `STOP_PAST` behind its plane, keeps
-/// it while the core is more than that behind the plane or the gap past by
-/// more, and holds the pair open where it is set and the core inside the
-/// extent or the gap past) is carried sample to sample from rest: a sample
-/// it holds open neither closes the pair nor starts a halving.  A halving
-/// that ends with no pose within `STOP_PAST` (the halvings stop at
-/// `f64::MANTISSA_DIGITS`, where the step along the segment is under an ulp
-/// of its unit length) found a jump, not a closing: between the near side
-/// and the far the closed form jumps only where the core crosses the plane
-/// beyond the extent (rule 2's unsigned distance, open on both sides),
-/// which is where the run sets the flag, so the walk sets it and goes on
-/// (the verifier's probe at attempt 1: a lug carried into the extent behind
-/// the face, judged 6.4 mm past, where the run never meets the pair).
+/// The run's behind flag (`involve_geom::contact`'s rule 3; the solver sets it
+/// where the core lies beyond the face's extent more than `STOP_PAST` behind
+/// its plane, keeps it while the core is more than that behind the plane or
+/// the gap past by more, and holds the pair open where it is set and the core
+/// inside the extent or the gap past) is carried sample to sample from rest: a
+/// sample it holds open neither closes the pair nor starts a halving.  A
+/// halving that ends with no pose within `STOP_PAST` (the halvings stop at
+/// `f64::MANTISSA_DIGITS`, where the step along the segment is under an ulp of
+/// its unit length) found a jump, not a closing: between the near side and the
+/// far the closed form jumps only where the core crosses the plane beyond the
+/// extent (rule 2's unsigned distance, open on both sides), which is where the
+/// run sets the flag, so the walk sets it and goes on (without it, a lug
+/// carried into the extent behind the face was judged 6.4 mm past, where the
+/// run never meets the pair; found in 1.23.1).
 ///
 /// `None` where the gap is never within `STOP_PAST` at or after the first
 /// pose, or a sample is past with no open sample before it (rest already
@@ -355,7 +354,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
         let mk = |level, reason: String| {
             Finding::new(level, Class::Stop, region.clone(), reason).body(body_a)
         };
-        // open by its behind flag at the start (1.15.0 5.0, rule 3): never past
+        // open by its behind flag at the start (`involve_geom::contact`'s rule 3): never past
         let flagged = !g0.inside && g0.h < -STOP_PAST;
         let rate = rates(md, c, &rest.q, &g0);
         // the coordinate that closes it best: a slide's, the largest rate
@@ -535,7 +534,7 @@ pub fn check(scene: &Scene, s: &Stroke, found: &mut Findings) {
                     format!(
                         "a line contact not exact: {patch} touches {surface} along {shape}, and \
                      {}'s joint tilts it, so the moment the one point gives about that tilt is \
-                     not the parts' (Y.0's documented limit)",
+                     not the parts' (a known limit of the one-point contact)",
                         md.bodies[md.dofs[i]].name
                     ),
                 )
@@ -582,8 +581,8 @@ fn moves(md: &Model, b: usize) -> bool {
         .any(|&x| md.bodies[x].dof().is_some())
 }
 
-/// The rules on several contacts at once, at the lay (1.23.1's
-/// item 7: the WARNs before goal-v1.24.0's fallback), each a configuration
+/// The rules on several contacts at once, at the lay (1.23.1: the WARNs
+/// that came before 1.24.0's fallback), each a configuration
 /// the triage of 2026-12-12 found the rigid step cannot settle, each in the
 /// `stop` class (the contacts' class) with its own region, so it never
 /// meets a single contact's finding:
@@ -619,9 +618,9 @@ fn moves(md: &Model, b: usize) -> bool {
 ///   move apart, #25's plate on its hinged trap); since 1.27.0 the step takes a handover on any
 ///   pair where the faces meet or overlap (`involve_tendon::solver::patch::handed_over`, whose
 ///   tolerances are the rule's, `the_coplanar_tolerances_are_the_steps_handover_tolerances`),
-///   so a WARN there predicts a stop the step no longer makes (the owner's rule since 1.24.0),
-///   and the rule is left for faces parted by more than the drawn mechanism resolves (1.27.0's
-///   attempt 1's verifier: #25's faces with a 0.5 mm gap still stop).
+///   so a WARN there would predict a stop the step no longer makes, a wrong finding (the rule
+///   for every class since 1.24.0), and the rule is left for faces parted by more than the
+///   drawn mechanism resolves (#25's faces with a 0.5 mm gap still stop, found in 1.27.0).
 ///
 /// None judges whether the configuration comes to pass in the run (the
 /// part moving enough, the patch reaching the border): each WARN says so.
@@ -783,8 +782,8 @@ pub fn several(scene: &Scene, s: &Stroke, found: &mut Findings) {
 /// than `STOP_PAST`, pairwise.  Faces that meet or overlap to within `STOP_PAST` the step
 /// hands the patch between on any body pair since 1.27.0 (`docs/model.md`, "A handover between
 /// faces"), and are not warned; past it the patch rounds the leaving face's corner toward a
-/// face not yet under it, which stopped #29's case scene from a gap of 7 micrometres (1.27.0's
-/// record: 6 ran, at the can's 0.125 m/s), so the line is the resolution, the WARN's "may".
+/// face not yet under it, which stopped #29's case scene from a gap of 7 micrometres (in 1.27.0,
+/// 6 ran, at the can's 0.125 m/s), so the line is the resolution, the WARN's "may".
 /// An annulus face is not judged (no border pair to measure), nor where along the border the
 /// patch crosses: the least distance between the rectangles is the narrowest gap it can meet.
 fn handover(scene: &Scene, s: &Stroke, found: &mut Findings) {
@@ -960,7 +959,7 @@ mod tests {
         "contact_snap",
     ];
 
-    /// 1.24.0's verifier's note 7: the step's handover (`Solver::border_releases`, through
+    /// The step's handover (`Solver::border_releases`, through
     /// `involve_tendon::solver::patch::handed_over`) reads two faces as one plane within
     /// `patch_parallel(PATCH_POINT)` rad and `PATCH_POINT` m, and the coplanar and handover
     /// rules here within [`COPLANAR_ANGLE`] and [`COPLANAR_OFFSET`]: two derivations (the
@@ -982,7 +981,7 @@ mod tests {
         );
     }
 
-    /// A ladder case's scene on one line (`json.dumps`'s defaults), each
+    /// A ladder case's scene on one line (`DumpOptions::compact`), each
     /// body, guide and drive an object of `"key": value, ...`: 2.0.0
     /// wrote the cases as `Scene::to_json` does, a field to a line, and the
     /// edits below name a field beside its neighbour.
@@ -1239,14 +1238,14 @@ mod tests {
     const GEAR_TURNS: &str = r#""type": "velocity",
    "velocity": 6.0"#;
 
-    /// The verifier's first probe at attempt 1: the Gear held by an angle
+    /// A case tried in 1.23.1: the Gear held by an angle
     /// table half a radian past the lug's angle about x, so the dog's face
     /// has passed the lug and the Shifter carries the lug into the face's
     /// extent behind its plane.  The closed form jumps there from the
     /// unsigned distance to the border to `h - r`, past by millimetres, and
     /// the run's behind flag holds the pair open (`involve run` writes no
     /// event).  The walk carries the flag, so the stroke never closes the
-    /// pair and the lay's linear closing judges it, as before the rung: a
+    /// pair and the lay's linear closing judges it, as before 1.23.1: a
     /// REFUSE at rest's time, not a pose past by more than `STOP_PAST`.
     #[test]
     fn a_lug_carried_in_behind_the_face_is_held_open_by_the_flag() {
@@ -1263,14 +1262,14 @@ mod tests {
         );
     }
 
-    /// The verifier's second probe at attempt 1: a free slide Carriage
+    /// A second case tried in 1.23.1: a free slide Carriage
     /// between the Shifter and the Output, its axis chosen so its rate at
     /// the lay is the largest (the closer, a free coordinate), and the
     /// Output held by an angle table at 0.  Both bodies of the pair are then
     /// fixed or prescribed, so the pair is judged on the stroke (which holds
     /// the Carriage as laid): the face reaches the lug where it does in the
     /// minimal, at the lug's angle over the Gear's rate, and the patches
-    /// meet there (before the rung: REFUSE at t 0, the lug beyond the
+    /// meet there (before 1.23.1: REFUSE at t 0, the lug beyond the
     /// extent where the Carriage's linear closing put it).
     #[test]
     fn a_pair_of_prescribed_bodies_is_judged_on_the_stroke_whatever_its_closer() {
@@ -1327,7 +1326,7 @@ mod tests {
         assert!(got[0].2.starts_with("the drives move it past"), "{got:?}");
     }
 
-    /// The verifier's probe at attempt 2: a dog turning faster than the
+    /// A case tried in 1.23.1: a dog turning faster than the
     /// face's extent's window at the lug's radius (`acos(10 / 13.342)`,
     /// ±0.72 rad) in a sixteenth of the run steps from in front of the face
     /// to beyond its extent, behind its plane, between two stroke poses,
@@ -1337,8 +1336,8 @@ mod tests {
     /// the fixture at every speed from 4 to 24 rad/s in half steps, over the
     /// fixture's 1.2 s and over 3 s, nothing is found, and the pose is where
     /// the face has turned to the lug's angle about x (mod a turn), within
-    /// `STOP_PAST` at the lug's radius, the core inside the extent.  At
-    /// attempt 2 the check refused the clutch at t 0 at 14, 20.5 and 22
+    /// `STOP_PAST` at the lug's radius, the core inside the extent.  A walk
+    /// without the sub-steps refused the clutch at t 0 at 14, 20.5 and 22
     /// rad/s over 1.2 s and at 9.5, 11, 16.5 and up over 3 s.
     #[test]
     fn a_dog_that_sweeps_past_between_two_poses_is_judged_where_it_closes() {
@@ -1370,7 +1369,7 @@ mod tests {
         }
     }
 
-    /// The jump alone (the verifier's minor note 2 at attempt 2): the Gear's
+    /// The jump alone (tried in 1.23.1): the Gear's
     /// table turns the face from 0.15 rad short of the lug's angle about x
     /// to 0.15 rad past it in the same interval (0.075 s to 0.15 s, one
     /// sub-step) as the Shifter's carries the lug from 9 mm beside the
@@ -1434,7 +1433,7 @@ mod tests {
         assert_eq!(judged(&sc, &st), []);
     }
 
-    /// The stroke pose's REFUSE (the verifier's minor note 3 at attempt 1):
+    /// The stroke pose's REFUSE (1.23.1):
     /// the fixture `contact/dog_carried_away`, the minimal's lug a cylinder
     /// of 0.5 mm about x whose arc (0.6 rad either side of +y) faces away
     /// from the dog where the stroke closes the gap, is refused at that pose
@@ -1575,7 +1574,7 @@ mod tests {
     /// tilted to cross the shelf inside both faces.  Since 1.24.0 the step
     /// solves #23's four pads as one patch and hands #29's can from the shelf
     /// to the plate, both of which run, so neither minimal is warned (the
-    /// owner's rule since 1.24.0: a finding that predicts a stop the step no
+    /// rule since 1.24.0: a finding that predicts a stop the step no
     /// longer makes is a wrong one); the coplanar rule still warns of the sets the
     /// step leaves apart, held here by #23's fourth pad raised off the others'
     /// plane by half `COPLANAR_OFFSET`.  Since 1.27.0 the step hands the can
@@ -1873,7 +1872,7 @@ mod tests {
     /// millimetre, meeting, parted by `STOP_PAST`; the plate raised and lowered by half of
     /// it and lowered 3.955e-10 m; turned either way by half the patch's parallel tolerance),
     /// and each it stops (parted by ten and a hundred `STOP_PAST`) is warned, by the same
-    /// region.  Gaps between (2 to 6 micrometres ran in 1.27.0's record, 7 stopped) are warned
+    /// region.  Gaps between (in 1.27.0, 2 to 6 micrometres ran, 7 stopped) are warned
     /// too: the rule's line is the resolution, its WARN a "may".
     #[test]
     fn the_handover_rule_warns_where_the_ladder_case_stops_and_not_where_it_runs() {

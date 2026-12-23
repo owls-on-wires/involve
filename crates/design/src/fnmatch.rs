@@ -1,8 +1,8 @@
-//! Shell-style patterns (Python's `fnmatch.fnmatchcase`), what a scene's
-//! `acknowledged` entries are: `*` any run of characters (`/` included),
-//! `?` any one, `[abc]` / `[a-z]` one of a set, `[!abc]` one not in it; a
-//! `[` with no closing `]` is a literal `[`.  Case-sensitive, matched
-//! against the whole of `class:region`.
+//! Shell-style patterns (`fnmatch`'s, as the format's first writer matched
+//! them), what a scene's `acknowledged` entries are: `*` any run of
+//! characters (`/` included), `?` any one, `[abc]` / `[a-z]` one of a set,
+//! `[!abc]` one not in it; a `[` with no closing `]` is a literal `[`.
+//! Case-sensitive, matched against the whole of `class:region`.
 
 /// Whether `text` matches `pattern` (the whole of it).
 #[must_use]

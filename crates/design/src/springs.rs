@@ -25,7 +25,7 @@
 //!
 //! A joint spring (1.14.0: a `springs[]` entry naming a
 //! `joint`) has no length: its travel is its `max_deflection` from its rest
-//! (the owner's ruling 9 (a)), rad on a hinge and m on a slide or a screw.
+//! (`min_length` and `max_length` are refused on it), rad on a hinge and m on a slide or a screw.
 //! It is judged as the point spring is, by [`joints`]: its deflection
 //! `q - q0` at rest and at every pose of the stroke, by the run's own rule
 //! ([`involve_monitors::route::joint_beyond_travel`], NaN beyond), so the

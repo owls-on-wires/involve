@@ -1,9 +1,9 @@
-//! `pin_load` (1.17.0; goal-v1.17.0's item 5, `.external` rung
-//! 1.17.0's derivation, section 7): each joint's pin against the load across
-//! it, at rest and at each pose of the stroke.
+//! `pin_load` (1.17.0): each joint's pin against the load across it, at
+//! rest and at each pose of the stroke.
 //!
 //! A joint whose `joints[]` entry declares a `pin` with a
-//! `break_load` (the owner's rulings 3 (a) and 4 (a)) is judged; its limit is
+//! `break_load` (one `pin` object, its `break_load` and `safety_factor`
+//! mirroring a cord's) is judged; its limit is
 //! `break_load / safety_factor`, as a cord's overload limit is.  The load is
 //! the quasi-static reaction's part across the joint's free direction: a
 //! hinge's radial load `|R - (R . a) a|` (a its world axis), a slide's load
@@ -32,7 +32,7 @@
 //! (`docs/outputs.md`).
 //!
 //! REFUSE when the load is past the limit, WARN when it is past
-//! [`PIN_LOAD_SHARE`] of it (the owner's ruling 3 (a)): a pin loaded past
+//! [`PIN_LOAD_SHARE`] of it: a pin loaded past
 //! half its rated load has no margin left for the dynamics the check does not
 //! see.  Region `body B/pin`, the finding at the pose of the largest load.
 
@@ -44,7 +44,7 @@ use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, mm};
 
 /// The share of a pin's limit, `break_load / safety_factor`, past which its
-/// load is warned (the owner's ruling 3 (a), 1.17.0): half, the cords'
+/// load is warned (1.17.0): half, the cords'
 /// "working load" convention of a rated load over two.
 pub const PIN_LOAD_SHARE: f64 = 0.5;
 
@@ -312,7 +312,7 @@ mod tests {
     /// Two links in a chain on horizontal hinges (1.17.0): at rest the
     /// shoulder carries both weights, the elbow the fore link's, each
     /// across its axis, as statics says (`chain_reactions`' (m1 + m2) g at
-    /// rest, 1.17.0-derive section 7); a load on the fore link adds to both,
+    /// rest); a load on the fore link adds to both,
     /// and a load along the axes is no pin's.
     #[test]
     fn the_quasi_static_reactions_are_the_carried_weights_and_loads() {

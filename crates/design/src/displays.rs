@@ -1,12 +1,12 @@
-//! The display fields a solver field contradicts (1.23.0's item
-//! 2): the scene's drawing fields (1.23.0: a coupling's teeth and the
-//! pitch radii beside a typed ratio, a screw's thread `diameter`, a pin's
-//! `diameter`) are read by no solver, check or output, but a maker reads
-//! the drawing, and a drawn gear of the wrong teeth or a thread drawn
-//! inside its own mean radius is a typo the scene's numbers already show.
-//! Each is judged from the scene alone, before any stroke is posed, as the
-//! spring's sizes are (1.7.0), in the class of its element, each its own
-//! region, and each only where the fields it compares are both given:
+//! The display fields a solver field contradicts (1.23.0): the scene's
+//! drawing fields (a coupling's teeth and the pitch radii beside a typed
+//! ratio, a screw's thread `diameter`, a pin's `diameter`) are read by no
+//! solver, check or output, but a maker reads the drawing, and a drawn gear
+//! of the wrong teeth or a thread drawn inside its own mean radius is a
+//! typo the scene's numbers already show.  Each is judged from the scene
+//! alone, before any stroke is posed, as the spring's sizes are (1.7.0), in
+//! the class of its element, each its own region, and each only where the
+//! fields it compares are both given:
 //!
 //! - **WARN** `coupling N: teeth`: `teeth_a` and `teeth_b` beside a typed
 //!   `ratio` whose size is not `teeth_a / teeth_b` within [`DISPLAY_FIT`].
@@ -22,11 +22,11 @@
 //!   / z_b` within [`DISPLAY_FIT`].  Crossed axes (a worm, a bevel) are not
 //!   judged: a worm's pitch radius is not its starts' module.
 //! - **WARN** `coupling N: pitch radii`: both pitch radii drawn beside a
-//!   typed `ratio` (ruling Q2 (a): the ratio rules the solver, the radii are
-//!   drawn) on two hinges on parallel axes, `r_a / r_b` not `|ratio|`
-//!   within [`DISPLAY_FIT`].
-//! - **WARN** `screw N: diameter`: a screw's thread `diameter` (its
-//!   `joints[]` entry's, ruling Q7 (a)) at or under twice its mean
+//!   typed `ratio` (the ratio rules the solver, the radii are drawn: the
+//!   scene may give both since 1.23.0) on two hinges on parallel axes,
+//!   `r_a / r_b` not `|ratio|` within [`DISPLAY_FIT`].
+//! - **WARN** `screw N: diameter`: a screw's thread `diameter` (on its
+//!   `joints[]` entry) at or under twice its mean
 //!   `radius`: the thread's outer diameter cannot be inside its mean one.
 //! - **WARN** `pin N: diameter`: a loop pin's `diameter` (`pins[]`)
 //!   against the `pin`'s `radius` of the joint it is the pin of, where both
@@ -35,7 +35,7 @@
 //!   pin's point (within `PIN_GAP`'s top, the loop's own closure
 //!   tolerance), one pin through three parts; `|d - 2 r|` over
 //!   [`DISPLAY_FIT`] of `2 r`.
-//! - **WARN** `body NAME: shape` (1.23.0, goal-v1.23.0's item 5,
+//! - **WARN** `body NAME: shape` (1.23.0,
 //!   class `plausible`): a body's `shape` beside its given `mass` and
 //!   `inertia`, a diagonal of the inertia more than
 //!   [`SHAPE_INERTIA_FACTOR`] times off the solid's of that mass either way
@@ -67,18 +67,18 @@ pub const DISPLAY_FIT: f64 = 0.005;
 
 /// How far a body's given inertia may be from its `shape`'s solid inertia
 /// of the same mass, as a factor either way, before the design check WARNs
-/// (1.23.0, the owner's ruling of 2026-12-10: 2).  A drawn
-/// shape is the part's envelope, not its mass distribution.  A hollow shell
-/// (a tube, a box's walls) sits within a factor of 2 of the solid that
-/// bounds it and is not warned: a thin-walled tube's `m r^2` about its axis
-/// is exactly twice the solid cylinder's `m r^2 / 2`, a shell's extreme.  A
-/// part whose mass sits at its envelope's corners or near its centre can be
-/// warned though it is real: a frame of four corner posts in a cube is 3
-/// times the solid's about the posts' axis, a dense core of 2/5 the drawn
-/// radius 0.16 times it (1.23.0's attempt 2, its verifier's defect 1,
-/// `the_shape_margin_holds_shells_and_warns_frames_and_cores`); the WARN
-/// asks the maker to look, and a frame or core drawn as its envelope is
-/// acknowledged (an `acknowledged` pattern on `plausible:body NAME: shape`).
+/// (1.23.0): 2.  A drawn shape is the part's envelope, not its mass
+/// distribution.  A hollow shell (a tube, a box's walls) sits within a
+/// factor of 2 of the solid that bounds it and is not warned: a thin-walled
+/// tube's `m r^2` about its axis is exactly twice the solid cylinder's
+/// `m r^2 / 2`, a shell's extreme.  A part whose mass sits at its envelope's
+/// corners or near its centre can be warned though it is real: a frame of
+/// four corner posts in a cube is 3 times the solid's about the posts'
+/// axis, a dense core of 2/5 the drawn radius 0.16 times it (found in
+/// 1.23.0, held by `the_shape_margin_holds_shells_and_warns_frames_and_cores`);
+/// the WARN asks the maker to look, and a frame or core drawn as its
+/// envelope is acknowledged (an `acknowledged` pattern on
+/// `plausible:body NAME: shape`).
 /// A unit slip (millimetres for metres is 10^6 on an inertia, grams for
 /// kilograms 10^3) or a part drawn at the wrong size lands far outside.
 /// Not a value of `involve limits --json`, so `docs/model.md` quotes it
@@ -521,7 +521,7 @@ mod tests {
 
     /// No display fixture is a `*.json` file (see `SCENE`): one would fail
     /// the scene crate's ground-rule-2 guard for a reason this test names.
-    /// 1.23.0's first attempt wrote them as `scene.json` and that guard failed
+    /// Fixtures first written as `scene.json` (1.23.0) failed that guard in
     /// the fast tier.
     #[test]
     fn no_display_fixture_is_a_json_scene() {
@@ -661,7 +661,7 @@ mod tests {
         );
     }
 
-    /// What the shape WARN compares (1.27.0, GitHub #44's item 10, triage 0050, the page's
+    /// What the shape WARN compares (1.27.0, GitHub #44, triage 0050, the page's
     /// sentence): the given inertia's diagonal alone, against the solid's about its own centre
     /// turned by the offset's rotation.  A box's own inertia given about its centre with a
     /// `com` half a metre off and the shape's offset moved there is not warned (the centre
@@ -697,7 +697,7 @@ mod tests {
         assert!(warned("[0, 0, 0]", &diag(3.0)));
     }
 
-    /// The margin's claim (1.23.0's attempt 2, its verifier's defect 1):
+    /// The margin's claim (found in 1.23.0):
     /// a hollow shell is within [`SHAPE_INERTIA_FACTOR`] of its solid on
     /// every axis and not warned, while a frame of four corner posts in a
     /// cube and a dense core inside a wider cylinder are past it and
@@ -744,7 +744,7 @@ mod tests {
         );
     }
 
-    /// No solver reads a body's `shape` (1.23.0's pass line): the
+    /// No solver reads a body's `shape` (required since 1.23.0): the
     /// counterweight lid's ladder run with the warned fixture's box and
     /// without it gives the same frames, poses and tendon arrays, value for
     /// value, and the meta beside them (both read as the ladder's file, so

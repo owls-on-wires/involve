@@ -3,8 +3,8 @@
 //! findings that REFUSE or WARN, each naming where, why and, where the rule
 //! can say it, the change that would clear it.
 //!
-//! The classes, their rules, thresholds and reasons are 1.0.0's "1.0.0
-//! scope" entry; each module states its own:
+//! The classes, their rules, thresholds and reasons were set in 1.0.0 and
+//! have grown since; each module states its own:
 //!
 //! - [`clearance`]: `cord_clearance`, every straight span of every route
 //!   against every body's mesh, at rest and along the stroke;
@@ -23,8 +23,8 @@
 //!   drives are;
 //! - [`screws`]: `screw` (1.14.0), each screw's thread
 //!   self-locking: a WARN where no drive turns it, a note where one does;
-//! - [`displays`]: the display fields a solver field contradicts (rung
-//!   1.23.0), each a WARN in its element's class: a coupling's teeth
+//! - [`displays`]: the display fields a solver field contradicts
+//!   (1.23.0), each a WARN in its element's class: a coupling's teeth
 //!   against its ratio, its teeth against its pitch radii (one module), the
 //!   pitch radii drawn beside a ratio against it, a screw's thread
 //!   `diameter` at or under twice its radius, a loop pin's `diameter`
@@ -122,7 +122,7 @@ impl Level {
     }
 }
 
-/// A finding's class (1.0.0's scope, one rule set each).
+/// A finding's class (one rule set each).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Class {
     /// A cord's span too near a part.
@@ -141,8 +141,8 @@ pub enum Class {
     /// miss; since 1.15.0 a contact the same, or whose patches
     /// miss, or a line contact a joint tilts.
     Stop,
-    /// A spring beyond its travel at rest or along the stroke (1.6.0,
-    /// 1.6.0); since 1.20.0 a force law, a spring's sibling: a
+    /// A spring beyond its travel at rest or along the stroke (1.6.0);
+    /// since 1.20.0 a force law, a spring's sibling: a
     /// magnet that does not alone hold its part at rest, a bumper laid
     /// compressed without `preload` (`forces`).
     Spring,
@@ -153,37 +153,34 @@ pub enum Class {
     /// self-locks against its own drive (1.12.0).
     Coupling,
     /// A pin or slot the drives leave open at a pose: an over-constrained
-    /// table, or a drive past the loop's reach (1.13.0).  Rung
-    /// 1.23.1's WARN for one laid open beside a law held at gap 0 (1.23.1,
-    /// GitHub #25) was retired at 1.24.0, whose step runs it.
+    /// table, or a drive past the loop's reach (1.13.0).  The
+    /// WARN for one laid open beside a law held at gap 0 (1.23.1,
+    /// GitHub #25) was retired in 1.24.0, whose step runs it.
     Pin,
-    /// A closed loop at a dead point as its drives move it (1.13.0,
-    /// 1.13.0).  1.23.1's WARN for one laid at a dead point with a
-    /// friction row on the loop (1.23.1, GitHub #22) was retired at rung
+    /// A closed loop at a dead point as its drives move it (1.13.0).
+    /// The WARN for one laid at a dead point with a
+    /// friction row on the loop (1.23.1, GitHub #22) was retired in
     /// 1.24.0, whose determined-row rule runs it rigidly.
     Singular,
-    /// A screw that self-locks with no drive to turn it (1.14.0,
-    /// 1.14.0).
+    /// A screw that self-locks with no drive to turn it (1.14.0).
     Screw,
     /// A law whose face its drive pushes up past the jam angle, whose
     /// follower lifts off along the stroke, or whose spline overshoots its
     /// rows (1.16.0).
     Law,
     /// A pin whose load across it, at rest or along the stroke, is past its
-    /// `break_load / safety_factor`, or past `PIN_LOAD_SHARE` of it (rung
+    /// `break_load / safety_factor`, or past `PIN_LOAD_SHARE` of it (since
     /// 1.17.0).
     PinLoad,
     /// A belt (a closed cord) whose grip at rest cannot carry its motor's
-    /// torque, or carries it within its `safety_factor` (1.18.0,
-    /// 1.18.0).
+    /// torque, or carries it within its `safety_factor` (1.18.0).
     Belt,
     /// A free body of the tendon mode that no cord, spring, force law,
-    /// stop, contact, pin or slot reaches: nothing is on it (rung
+    /// stop, contact, pin or slot reaches: nothing is on it (since
     /// 1.19.0; the force laws counted since 1.23.1).
     FreeBody,
     /// Two bodies' meshes overlapping at rest or at a pose of the stroke,
-    /// no contact, stop, law, pin or slot naming the pair (2.0.0,
-    /// 2.0.0).
+    /// no contact, stop, law, pin or slot naming the pair (2.0.0).
     Interference,
     /// A mass, inertia, stiffness, strength or friction out of range.
     Plausible,
@@ -245,7 +242,7 @@ impl Class {
     }
 }
 
-/// The `noted` of a row the check notes itself ([`Finding::note`], rung
+/// The `noted` of a row the check notes itself ([`Finding::note`], since
 /// 2.0.0): read after "acknowledged: " where a run's summary prints a
 /// NOTED row, so it says who noted it and what it does not do.
 pub const SELF_NOTED: &str = "by the check itself: a note, never a warning or a refusal";
@@ -326,8 +323,8 @@ impl Finding {
         self
     }
 
-    /// The same finding noted by the check itself (2.0.0's
-    /// item 5): a NOTED row as an `acknowledged` pattern makes one, counted
+    /// The same finding noted by the check itself (since
+    /// 2.0.0): a NOTED row as an `acknowledged` pattern makes one, counted
     /// in `noted`, never a warning or a refusal, its `noted` the sentence
     /// [`SELF_NOTED`].  A pattern that matches it still puts its own reason
     /// there.
@@ -602,7 +599,7 @@ pub fn queries(meshes: &[Option<Mesh>]) -> Vec<Option<MeshQuery>> {
         .collect()
 }
 
-/// The design check of `scene`: every class of 1.0.0's scope, at
+/// The design check of `scene`: every class, at
 /// rest and along the stroke, the scene's `acknowledged` patterns applied.
 ///
 /// # Errors
@@ -648,8 +645,8 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
             stops::check(scene, &st, &mut found);
             // the contacts, in the stop's class (1.15.0): nothing for a scene without one
             contacts::check(scene, &st, &mut found);
-            // the configurations of several contacts the rigid step cannot settle (1.23.1,
-            // 1.23.1's item 7): friction faces, coplanar contacts and a handover across a gap
+            // the configurations of several contacts the rigid step cannot settle (1.23.1):
+            // friction faces, coplanar contacts and a handover across a gap
             // (narrowed at 1.27.0), at the lay
             contacts::several(scene, &st, &mut found);
             // a screw loaded through a contact past its thread's Painleve bound with the load's
@@ -681,11 +678,11 @@ pub fn design_check(scene: &Scene) -> Result<Report, CheckError> {
                 .filter(|m| *m > 0.0)
                 .unwrap_or(clearance::TOUCH_TOL);
             clearance::check(&st, &meshes, tol, &mut found);
-            // a cord touching nothing and a force law's point off its part (2.0.0's
-            // item 5): NOTED rows, at the clearance class's touch tolerance and on its hierarchies
+            // a cord touching nothing and a force law's point off its part (since
+            // 2.0.0): NOTED rows, at the clearance class's touch tolerance and on its hierarchies
             clearance::touching_nothing(scene, &st, &meshes, tol, &mut found);
             forces::points(&st, &meshes, tol, &mut found);
-            // two bodies' meshes overlapping (2.0.0's item 5), at the clearance
+            // two bodies' meshes overlapping (since 2.0.0), at the clearance
             // class's touch tolerance and on its hierarchies
             interference::check(scene, &st, &meshes, tol, &mut found);
         }
@@ -747,7 +744,7 @@ pub fn at_mm(p: [f64; 3]) -> String {
 mod tests {
     use super::{CLASSES, Class, Finding, Findings, Level};
 
-    /// 2.0.0 (2.0.0's item 3): the design check of a scene with no cord
+    /// Since 2.0.0 the design check of a scene with no cord
     /// (the ladder's two `cordless_*` cases, one with `cords` empty,
     /// one with it left out) poses its stroke and judges it, and has no
     /// row of a cord's classes: the routes' rows run over no cord.
@@ -788,8 +785,8 @@ mod tests {
     /// `docs/outputs.md` lists the classes an events.csv carries in a
     /// refusal by the design check, as `Class::name` writes them, in
     /// `CLASSES`' order.  1.9.0 and 1.12.0 each added their class to that list
-    /// by hand, and 1.13.0's `pin` and `singular` were missed until its verify
-    /// (attempt 1's defect): this holds the list to the enum, so a class
+    /// by hand, and 1.13.0's `pin` and `singular` were missed until a review
+    /// found them: this holds the list to the enum, so a class
     /// added without its line fails here (1.13.0).
     #[test]
     fn outputs_md_lists_every_class_in_order() {
@@ -803,9 +800,9 @@ mod tests {
             .split(',')
             .map(|w| w.trim().trim_matches('`'))
             .collect();
-        // 2.0.0 added `interference`, and docs/outputs.md was not among its paths: the class
+        // 2.0.0 added `interference` without its line in docs/outputs.md: the class
         // is held out of the comparison until the page lists it, and the moment it does this
-        // fails, so the exemption goes with the line that adds it (the rung's report, deferred)
+        // fails, so the exemption goes with the line that adds it
         let pending = [Class::Interference.name()];
         assert!(
             !listed.iter().any(|l| pending.contains(l)),
@@ -819,7 +816,7 @@ mod tests {
         assert_eq!(listed, names, "docs/outputs.md's design classes");
     }
 
-    /// 2.0.0 (2.0.0's item 5): the three rows the check notes itself,
+    /// Since 2.0.0, the three rows the check notes itself,
     /// their words held here, each on its fixture under `tests/design/noted/`
     /// (`make.py` there) beside its clean peer: a NOTED row of its class and
     /// region with exactly these words, never a warning or a refusal, and no

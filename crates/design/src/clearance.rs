@@ -1,6 +1,6 @@
 //! `cord_clearance`: every straight span of every route against every
-//! body's mesh, at rest and at each pose of the stroke (1.0.0's
-//! scope, class 1).
+//! body's mesh, at rest and at each pose of the stroke (class 1
+//! of 1.0.0's check).
 //!
 //! A span is taken into each body's own frame by the body's pose (`(P -
 //! p) R`, as `route_through_body` takes it) and compared with the mesh
@@ -23,7 +23,7 @@
 //!   centre line nearer than its radius r) or runs inside it, WARN when it
 //!   passes within r + [`CORD_CLEARANCE`].
 //!
-//! **A cord touching nothing** (2.0.0's item 5): a NOTED row
+//! **A cord touching nothing** (2.0.0): a NOTED row
 //! (`crate::Finding::note`), `<cord>/touches nothing` ([`TOUCHES_NOTHING`]),
 //! for a cord every node of which is on a fixed body and, at rest, outside
 //! every body's mesh by more than the touch tolerance (a wrap's or a drum's
@@ -48,7 +48,7 @@ use involve_scene::{Kind, Scene};
 use crate::stroke::Stroke;
 use crate::{Class, Finding, Findings, Level, at_mm, mm};
 
-/// The NOTED row's reason for a cord touching nothing (module doc; rung
+/// The NOTED row's reason for a cord touching nothing (module doc;
 /// 2.0.0).
 pub const TOUCHES_NOTHING: &str = "every node is on a fixed body and outside every mesh: the \
                                    cord pulls nothing and touches no part";

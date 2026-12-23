@@ -9,7 +9,7 @@
 //! `spring` refuses a spring beyond its travel.
 //!
 //! Its slack is noted, not refused: a sleeve whose path is shorter than its
-//! relaxed length mid-stroke bunches by design (goal-v1.9.0's sheath, slack
+//! relaxed length mid-stroke bunches by design (1.9.0's sheath, slack
 //! over about half its stroke), so the report says where the judged poses
 //! find it slack and how deep, and a run's `twist_slack` event says when.
 //!
@@ -23,14 +23,14 @@
 //! the scene's drives (`crate::stroke`): a slack spell or a stretch between
 //! two judged poses is the run's to find.
 //!
-//! A sleeve (1.10.0, goal-v1.10.0's item 5: a cord of twisted segments
+//! A sleeve (1.10.0: a cord of twisted segments
 //! over runners on a `cylinder` guide) is judged segment by segment as
 //! above, each against its own `max_stretch`, its region `cable/segment
 //! j`, and two things more are reported, as notes:
 //!
 //! - **its pressure profile** at rest and at each judged pose: each
 //!   runner's normal force on the core, `N_k = T_{k-1} th_{k-1} + T_k
-//!   th_k`, `th = r phi^2 / (2 P)` (1.10.0 §4, `involve_tendon::runner`), at
+//!   th_k`, `th = r phi^2 / (2 P)` (`involve_tendon::runner`), at
 //!   its place along the guide, and each end's half segment's;
 //! - **the friction it adds** to each node a `bears_on` names: `mu N`, mu
 //!   the node's own capstan coefficient (the friction table's for its cord
@@ -588,7 +588,7 @@ mod tests {
 
     /// A ladder case's scene (`tests/cases/<case>/scene.json`), its text
     /// edited by `edit`, and its stroke.  The text `edit` gets is the
-    /// scene on one line (`json.dumps`'s defaults), each object `{"key":
+    /// scene on one line (`DumpOptions::compact`), each object `{"key":
     /// value, ...}`: 2.0.0 wrote the cases a field to a line.
     fn ladder(case: &str, edit: impl Fn(String) -> String) -> crate::stroke::Stroke {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -609,7 +609,7 @@ mod tests {
     /// 10 mm core, turns `n_j`, laid at 25 N (`EA` 500 N), its tip retreating
     /// by its table.  At rest each segment carries 25 N on its helix `P_j =
     /// sqrt(0.1^2 + (r 2 pi n_j)^2)` and runner k's normal force is
-    /// `25 (th_{k-1} + th_k)`, `th = r phi^2 / (2 P)` (1.10.0 §4) - and the
+    /// `25 (th_{k-1} + th_k)`, `th = r phi^2 / (2 P)` - and the
     /// solver's own at its lay (`runner_f`, the run's frame 0).  At each
     /// judged pose the runners stand as laid, so only the last segment's
     /// reach moves, to 0.1 m plus the tip's coordinate there, its tension

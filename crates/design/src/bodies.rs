@@ -1,11 +1,11 @@
-//! `plausible` and `units` (1.0.0's scope, classes 8 and 9): the
+//! `plausible` and `units` (classes 8 and 9 of 1.0.0's check): the
 //! numbers a scene states, each against a documented range.  Every finding
 //! here is a WARN: a number outside its range may be right (a lead weight,
 //! a rubber cord), but more often it is a slip - a unit, a digit, a field
 //! from another part.
 //!
 //! Each range's reason is at its constant.  The scene's reader has already
-//! refused what cannot be computed with (1.0.0's `validate::LIMITS`: a NaN, a
+//! refused what cannot be computed with (`validate::LIMITS`: a NaN, a
 //! negative mass, a kilometre); these ranges are the narrower ones of a
 //! maker's mechanism.
 
