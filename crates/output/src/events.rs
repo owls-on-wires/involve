@@ -1,8 +1,7 @@
-//! events.csv and summary.md (the Python engine's `involve/monitors.py`'s
-//! `write_events_csv` and `write_summary`), and a refused start's pair
-//! (`check.write_refusal`).
+//! events.csv and summary.md, and a refused start's pair, laid out as the
+//! formats' first writer laid them out.
 //!
-//! events.csv is Python's `csv.writer` with its defaults: fields joined by
+//! events.csv is CSV with minimal quoting (the `excel` dialect): fields joined by
 //! commas, a field quoted (`"`, a quote doubled) when it holds a comma, a
 //! quote, a carriage return or a newline, every row ended by `\r\n`.  Its
 //! columns are `time` (`%.6f` s), `kind` (the monitor), `where` (cable and
@@ -15,8 +14,8 @@ use std::path::Path;
 
 use involve_monitors::Event;
 
-/// One CSV field as `csv.writer` (`QUOTE_MINIMAL`, the `excel` dialect)
-/// writes it.
+/// One CSV field, quoted only where it must be (`QUOTE_MINIMAL` in the
+/// `excel` dialect).
 fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\r', '\n']) {
         format!("\"{}\"", s.replace('"', "\"\""))
@@ -124,7 +123,7 @@ pub enum RefusedBy {
     /// The start checks: the note the reference set's refusals carry, to
     /// the byte (`(check.py / design.py)`, the frozen format's words).
     StartChecks,
-    /// Involve's own design check (rung V.7).
+    /// Involve's own design check (1.0.0).
     DesignCheck,
 }
 

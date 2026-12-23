@@ -42,7 +42,7 @@ const GROWTH_AXIS_MAX_DIGITS: usize = 21;
 /// numpy.lib.format's `ARRAY_ALIGN`.
 const ARRAY_ALIGN: usize = 64;
 
-/// Python's repr of a shape tuple: `()`, `(3,)`, `(3, 4)`.
+/// The header's shape, written as a tuple literal: `()`, `(3,)`, `(3, 4)`.
 fn shape_repr(shape: &[usize]) -> String {
     match shape.len() {
         0 => "()".into(),

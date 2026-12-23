@@ -1,5 +1,5 @@
 //! The address space a run will need, reckoned before any mesh is read
-//! (rung AL.12, 1.26.0's item 5; the owner's Q4 (a)): `involve run` and
+//! (1.26.0): `involve run` and
 //! `involve check` compare it with the process's address-space limit
 //! (`ulimit -v`, read from `/proc/self/limits` on Linux) and refuse by name
 //! a run the limit would end half-way.  Past the limit an allocation
@@ -12,12 +12,12 @@
 //!
 //! - [`ADDRESS_FLOOR`]: what the process maps before a scene's meshes, its
 //!   program, its libraries, its threads' stacks and its allocator's
-//!   arenas, measured as the peak at the first step of a tiny scene (rung
-//!   AL.11's measurement, the owner's Q4);
+//!   arenas, measured as the peak at the first step of a tiny scene
+//!   (measured in 1.26.0);
 //! - each facet at [`FACET_ADDRESS_RUN`] when the start checks are not
 //!   made (`--no-check`), or at [`FACET_ADDRESS_CHECKS`] when they are:
 //!   the checks' guide judgment holds more a facet than the run's tree
-//!   (AL.11's note 1: 1,462 B of heap at its peak against the tree's 429)
+//!   (1,462 B of heap at its peak against the tree's 429, measured in 1.26.0)
 //!   and address space more than heap (a growing buffer's doubling, the
 //!   allocator's free blocks), so the slope is measured in address space.
 //!
@@ -25,15 +25,15 @@
 //!   [`SAMPLE_ADDRESS`] ([`guide_samples`]): a guide's judgement holds its
 //!   samples whatever the mesh's size, so a small mesh under a large guide
 //!   (10,481,905 samples on 24 facets: 1.7 GB) is reckoned by its samples,
-//!   not its facets (attempt 2's verifier's question 2, which found it
-//!   aborting 134 under a limit the facets alone called enough).
+//!   not its facets (a facet-only reckoning was found to let such a scene
+//!   abort 134 under a limit the facets alone called enough).
 //!
 //! Both facet slopes come from [`ADDRESS_MEASURED`], the least `ulimit -v`
 //! the scale ladder's mesh family ran under at two sizes, with the checks
 //! and without, and the sample's from [`SAMPLES_MEASURED`]; the frames are
 //! not counted here (`--max-memory` bounds them, [`crate::estimate`]).
 
-/// What the process maps before a scene's meshes (bytes): AL.11's
+/// What the process maps before a scene's meshes (bytes): the
 /// measured `VmPeak` at the first step of `tests/golden/T1/stop` (146,304 kB
 /// on the release binary at 16d670e3, 149,796 kB on the development
 /// build), rounded up to whole MiB over the larger: `147 << 20`.  It is far
@@ -43,7 +43,7 @@
 /// on one family stand for other meshes.
 pub const ADDRESS_FLOOR: u64 = 147 << 20;
 
-/// The measurement the slopes are derived from (rung AL.12, the release
+/// The measurement the slopes are derived from (1.26.0, the release
 /// binary at 16d670e3 on Linux): for the scale ladder's mesh family
 /// (`scalegen mesh N 0.01`), N facets and the least `ulimit -v` (KiB) a run
 /// of it passed under, bisected to 256 KiB: with the start checks, and
@@ -70,8 +70,8 @@ pub const FACET_ADDRESS_CHECKS: u64 = slope(1);
 /// heap's 429 (the mesh cap's figure).
 pub const FACET_ADDRESS_RUN: u64 = slope(2);
 
-/// The heap a facet takes at the start checks' peak (bytes; AL.11's
-/// note 1, carried to `involve limits` at rung AL.12): DHAT's peak over the
+/// The heap a facet takes at the start checks' peak (bytes; measured
+/// and made an `involve limits` key in 1.26.0): DHAT's peak over the
 /// scale ladder's mesh family with the checks, 389,818,272 B at 262,144
 /// facets and 102,360,987 B at 65,536, a slope of
 /// `(389,818,272 - 102,360,987) / 196,608`.  The run's tree holds
@@ -81,8 +81,8 @@ pub const FACET_ADDRESS_RUN: u64 = slope(2);
 /// during `involve check`.
 pub const FACET_HEAP_CHECKS: u64 = (389_818_272 - 102_360_987) / 196_608;
 
-/// The measurement the sample's slope is derived from (rung AL.12's third
-/// attempt, the release binary at 022fa55d on Linux): `tests/golden/T1/stop`
+/// The measurement the sample's slope is derived from (1.26.0, the
+/// release binary at 022fa55d on Linux): `tests/golden/T1/stop`
 /// (24 facets, its two meshes) with a cylinder guide added off its mesh,
 /// radius 0.075 m over -0.25 to 0.25 m and radius 0.15 m over -0.5 to
 /// 0.5 m, the guide's samples (its first pass alone: the judgement's

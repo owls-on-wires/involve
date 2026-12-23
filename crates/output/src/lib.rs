@@ -1,5 +1,5 @@
-//! The files a run writes, in the formats the Python engine writes, so
-//! that Python's tests, the viewer and mk2's tools read them unchanged:
+//! The files a run writes, in the formats fixed before 1.0.0, so that the
+//! readers made for them (the viewer and mk2's tools) read them unchanged:
 //! `trajectory.npz` (version 1) and `tendon.npz` (NumPy's npz: `.npy`
 //! arrays in a zip, written by an own `.npy` writer), `events.csv` and
 //! `summary.md`.
@@ -11,14 +11,15 @@
 //! - [`trajectory`]: trajectory.npz (format version 1);
 //! - [`events`]: events.csv, summary.md, and a refused start's pair;
 //! - [`estimate`]: the memory a run's frames and their writing will take,
-//!   reckoned before the first frame (rung V.4);
+//!   reckoned before the first frame (1.0.0);
 //! - [`address`]: the address space a run's meshes will need, against the
-//!   process's `ulimit -v` (rung AL.12).
+//!   process's `ulimit -v` (1.26.0).
 //!
-//! Status: rung R.3 wrote tendon.npz (its arrays and meta exactly as
-//! `run_tendon` writes them); rung R.5 adds trajectory.npz, events.csv and
-//! summary.md as `run_tendon` and `run.run` write them, each read back by
-//! Python's own readers in the rung's tests.  Rung V.4: `involve run`
+//! Status: since 0.2.0 it writes tendon.npz (its arrays and meta), and
+//! trajectory.npz, events.csv and summary.md, exactly as the formats' first
+//! writer did, each read back by that writer's own readers in that
+//! release's tests.
+//! Since 1.0.0 `involve run`
 //! writes each file through `involve_atomic` (a `.part`, fsynced, then
 //! renamed), and the npz writers take one array at a time.
 

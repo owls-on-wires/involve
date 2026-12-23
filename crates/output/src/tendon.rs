@@ -6,46 +6,45 @@
 //! `length`, `rest` (F x segments), `theta` (F x nodes), `wound` (F x
 //! drums), `drive` (F x nq), `stop_force`, `stop_gap` (F x stops),
 //! `friction` (F x friction rows), `energy` (F x 8) - the order and shapes
-//! `np.asarray(list_of_rows, float)` gives Python's.  A run with a spring
-//! (rung E.3, 1.6.0) adds, after them, [`SPRING_FIELDS`]: `spring_force`
+//! of the frames' rows stacked as float64.  A run with a spring (1.6.0)
+//! adds, after them, [`SPRING_FIELDS`]: `spring_force`
 //! and `spring_length` (F x springs), its columns named by the meta's
 //! `springs`; a run without one writes exactly the fields above, byte for
 //! byte as before (no golden run has a spring).  A run with a twisted
-//! segment (rung J.4, 1.9.0) adds, after those, [`TWIST_FIELDS`]:
+//! segment (1.9.0) adds, after those, [`TWIST_FIELDS`]:
 //! `twist_angle` and `twist_length` (F x twisted segments), its columns
 //! named by the meta's `twists`; a run without one writes neither (no
-//! golden run has a twist).  A run with a runner (rung K.6, 1.10.0) adds,
+//! golden run has a twist).  A run with a runner (1.10.0) adds,
 //! after those, [`RUNNER_FIELDS`]: `runner_z`, `runner_friction` and
 //! `runner_normal` (F x runners), its columns named by the meta's
 //! `runners`; a run without one writes none of them (no golden run has a
-//! runner).  A run with a coupling (rung U.5, 1.12.0's item 4) adds, after
+//! runner).  A run with a coupling (1.12.0) adds, after
 //! those, [`COUPLING_FIELDS`]: `coupling_force`, `coupling_d` and
 //! `coupling_loss` (F x couplings), its columns named by the meta's
 //! `couplings`; a run without one writes none of them (no golden run has a
-//! coupling).  A run with a pin or a slot (rung W.3, goal-v1.13.0's item 5)
+//! coupling).  A run with a pin or a slot (1.13.0)
 //! adds, after those, [`PIN_FIELDS`]: `pin_force` (F x 3 loops), its column
 //! triples named by the meta's `pins` then `slots`; a run without one
-//! writes none (no golden run has a pin).  After it (rung W.4), a run with a
+//! writes none (no golden run has a pin).  After it, a run with a
 //! pin writes `pin_reaction` (F x 2 pins) and a run with a slot
 //! `slot_reaction` (F x slots), [`REACTION_FIELDS`]: the reactions'
 //! components along each loop's normals, which the meta's `pins` and
-//! `slots` give with their names.  After them (rung X.5, goal-v1.14.0's
-//! item 5), a run with a screw writes [`SCREW_FIELDS`], `screw_turn` and
+//! `slots` give with their names.  After them (1.14.0), a run with a
+//! screw writes [`SCREW_FIELDS`], `screw_turn` and
 //! `screw_torque` (F x screws, named by the meta's `screws`), and a run
 //! with a joint spring [`JOINT_SPRING_FIELDS`], `joint_spring_moment` and
 //! `joint_spring_q` (F x joint springs, named by the meta's
-//! `joint_springs`; the owner's ruling 8 (a): arrays of their own, so
+//! `joint_springs`; arrays of their own, so
 //! `spring_force` and `meta.springs` stay the point springs'); a run
 //! without one writes none of them (no golden run has either).  After
-//! every one of those (rung AA.3, goal-v1.17.0's item 5), a run whose
-//! scene has a body in a chain or a joint with a pin (the owner's ruling 5
-//! (a)) writes [`JOINT_REACTION_FIELDS`], `reaction_force` and
+//! every one of those (1.17.0), a run whose scene has a body in a chain or
+//! a joint with a pin writes [`JOINT_REACTION_FIELDS`], `reaction_force` and
 //! `reaction_moment` (F x bodies x 3, every body named by the meta's
 //! `reactions`); a run with neither writes none (no golden run has either).
-//! After those (rung AD.4, 1.20.0), a run with a force law writes
+//! After those (1.20.0), a run with a force law writes
 //! [`FORCE_FIELDS`], `force_law_force` and `force_law_length` (F x force
-//! laws, named by the meta's last key, `forces`, each its name and kind;
-//! named so at rung AD.5, goal-v1.20.0's item 4); a run without one writes
+//! laws, named by the meta's last key, `forces`, each its name and kind);
+//! a run without one writes
 //! neither (no golden run has a force law).
 
 use std::io::{Seek, Write};
@@ -77,18 +76,18 @@ pub const FIELDS: [&str; 15] = [
     "energy",
 ];
 
-/// The springs' arrays (rung E.3), after [`FIELDS`], written only when the
+/// The springs' arrays (1.6.0), after [`FIELDS`], written only when the
 /// run has a spring: each spring's force (N, positive stretched) and its
 /// length (m), a column a spring in the scene's order.
 pub const SPRING_FIELDS: [&str; 2] = ["spring_force", "spring_length"];
 
-/// The twisted segments' arrays (rung J.4, 1.9.0), after [`SPRING_FIELDS`]
+/// The twisted segments' arrays (1.9.0), after [`SPRING_FIELDS`]
 /// where those are written, and written only when the run has a twisted
 /// segment: each one's twist angle (rad) and its helix's length (m), a
 /// column a twisted segment in the model's cable order (`meta.twists`).
 pub const TWIST_FIELDS: [&str; 2] = ["twist_angle", "twist_length"];
 
-/// The runners' arrays (rung K.6, 1.10.0's item 5), after
+/// The runners' arrays (1.10.0), after
 /// [`TWIST_FIELDS`], written only when the run has a runner: each runner's
 /// place along its guide's axis from the guide's point (m), its friction
 /// force along the axis (N, the surface's on the runner) and its normal
@@ -96,7 +95,7 @@ pub const TWIST_FIELDS: [&str; 2] = ["twist_angle", "twist_length"];
 /// (`meta.runners`, `cord:k:body:guide`).
 pub const RUNNER_FIELDS: [&str; 3] = ["runner_z", "runner_friction", "runner_normal"];
 
-/// The couplings' arrays (rung U.5, goal-v1.12.0's item 4), after
+/// The couplings' arrays (1.12.0), after
 /// [`RUNNER_FIELDS`], written only when the run has a coupling: each
 /// coupling's multiplier lam (N on a slide b, N m on a hinge b: the force
 /// or torque its mesh holds b by), its relative coordinate d = `q_b` - rho
@@ -105,14 +104,14 @@ pub const RUNNER_FIELDS: [&str; 3] = ["runner_z", "runner_friction", "runner_nor
 /// coupling in the scene's order (`meta.couplings`, each its `name`).
 pub const COUPLING_FIELDS: [&str; 3] = ["coupling_force", "coupling_d", "coupling_loss"];
 
-/// The pins' and slots' array (rung W.3, goal-v1.13.0's item 5), after
+/// The pins' and slots' array (1.13.0), after
 /// [`COUPLING_FIELDS`], written only when the run has a pin or a slot: the
 /// world force (N) each loop's multipliers put on its `body_a`, three
 /// columns a loop (x, y, z), its negative on `body_b`, in the model's order
 /// (`meta.pins` then `meta.slots`, each entry its `name`).
 pub const PIN_FIELDS: [&str; 1] = ["pin_force"];
 
-/// The reactions' arrays (rung W.4, goal-v1.13.0's item 5), after
+/// The reactions' arrays (1.13.0), after
 /// [`PIN_FIELDS`]: `pin_reaction` (F x 2 pins: two columns a pin, side by
 /// side, as `pin_force` has three a loop; every tendon array is a row a
 /// frame, and the readers, the ladders' harness among them, take one or two
@@ -126,7 +125,7 @@ pub const PIN_FIELDS: [&str; 1] = ["pin_force"];
 /// their sum along the normals.
 pub const REACTION_FIELDS: [&str; 2] = ["pin_reaction", "slot_reaction"];
 
-/// The screws' arrays (rung X.5, goal-v1.14.0's item 5), after
+/// The screws' arrays (1.14.0), after
 /// [`REACTION_FIELDS`], written only when the run has a screw: each
 /// screw's turn about its axis since the lay (rad, its travel times s 2 pi
 /// / p) and its thread's friction torque about the axis (N m, the friction
@@ -135,7 +134,7 @@ pub const REACTION_FIELDS: [&str; 2] = ["pin_reaction", "slot_reaction"];
 /// `involve_tendon::run::screw_frame`).
 pub const SCREW_FIELDS: [&str; 2] = ["screw_turn", "screw_torque"];
 
-/// The joint springs' arrays (rung X.5), after [`SCREW_FIELDS`], written
+/// The joint springs' arrays (1.14.0), after [`SCREW_FIELDS`], written
 /// only when the run has a joint spring: each one's moment or force M = k
 /// (q - q0) + c dq/dt (N m on a hinge, N on a slide or a screw) and its
 /// body's coordinate q (rad or m), a column a joint spring in the scene's
@@ -143,17 +142,16 @@ pub const SCREW_FIELDS: [&str; 2] = ["screw_turn", "screw_torque"];
 /// `involve_tendon::run::joint_spring_frame`).
 pub const JOINT_SPRING_FIELDS: [&str; 2] = ["joint_spring_moment", "joint_spring_q"];
 
-/// The contacts' arrays (rung Y.3, 1.15.0; goal-v1.15.0's item 4), after
+/// The contacts' arrays (1.15.0), after
 /// [`JOINT_SPRING_FIELDS`], written only when the run has a contact: each
 /// contact's normal force (N, never negative) and its gap (m, positive
-/// open), F x contacts, then (rung Y.4, the owner's ruling 3 (a)) its
+/// open), F x contacts, then its
 /// friction force on body a (N) and its drawn contact point (m), each a
-/// world vector, F x contacts x 3 (rung Y.6: three dimensions, a frame's
-/// contact's vector its last axis, as the pass line of goal-v1.15.0's item
-/// 4 states it; Y.4 wrote them F x 3 contacts, the same numbers in the same
-/// order); the scene's order (`meta.contacts`, each its `name`;
-/// `involve_tendon::run::contact_frame`).  The normal force is
-/// `contact_normal` since rung Y.6 (Y.3 named it `contact_force`; no
+/// world vector, F x contacts x 3 (three dimensions, a frame's contact's
+/// vector its last axis; an earlier 1.15.0 build wrote them F x 3 contacts,
+/// the same numbers in the same order); the scene's order (`meta.contacts`,
+/// each its `name`; `involve_tendon::run::contact_frame`).  The normal force
+/// is `contact_normal` (an earlier 1.15.0 build named it `contact_force`; no
 /// release carried that name), the runners' `runner_normal`'s word.
 pub const CONTACT_FIELDS: [&str; 4] = [
     "contact_normal",
@@ -162,13 +160,12 @@ pub const CONTACT_FIELDS: [&str; 4] = [
     "contact_point",
 ];
 
-/// The laws' arrays (rung Z.3, 1.16.0; goal-v1.16.0's item 1, the force
-/// the cases read pulled forward from item 4), after [`CONTACT_FIELDS`],
+/// The laws' arrays (1.16.0), after [`CONTACT_FIELDS`],
 /// written only when the run has a law: each law's generalised force on
 /// body b's coordinate (`Q_b = s (l_0 + l_1)`, b's unit, N or N m) and on
 /// body a's (`Q_a`, the reaction through the table's slope, a's unit), F x
 /// laws, the scene's order (`meta.laws`, each its `name`;
-/// `involve_tendon::run::law_frame`); rung Z.4 adds its gap (`law_gap`,
+/// `involve_tendon::run::law_frame`), then its gap (`law_gap`,
 /// b's unit, positive off the table) and its opens and closes counted at
 /// the steps up to each frame (`law_opens`, `law_closes`: the follower's
 /// lift-offs and landings, the pawl's clicks; the same at any output rate).
@@ -180,8 +177,7 @@ pub const LAW_FIELDS: [&str; 5] = [
     "law_closes",
 ];
 
-/// A law's friction (rung Z.4; rung Z.5, goal-v1.16.0's item 4: "and
-/// `law_friction` where a law has a `mu`"), after [`LAW_FIELDS`], written
+/// A law's friction (1.16.0), after [`LAW_FIELDS`], written
 /// only when one of the run's laws has friction (a `point` and a `mu` above
 /// 0, its own or the friction table's: `Law::mu`): each law's friction force
 /// (N along the slip's tangent on b, Coulomb's at the law's `point`; 0 for a
@@ -190,10 +186,9 @@ pub const LAW_FIELDS: [&str; 5] = [
 /// none, as one without a law writes no `law_force`.
 pub const LAW_FRICTION_FIELDS: [&str; 1] = ["law_friction"];
 
-/// The joints' reactions (rung AA.3, 1.17.0; goal-v1.17.0's items 1 and
-/// 5), after every array above, written only for a run whose scene has a
-/// body in a chain or a joint with a pin (the owner's ruling 5 (a),
-/// `involve_tendon::Model::reacting`): each body's force (N) and moment
+/// The joints' reactions (1.17.0), after every array above, written only
+/// for a run whose scene has a body in a chain or a joint with a pin
+/// (`involve_tendon::Model::reacting`): each body's force (N) and moment
 /// about its joint's point (N m) its parent, or the world, exerts on it
 /// through its joint, after each accepted step from the leaves of each
 /// chain inward (`involve_tendon::run::joint_reaction_frame`), world
@@ -201,20 +196,20 @@ pub const LAW_FRICTION_FIELDS: [&str; 1] = ["law_friction"];
 /// each its name; at frame 0 the statics at the scene's pose).
 pub const JOINT_REACTION_FIELDS: [&str; 2] = ["reaction_force", "reaction_moment"];
 
-/// The force laws' arrays (rung AD.4, 1.20.0; goal-v1.20.0's item 4's
-/// columns, pulled forward for the ladder's `bumper_settle`), after every
+/// The force laws' arrays (1.20.0, written first for the ladder's
+/// `bumper_settle`), after every
 /// array above, the joints' reactions included, written only when the run
 /// has a force law (`tendons.forces[]`): each one's force P (N, positive a
 /// pull: a magnet's; a damper's positive while it lengthens; a bumper's
 /// push negative, never positive) and its length L (m, the distance between
 /// its two points, a magnet's gap), F x force laws, the scene's order
 /// (`meta.forces`, each its `name` and `kind`; `involve_tendon::run::force_frame`).
-/// Rung AD.5 named them as goal-v1.20.0's item 4 does, the element then the
-/// quantity, as [`SPRING_FIELDS`] are (AD.4 wrote `force_law` and
-/// `force_length`, read by nothing outside the tests it changed with them).
+/// They are named the element then the quantity, as [`SPRING_FIELDS`] are
+/// (an earlier 1.20.0 build wrote `force_law` and `force_length`, read by
+/// nothing outside the tests changed with them).
 pub const FORCE_FIELDS: [&str; 2] = ["force_law_force", "force_law_length"];
 
-/// Whether a run writes [`LAW_FRICTION_FIELDS`] (rung Z.5): one of its
+/// Whether a run writes [`LAW_FRICTION_FIELDS`] (1.16.0): one of its
 /// laws has friction.
 #[must_use]
 pub fn has_law_friction(run: &Run) -> bool {
@@ -222,8 +217,7 @@ pub fn has_law_friction(run: &Run) -> bool {
 }
 
 /// Writes one array a frame's row of `rows` gives (`row(frame, k)`), F x
-/// its width, under `k` (rung X.5: the screws' and the joint springs'
-/// blocks).
+/// its width, under `k` (the screws' and the joint springs' blocks, 1.14.0).
 fn add_rows<W: Write + Seek, T>(
     z: &mut NpzWriter<W>,
     k: &str,
@@ -235,8 +229,8 @@ fn add_rows<W: Write + Seek, T>(
 
 /// Writes one array a frame's row of `rows` gives, its row cut into blocks
 /// of `each` numbers: F x (width / each) x `each`, or F x width where
-/// `each` is 1 (rung Y.6: a contact's friction and point, a world vector a
-/// contact).  The bytes of the data are [`add_rows`]'s; only the header's
+/// `each` is 1 (a contact's friction and point, a world vector a contact,
+/// 1.15.0).  The bytes of the data are [`add_rows`]'s; only the header's
 /// shape differs.
 fn add_blocks<W: Write + Seek, T>(
     z: &mut NpzWriter<W>,
@@ -258,10 +252,10 @@ fn add_blocks<W: Write + Seek, T>(
     z.add(k, &Array::F64 { shape, data: &data })
 }
 
-/// The screws' arrays and the joint springs' (rung X.5), after the
+/// The screws' arrays and the joint springs' (1.14.0), after the
 /// reactions, each only where the run has one (`Run::screws`,
-/// `Run::joint_springs`), then the contacts' (rung Y.3), the laws' (rung
-/// Z.3) and the joints' reactions (rung AA.3) likewise: every other run's
+/// `Run::joint_springs`), then the contacts' (1.15.0), the laws' (1.16.0)
+/// and the joints' reactions (1.17.0) likewise: every other run's
 /// bytes hold.
 fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Result<()> {
     if !run.screws.is_empty() {
@@ -288,7 +282,7 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
             add_rows(z, LAW_FRICTION_FIELDS[0], &run.laws, |f| &f.friction)?;
         }
     }
-    // the joints' reactions (rung AA.3) last, only where the run computed them
+    // the joints' reactions (1.17.0) last, only where the run computed them
     // (`Run::joint_reactions`): every other run's bytes hold
     if !run.joint_reactions.is_empty() {
         add_blocks(z, JOINT_REACTION_FIELDS[0], &run.joint_reactions, 3, |f| {
@@ -298,7 +292,7 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
             &f.moment
         })?;
     }
-    // the force laws (rung AD.4) after them, only where the run has one (`Run::forces`): every
+    // the force laws (1.20.0) after them, only where the run has one (`Run::forces`): every
     // other run's bytes hold
     if !run.forces.is_empty() {
         add_rows(z, FORCE_FIELDS[0], &run.forces, |f| &f.force)?;
@@ -307,7 +301,7 @@ fn write_joints<W: Write + Seek>(z: &mut NpzWriter<W>, run: &Run) -> std::io::Re
     Ok(())
 }
 
-/// A coupling array at one frame (rung U.5): `k` one of
+/// A coupling array at one frame (1.12.0): `k` one of
 /// [`COUPLING_FIELDS`].
 fn coupling_field<'a>(cf: &'a CouplingFrame, k: &str) -> &'a [f64] {
     match k {
@@ -317,7 +311,7 @@ fn coupling_field<'a>(cf: &'a CouplingFrame, k: &str) -> &'a [f64] {
     }
 }
 
-/// A runner array at one frame (rung K.6): `k` one of [`RUNNER_FIELDS`].
+/// A runner array at one frame (1.10.0): `k` one of [`RUNNER_FIELDS`].
 fn runner_field<'a>(rf: &'a RunnerFrame, k: &str) -> &'a [f64] {
     match k {
         "runner_z" => &rf.z,
@@ -354,7 +348,7 @@ fn field(ts: &TState, k: &str) -> Vec<f64> {
     }
 }
 
-/// A twisted segment's array at one frame (rung J.4): `k` one of
+/// A twisted segment's array at one frame (1.9.0): `k` one of
 /// [`TWIST_FIELDS`].
 fn twist_field(tw: &TwistFrame, k: &str) -> Vec<f64> {
     if k == TWIST_FIELDS[0] {
@@ -376,7 +370,7 @@ pub fn write_tendon_npz(path: &Path, run: &Run) -> std::io::Result<()> {
 }
 
 /// Writes `run`'s tendon.npz to `w`, one field at a time: each is gathered
-/// from the frames just before it is written (rung V.4; the bytes are
+/// from the frames just before it is written (1.0.0; the bytes are
 /// those of gathering them all first).
 ///
 /// # Errors
@@ -387,7 +381,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
     let nfr = run.frames.len();
     let mut z = NpzWriter::new(w);
     z.add("meta", &Array::Str(&meta))?;
-    // the springs' arrays only where there are springs (rung E.3): every other run's bytes hold
+    // the springs' arrays only where there are springs (1.6.0): every other run's bytes hold
     let springs: &[&str] = if run.solver.model.springs.is_empty() {
         &[]
     } else {
@@ -413,7 +407,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
         };
         z.add(k, &Array::F64 { shape, data: &data })?;
     }
-    // the twisted segments' arrays (rung J.4) only where the run has one (its frames gathered
+    // the twisted segments' arrays (1.9.0) only where the run has one (its frames gathered
     // them, `Run::twists`): every other run's bytes hold
     if !run.twists.is_empty() {
         for k in TWIST_FIELDS {
@@ -426,7 +420,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
-    // the runners' arrays (rung K.6) only where the run has one (`Run::runners`): every other
+    // the runners' arrays (1.10.0) only where the run has one (`Run::runners`): every other
     // run's bytes hold
     if !run.runners.is_empty() {
         for k in RUNNER_FIELDS {
@@ -439,7 +433,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
-    // the couplings' arrays (rung U.5) only where the run has one (`Run::couplings`): every
+    // the couplings' arrays (1.12.0) only where the run has one (`Run::couplings`): every
     // other run's bytes hold
     if !run.couplings.is_empty() {
         for k in COUPLING_FIELDS {
@@ -452,7 +446,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
-    // the pins' and slots' array (rung W.3) only where the run has one (`Run::pins`): every
+    // the pins' and slots' array (1.13.0) only where the run has one (`Run::pins`): every
     // other run's bytes hold
     if !run.pins.is_empty() {
         for k in PIN_FIELDS {
@@ -465,7 +459,7 @@ pub fn write_tendon<W: Write + Seek>(w: W, run: &Run) -> std::io::Result<W> {
             z.add(k, &Array::F64 { shape, data: &data })?;
         }
     }
-    // the reactions (rung W.4) after it: the loop block split at its pins' rows, each array only
+    // the reactions (1.13.0) after it: the loop block split at its pins' rows, each array only
     // where the run has one of its kind, so a run with a pin and no slot writes no empty
     // `slot_reaction`
     if !run.reactions.is_empty() {
@@ -504,8 +498,8 @@ pub struct RouteNotes<'a> {
     pub worst: &'a std::collections::BTreeMap<(String, usize, String), f64>,
 }
 
-/// summary.md's line for a run of a scene with no cord (rung AN.4, 2.0.0's
-/// item 3): tendon.npz's cord tables are then written with no column, and
+/// summary.md's line for a run of a scene with no cord (2.0.0):
+/// tendon.npz's cord tables are then written with no column, and
 /// this says why they are empty.
 pub const NO_CORDS: &str = "no cords (the scene has none; tendon.npz's cord tables are empty)";
 
@@ -513,7 +507,7 @@ pub const NO_CORDS: &str = "no cords (the scene has none; tendon.npz's cord tabl
 /// words): the scene, the span checks and their time, the steps, halvings,
 /// Newton iterations and frames, the wall time, the energy accounts, each
 /// span's deepest reach into a body, the error that stopped the run, and
-/// (rung V.4) the interrupt or cap that stopped it: `stopped: interrupted
+/// (1.0.0) the interrupt or cap that stopped it: `stopped: interrupted
 /// at t = ...`.
 #[must_use]
 pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
@@ -547,16 +541,16 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
                 .join(", ")
         ),
     ];
-    // a scene with no cord (rung AN.4, 2.0.0's item 3): said, after the energy line so every
+    // a scene with no cord (2.0.0): said, after the energy line so every
     // line placed by index above keeps its place, and only then, so a run with a cord (every
     // golden run) writes the lines it always did
     if sol.model.cables.is_empty() {
         notes.push(NO_CORDS.to_string());
     }
-    // steps accepted at float64's floor (rung M.4a; since rung S.3 at the halving's floor or on a
-    // step a damped cord's stiffness sets, and since rung H.3 in a step the rescue solved at any
-    // depth, so the line no longer says "at the smallest step size"): said only when there were any, so a run with none (every golden run) writes the
-    // lines it always did
+    // steps accepted at float64's floor (1.2.0; since 1.3.0 at the halving's floor or on a
+    // step a damped cord's stiffness sets, and since 1.7.2 in a step the rescue solved at any
+    // depth, so the line no longer says "at the smallest step size"): said only when there were
+    // any, so a run with none (every golden run) writes the lines it always did
     if c.at_floor > 0 {
         notes.insert(
             3,
@@ -569,26 +563,26 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
             ),
         );
     }
-    // steps split at the instant a damped segment came taut (rung P.1, 1.3.1's item 1):
+    // steps split at the instant a damped segment came taut (1.3.1):
     // said only when there were any, after the floor's line, so a run with none writes the lines
     // it always did
-    // (rung Z.3) or at a law's crest (`Counters::law_splits`, part of `splits`): said apart, in
+    // (1.16.0) or at a law's crest (`Counters::law_splits`, part of `splits`): said apart, in
     // a line of its own words where every split was a law's, and the two counts where both kinds
     // split a run; a run without a law's split writes the line it always did
     if c.splits > 0 {
         let at = if c.at_floor > 0 { 4 } else { 3 };
         notes.insert(at, split_note(c.splits, c.law_splits, c.border_splits));
     }
-    // steps the rescue solved (rung G.3, issue 0001: at the halving's floor, and since rung H.3 above
+    // steps the rescue solved (1.7.1, issue 0001: at the halving's floor, and since 1.7.2 above
     // it while a rescue that solved has the run armed), and how many of those its third pass did
-    // (G.3b): said only when there were any (rung H.2, closing 1.7.1's known
+    // (1.7.1): said only when there were any (1.7.2, closing 1.7.1's known
     // limit "summary.md and the run's line on stdout do not count the rescues"), after the floor's
     // and the split's lines, so a run with none (every golden run) writes the lines it always did
     if c.rescued > 0 {
         let at = 3 + usize::from(c.at_floor > 0) + usize::from(c.splits > 0);
         notes.insert(at, rescue_note(c.rescued, c.smoothed));
     }
-    // steps the regularized fallback solved (rung AI.4, 1.24.0's item 2: counted, shown, never
+    // steps the regularized fallback solved (1.24.0: counted, shown, never
     // silent): their count with the transition velocity, and the run's largest creep with its
     // row (`involve_tendon::solver::SoftLog`), said only when there were any, after the
     // rescue's line, so a run with none (every golden run) writes the lines it always did
@@ -606,7 +600,7 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     if let Some(err) = &run.error {
         notes.push(format!("ABORTED at t = {:.6} s: {err}", sol.t));
     }
-    // a run stopped from outside (rung V.4): an interrupt or a cap, and
+    // a run stopped from outside (1.0.0): an interrupt or a cap, and
     // where its frames end (the last output frame before it)
     if let Some(st) = &run.stopped {
         notes.push(format!(
@@ -619,11 +613,11 @@ pub fn run_notes(run: &Run, route: &RouteNotes, wall: f64) -> Vec<String> {
     notes
 }
 
-/// The fallbacks' lines of summary.md (rung AI.9 took them out of [`run_notes`]: its own
-/// line made that too long), each at `after` and on: the regularized steps' two (rung AI.4),
-/// the coplanar patch's (rung AI.8), the border's let-go line (rung AI.9), the steps on a
-/// thread's push of the step before (rung AM.10) and the lossy coupling's (rung U.5), each
-/// said only when there were any.
+/// The fallbacks' lines of summary.md (taken out of [`run_notes`] in 1.24.0: their own
+/// lines made that too long), each at `after` and on: the regularized steps' two, the
+/// coplanar patch's and the border's let-go line (1.24.0), the steps on a thread's push of
+/// the step before (1.27.0) and the lossy coupling's (1.12.0), each said only when there
+/// were any.
 fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     let c = &run.solver.counters;
     let soft = if c.regularized > 0 {
@@ -636,18 +630,18 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     } else {
         0
     };
-    // steps solved again for a coplanar patch (rung AI.8, the owner's ruling 3 on its second
-    // attempt: the patch's re-solves shown beside the other fallbacks', not only in
-    // telemetry): said only when there were any, after the regularized steps' lines, so a run
-    // with no patch (every golden run: none has a contact) writes the lines it always did
+    // steps solved again for a coplanar patch (1.24.0: the patch's re-solves shown beside
+    // the other fallbacks', not only in telemetry): said only when there were any, after the
+    // regularized steps' lines, so a run with no patch (every golden run: none has a
+    // contact) writes the lines it always did
     let patch = if c.patch_releases + c.patch_splits > 0 {
         notes.insert(after + soft, patch_note(c.patch_releases, c.patch_splits));
         1
     } else {
         0
     };
-    // loaded points let go at their face's border (rung AI.9, the owner's ruling Q5 (a): how
-    // often each path was taken, the located crossing and the halving floor's whole step),
+    // loaded points let go at their face's border (1.24.0: how often each path was taken,
+    // the located crossing and the halving floor's whole step),
     // said only when there were any, after the patch's line, so a run that never lets one go
     // (every golden run: none has a contact) writes the lines it always did
     let border = if c.border_crossings + c.border_floor_releases > 0 {
@@ -659,8 +653,8 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     } else {
         0
     };
-    // steps solved on a screw's thread reading its contacts' push of the step before (rung
-    // AM.10, attempt 5: the halving floor's last try, `Solver::lag_push`, recorded where the
+    // steps solved on a screw's thread reading its contacts' push of the step before
+    // (1.27.0: the halving floor's last try, `Solver::lag_push`, recorded where the
     // other fallbacks are, not only on stdout and in telemetry): said only when there were
     // any, after the border's line, so a run that never takes it (every golden run: none has
     // a contact on a screw) writes the lines it always did
@@ -674,10 +668,10 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
         0
     };
     // steps whose couplings' loss was booked at the step's end force over the whole step, the
-    // solver having halved or split it (rung U.5, `involve_tendon::run::LossBook`): said only
-    // when there were any, after the rescue's line (since rung AI.4 after the regularized
-    // steps' two, since rung AI.8 after the patch's, since rung AM.10 after the lagged
-    // push's), so a run with none writes the lines it always did
+    // solver having halved or split it (1.12.0, `involve_tendon::run::LossBook`): said only
+    // when there were any, after the rescue's line (since 1.24.0 after the regularized
+    // steps' two and the patch's, since 1.27.0 after the lagged push's), so a run with none
+    // writes the lines it always did
     if run.loss_split > 0 {
         notes.insert(
             after + soft + patch + border + lagged,
@@ -691,10 +685,10 @@ fn fallback_notes(run: &Run, notes: &mut Vec<String>, after: usize) {
     }
 }
 
-/// summary.md's split line (rung P.1; rung Z.3: `law` of the `splits` a law's crest's,
-/// `Counters::law_splits`; rung AI.9: `border` of them a loaded point's face's border's,
+/// summary.md's split line (1.3.1; 1.16.0: `law` of the `splits` a law's crest's,
+/// `Counters::law_splits`; 1.24.0: `border` of them a loaded point's face's border's,
 /// `Counters::border_splits`): one kind's own words where every split was of that kind, so
-/// every run before Z.3 writes the line it did, and each kind's count where two or more split
+/// every run before 1.16.0 writes the line it did, and each kind's count where two or more split
 /// the run.
 fn split_note(splits: usize, law: usize, border: usize) -> String {
     let steps = format!("{splits} step{}", if splits == 1 { "" } else { "s" });
@@ -719,7 +713,7 @@ fn split_note(splits: usize, law: usize, border: usize) -> String {
     }
 }
 
-/// summary.md's line for the loaded points let go at their face's border (rung AI.9;
+/// summary.md's line for the loaded points let go at their face's border (1.24.0;
 /// `model.md`, "The gap and its normal"): at the crossing the split located
 /// (`Counters::border_crossings`) and over a whole step at the halving's floor, the crossing
 /// not located (`Counters::border_floor_releases`).
@@ -735,7 +729,7 @@ pub fn border_note(crossings: usize, releases: usize) -> String {
 }
 
 /// summary.md's line for the steps solved on a screw's thread reading its contacts' push of
-/// the step before (rung AM.10, attempt 5; `model.md`, the screw's section): at the halving's
+/// the step before (1.27.0; `model.md`, the screw's section): at the halving's
 /// floor, where the step with the push a column of its own, its rescue and its regularized
 /// step all failed (`Counters::push_lagged`), with the first such step's end, screw and
 /// contact (`Solver::push_lag_first`).
@@ -761,7 +755,7 @@ pub fn push_lag_note(n: usize, first: Option<&involve_tendon::solver::PushLagFir
     }
 }
 
-/// summary.md's line for a coplanar patch's steps solved again (rung AI.8; `model.md`,
+/// summary.md's line for a coplanar patch's steps solved again (1.24.0; `model.md`,
 /// "Coplanar contacts, one patch"): the solves again with a member the step carried past its
 /// face's border held open (`Counters::patch_releases`) and with each contact on its own rows
 /// (`Counters::patch_splits`, a patch that did not hold: a body tipping about an edge,
@@ -777,10 +771,10 @@ pub fn patch_note(releases: usize, splits: usize) -> String {
     )
 }
 
-/// summary.md's rescue line (rung H.2): the steps the rescue solved and, of
+/// summary.md's rescue line (1.7.2): the steps the rescue solved and, of
 /// those, the ones its third pass solved (`Counters::rescued`,
-/// `Counters::smoothed`).  Since rung H.3 it no longer says "at the
-/// halving's floor": a rescue that solved arms the run, and an armed run
+/// `Counters::smoothed`).  It does not say "at the halving's floor": a
+/// rescue that solved arms the run, and an armed run
 /// rescues above the floor too (`Counters::early`, part of `rescued`).
 #[must_use]
 pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
@@ -790,21 +784,21 @@ pub fn rescue_note(rescued: usize, smoothed: usize) -> String {
     )
 }
 
-/// summary.md's lines for the regularized fallback (rung AI.4, 1.24.0's item 2; rung AM.13,
+/// summary.md's lines for the regularized fallback (1.24.0; 1.27.0,
 /// GitHub #41, triage 0047), in this order:
 ///
 /// - the steps it solved (`Counters::regularized`) and the transition velocity at a row's
 ///   farthest point, `SOFT_CREEP / T` (each row's own is that over its lever), with what it
-///   comes from; since AM.13 the first step's end and the rigid attempt's worst row there
-///   (`SoftFirst::stalled`, booked since AI.4 and printed nowhere until 1.26.0);
+///   comes from; since 1.27.0 the first step's end and the rigid attempt's worst row there
+///   (`SoftFirst::stalled`, booked since 1.24.0 and printed nowhere until 1.26.0);
 /// - the run's largest creep (`SoftLog::largest`) and its row, beside the bound `SOFT_CREEP`,
 ///   or that no row crept;
-/// - (AM.13) where that creep passes `SOFT_CREEP`, a line saying so, by how many times, with
+/// - (1.27.0) where that creep passes `SOFT_CREEP`, a line saying so, by how many times, with
 ///   the row's largest load share while it crept, to six digits or as `1 - x` where those
 ///   round to one (the share `s` the bound is written in:
 ///   `SOFT_CREEP s / sqrt(1 - s^2)`, past the bound for `s` over `1/sqrt(2)`); 0047's control
 ///   printed a 0.00092 m creep beside its 1e-06 m bound and said nothing;
-/// - (AM.13) one line per softened row (`SoftLog::rows`, in the order first met): its
+/// - (1.27.0) one line per softened row (`SoftLog::rows`, in the order first met): its
 ///   regularized steps, its slip at its bound and its creep below it, so a row the fallback
 ///   took to its bound (0047's worm's loss row at each band catch) is named with what it did.
 #[must_use]
@@ -890,7 +884,7 @@ mod tests {
                           {"type": "end", "body": "Load", "point": [0, 0, 0]}]}],
      "scenario": {"duration": 0.01, "output_rate": 200.0}}"#;
 
-    /// The hang with a spring beside its cord (rung E.3): the load's point
+    /// The hang with a spring beside its cord (1.6.0): the load's point
     /// to the world 0.1 m below it, laid at a preload of 0.5 N.
     const SPRUNG: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed"},
@@ -916,7 +910,7 @@ mod tests {
         out
     }
 
-    /// Rung E.3's arrays: a run with a spring writes `spring_force` and
+    /// 1.6.0's arrays: a run with a spring writes `spring_force` and
     /// `spring_length` after the fifteen fields and names their columns in
     /// the meta's last key, `springs`; a run without one writes the fifteen
     /// alone and no `springs` key (the golden runs' bytes).  The frames
@@ -959,7 +953,7 @@ mod tests {
 
     /// A ring turned by an angle table over a slide hung on a cord twisted
     /// 3 turns at 5 mm about z (`twist_statics`'s cord and bodies), the
-    /// ring's table turning it -1 rad over the run (rung J.4).
+    /// ring's table turning it -1 rad over the run (1.9.0).
     const TWISTED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Ring", "kind": "hinge", "axis": [0, 0, 1], "mass": 0.05,
                  "inertia": [[1e-5, 0, 0], [0, 1e-5, 0], [0, 0, 1e-5]]},
@@ -972,7 +966,7 @@ mod tests {
      "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200},
      "solver": {"step": 0.0001}}"#;
 
-    /// Rung J.4's arrays: a run with a twisted segment writes
+    /// 1.9.0's arrays: a run with a twisted segment writes
     /// `twist_angle` and `twist_length` after the fifteen fields and names
     /// their columns in the meta's last key, `twists` (`cable:0`); a run
     /// without one writes neither and holds no twist frame (the spring's
@@ -1048,8 +1042,8 @@ mod tests {
         assert!(tendon_meta(&plain.solver).get("twists").is_none());
     }
 
-    /// The floor's line (rung M.4a, its words narrowed in M.4b to what the check proves, and in
-    /// S.3 to no step size, the acceptance now also on a damped cord's step at any depth): said
+    /// The floor's line (1.2.0, its words narrowed to what the check proves, and in 1.3.0 to
+    /// no step size, the acceptance now also on a damped cord's step at any depth): said
     /// only when a step was accepted there, after the step line, never claiming that no double
     /// is nearer the root.
     #[test]
@@ -1078,7 +1072,7 @@ mod tests {
         assert!(run_notes(&run, &route, 0.0)[3].starts_with("1 step accepted"));
     }
 
-    /// The split's line (rung P.1): said only when a step was split, after the floor's line.
+    /// The split's line (1.3.1): said only when a step was split, after the floor's line.
     #[test]
     fn the_split_line_is_said_only_when_a_step_was_split() {
         let sc = involve_scene::Scene::parse(HANG, None).unwrap();
@@ -1103,7 +1097,7 @@ mod tests {
         let notes = run_notes(&run, &route, 0.0);
         assert!(notes[3].starts_with("1 step accepted"), "{notes:?}");
         assert!(notes[4].starts_with("1 step split at"), "{notes:?}");
-        // (rung Z.3) a law's crest: its own words where every split was a law's, both counts where
+        // (1.16.0) a law's crest: its own words where every split was a law's, both counts where
         // both kinds split the run; one line either way
         run.solver.counters.at_floor = 0;
         run.solver.counters.splits = 2;
@@ -1122,7 +1116,7 @@ mod tests {
             "3 steps split: 1 at the instant a damped segment came taut, 2 at the instant a law's \
              follower reached a crest of its table (each counted once above)"
         );
-        // (rung AI.9) a loaded point's border: its own words alone, each count beside the others
+        // (1.24.0) a loaded point's border: its own words alone, each count beside the others
         run.solver.counters.splits = 1;
         run.solver.counters.law_splits = 0;
         run.solver.counters.border_splits = 1;
@@ -1143,7 +1137,7 @@ mod tests {
         );
     }
 
-    /// The border's let-go line (rung AI.9): said only when a loaded point was let go at its
+    /// The border's let-go line (1.24.0): said only when a loaded point was let go at its
     /// face's border, after the patch's line, each path's count in it.
     #[test]
     fn the_border_line_is_said_only_when_a_point_was_let_go() {
@@ -1177,7 +1171,7 @@ mod tests {
         );
     }
 
-    /// The lagged push's line (rung AM.10, attempt 5): said only when a step was solved on a
+    /// The lagged push's line (1.27.0): said only when a step was solved on a
     /// thread's push of the step before, after the border's line and before the lossy
     /// coupling's, with the first step's screw and contact.
     #[test]
@@ -1211,7 +1205,7 @@ mod tests {
              0.0509375 s, h = 1.5625e-05 s, screw Screw pushed by contact tip, rigid"
         );
         assert!(notes[5].contains("lossy coupling"), "{notes:?}");
-        // no contact named where none pushed a screw (rung AM.10, attempt 6)
+        // no contact named where none pushed a screw (1.27.0)
         let none = involve_tendon::solver::PushLagFirst {
             t: 0.0509375,
             h: 1.5625e-5,
@@ -1232,7 +1226,7 @@ mod tests {
         );
     }
 
-    /// The rescue's line (rung H.2): said only when a step was rescued, after
+    /// The rescue's line (1.7.2): said only when a step was rescued, after
     /// the floor's and the split's lines, with the third pass's share.
     #[test]
     fn the_rescue_line_is_said_only_when_a_step_was_rescued() {
@@ -1270,11 +1264,11 @@ mod tests {
         assert!(notes[6].starts_with("wall time"), "{notes:?}");
     }
 
-    /// The regularized fallback's lines (rung AI.4, 1.24.0's item 2; rung AM.13, GitHub #41):
+    /// The regularized fallback's lines (1.24.0; 1.27.0, GitHub #41):
     /// said only when a step was regularized, right after the rescue's line and before the
-    /// lossy coupling's; the count with `v_t = SOFT_CREEP / T` and (AM.13) the first step's
+    /// lossy coupling's; the count with `v_t = SOFT_CREEP / T` and (1.27.0) the first step's
     /// end and the rigid attempt's worst row, then the largest creep and its row, or none,
-    /// (AM.13) a line where that creep passes `SOFT_CREEP` with its row's load share, and one
+    /// (1.27.0) a line where that creep passes `SOFT_CREEP` with its row's load share, and one
     /// line per softened row with its steps, its slip at its bound and its creep below it.
     #[test]
     #[expect(
@@ -1426,9 +1420,9 @@ mod tests {
         );
     }
 
-    /// The coplanar patch's line (rung AI.8, the owner's ruling 3 on its second attempt): said
-    /// only when a patch's step was solved again, after the regularized steps' lines and
-    /// before the lossy coupling's; its count the two kinds' sum.
+    /// The coplanar patch's line (1.24.0): said only when a patch's step was solved again,
+    /// after the regularized steps' lines and before the lossy coupling's; its count the two
+    /// kinds' sum.
     #[test]
     fn the_patch_line_is_said_only_when_a_patch_step_was_solved_again() {
         let sc = involve_scene::Scene::parse(HANG, None).unwrap();
@@ -1470,7 +1464,7 @@ mod tests {
         );
     }
 
-    /// The couplings' split-step line (rung U.5): said only when a step
+    /// The couplings' split-step line (1.12.0): said only when a step
     /// with a lossy coupling was halved or split (`Run::loss_split`, the
     /// steps whose `coupling_loss` was booked at the step's end force),
     /// after the floor's, the split's and the rescue's lines, before the
@@ -1512,7 +1506,7 @@ mod tests {
     /// on r 4 mm, so `mu_eff` 0.2 >= tan(lambda) = p / (2 pi r) = 0.0796) at
     /// rest under its weight beside a lid on a torsion spring
     /// (`torsion_lid`'s, its damper off so its moment at a frame is k (q -
-    /// q0) alone), over a few frames (rung X.5).
+    /// q0) alone), over a few frames (1.14.0).
     const SCREWED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -1529,10 +1523,10 @@ mod tests {
      "scenario": {"gravity": [0, 0, -9.81], "duration": 0.02, "output_rate": 100},
      "solver": {"step": 0.0005}}"#;
 
-    /// Rung X.5's arrays: a run with a screw and a joint spring writes
+    /// 1.14.0's arrays: a run with a screw and a joint spring writes
     /// `screw_turn`, `screw_torque`, then `joint_spring_moment` and
-    /// `joint_spring_q`, after the fifteen fields (no `spring_force`: the
-    /// owner's ruling 8 (a)), named by the meta's last two keys, `screws`
+    /// `joint_spring_q`, after the fifteen fields (no `spring_force`: a
+    /// joint spring's arrays are its own), named by the meta's last two keys, `screws`
     /// (the body) and `joint_springs` (the spring's name), and no
     /// `springs` key; the plain runs' members are the spring test's above.
     /// The frames carry the laws, each number from the scene's: the turn is
@@ -1641,10 +1635,10 @@ mod tests {
         assert!((run.joint_springs[0].moment[0] + k * q0).abs() <= 1e-15);
     }
 
-    /// Rung Y.3's arrays: a run with a contact writes `contact_normal` (Y.3's
-    /// `contact_force`, renamed at rung Y.6) and `contact_gap` after the
-    /// fifteen fields, F x contacts, and rung Y.4's `contact_friction` and
-    /// `contact_point`, F x contacts x 3 since rung Y.6 (each frame's
+    /// 1.15.0's arrays: a run with a contact writes `contact_normal` (named
+    /// `contact_force` in an earlier 1.15.0 build) and `contact_gap` after the
+    /// fifteen fields, F x contacts, and `contact_friction` and
+    /// `contact_point`, F x contacts x 3 (each frame's
     /// contact's world vector its last axis: the headers' shapes are read
     /// here), named by the meta's last key, `contacts` (each its name).  The
     /// ladder's pin in its slot (`tests/cases/contact_pin_slot`), its
@@ -1679,7 +1673,7 @@ mod tests {
                 "contact_point"
             ]
         );
-        // each array's header shape (the members deflated, as np.savez_compressed's): F x 1 for
+        // each array's header shape (the members deflated): F x 1 for
         // the two scalars, F x 1 x 3 for the two vectors (one contact)
         let nf = run.frames.len();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
@@ -1710,7 +1704,7 @@ mod tests {
         }
     }
 
-    /// Rung AA.3's arrays and the owner's ruling 5 (a): the hang with a
+    /// 1.17.0's arrays, written only for a scene with a chained body or a pin: the hang with a
     /// design check's pin on its slide (a radius, no `mu`: the joint as it
     /// was) writes every member the plain hang writes, each to the byte but
     /// the meta, then `reaction_force` and `reaction_moment` (F x 2 x 3, both
@@ -1719,8 +1713,8 @@ mod tests {
     /// run gains the arrays and the key and nothing else.  The load's
     /// reaction along its slide's axis is its drive and friction, none, to
     /// `newton_tol` after every step (a slide's column is constant, so the
-    /// projection identity holds on a coordinate in no chain too: AA.0's
-    /// section 3.3); at frame 0, the statics, it is the load's weight and
+    /// projection identity holds on a coordinate in no chain too, as derived
+    /// in 1.17.0); at frame 0, the statics, it is the load's weight and
     /// the cord's laid pull, reversed.
     #[test]
     fn a_pinned_run_adds_its_reactions_and_no_member_moves() {
@@ -1787,7 +1781,7 @@ mod tests {
     }
 
     /// A shaft on a cylindrical joint (a turn and a travel along z) and a bob on a ball under
-    /// it, hung on a cord, both of more than one coordinate (rung AC.7).
+    /// it, hung on a cord, both of more than one coordinate (1.19.0).
     const JOINTED: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed"},
                 {"name": "Shaft", "kind": "cylindrical", "axis": [0, 0, 1], "mass": 0.1,
@@ -1800,7 +1794,7 @@ mod tests {
                           {"type": "end", "body": "Shaft", "point": [0, 0, 0]}]}],
      "scenario": {"gravity": [0, 0, -9.81], "duration": 0.01, "output_rate": 200.0}}"#;
 
-    /// Rung AC.7's meta: a run with a body of more than one coordinate writes the arrays a run
+    /// 1.19.0's meta: a run with a body of more than one coordinate writes the arrays a run
     /// of one-coordinate bodies writes (no new array: `q`, `v` and `drive` hold its n columns)
     /// and `meta.coords` right after `dofs`, one `body:coordinate` a column, parallel to
     /// `dofs`, which names the body once a column; a run without one writes no `coords`, so
@@ -1817,7 +1811,7 @@ mod tests {
         let (plain, run) = run_of(HANG);
         assert!(tendon_meta(&run.solver).get("coords").is_none());
         let (jointed, run) = run_of(JOINTED);
-        // no array of its own: the chain's reactions (rung AA.3, 1.17.0, a run with a body on
+        // no array of its own: the chain's reactions (1.17.0, a run with a body on
         // a parent: the ball's on the shaft) after the fifteen, as any chain writes them
         assert_eq!(jointed[..plain.len()], plain[..], "no new array");
         assert_eq!(

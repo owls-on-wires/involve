@@ -14,13 +14,13 @@ workspace = true
 involve-scene.workspace = true
 involve-tendon.workspace = true
 involve-monitors.workspace = true
-# The run's files written whole or not at all (rung V.4).
+# The run's files written whole or not at all (1.0.0).
 involve-atomic.workspace = true
-# npz is a zip of .npy members, deflated (np.savez_compressed).  phase R's
-# crate table; the R.0 decision: deflate through miniz_oxide only - flate2's
-# default backend, `rust_backend` - and none of zip's other codecs (bzip2,
-# zstd, lzma: C code or weight for formats NumPy never writes), no AES, no
-# `time` (a member is dated 1980-01-01, as numpy's zipfile dates it, so the
-# file is the same bytes run to run).
+# npz is a zip of .npy members, deflated (the compressed npz).  Deflate goes
+# through miniz_oxide only (decided in 0.2.0) - flate2's default backend,
+# `rust_backend` - and none of zip's other codecs (bzip2, zstd, lzma: C code
+# or weight for formats an npz never holds), no AES, no `time` (a member is
+# dated 1980-01-01, the earliest date a zip holds, so the file is the same
+# bytes run to run).
 zip = { version = "=9.5.0", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

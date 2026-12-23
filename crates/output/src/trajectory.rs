@@ -1,5 +1,5 @@
-//! trajectory.npz, format version 1 (the Python engine's `involve/trajectory.py`'s
-//! `Trajectory.save`), from a tendon run's frames: `involve_trajectory` (a
+//! trajectory.npz, format version 1 (laid out as the format's first writer
+//! laid it out), from a tendon run's frames: `involve_trajectory` (a
 //! 0-d int64, the format version), `meta` (the JSON of the run's meta with
 //! the writer's version, keys sorted, as a 0-d unicode array), `t` \[F\] and
 //! the per-frame fields in `FIELDS`' order, each stacked over the F frames:
@@ -21,18 +21,19 @@ use crate::npz::NpzWriter;
 /// The format version (`TRAJECTORY_VERSION`).
 pub const TRAJECTORY_VERSION: i64 = 1;
 
-/// The version the writer stamps into the meta (`"involve"`: the Python
+/// The version the writer stamps into the meta (`"involve"`: the first
 /// engine wrote its package's 0.1.0; this is the Rust workspace's).  It is
 /// the one field of a trajectory that names the program rather than the
 /// physics, so every comparison of frozen outputs sets it aside as it sets
-/// aside summary.md's wall time (rung C.3 of goal-v1.4.0: the golden
-/// digests, the smoke subset and the platform test; a version bump moves no
-/// golden).  From rung V.9 to C.3 a hidden hook let `involve run` stamp
+/// aside summary.md's wall time (since 1.4.0: the golden digests, the
+/// smoke subset and the platform test; a version bump moves no golden).
+/// From 1.0.0 to 1.4.0 a hidden hook let `involve run` stamp
 /// another (the golden digests were made by 0.2.0); with one writer for
 /// every frozen file it is gone.
 pub const WRITER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// `json.dumps(meta, sort_keys=True)`.
+/// The meta's JSON layout: one line, keys sorted, `", "` between items and
+/// `": "` after a key, non-ASCII escaped.
 fn sorted() -> DumpOptions {
     DumpOptions {
         indent: None,
@@ -63,8 +64,8 @@ pub fn write_trajectory_npz(path: &Path, run: &Run) -> std::io::Result<()> {
     write_trajectory(file, run).map(|_| ())
 }
 
-/// The members of trajectory.npz in the file's order (`FIELDS` of the
-/// Python's `Trajectory.save` after its version and meta).
+/// The members of trajectory.npz in the file's order: the version, the
+/// meta, then the per-frame fields.
 pub const MEMBERS: [&str; 16] = [
     "involve_trajectory",
     "meta",
@@ -86,7 +87,7 @@ pub const MEMBERS: [&str; 16] = [
 
 /// Writes `run`'s trajectory.npz to `w`, one member at a time: each array
 /// is gathered from the frames just before it is written and dropped after
-/// (rung V.4), so the writing holds one array beside the frames, not all
+/// (1.0.0), so the writing holds one array beside the frames, not all
 /// of them - the bytes are those of gathering them all first.
 ///
 /// # Errors

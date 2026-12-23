@@ -5,7 +5,7 @@
 //! to run.  The deflate stream is `miniz_oxide`'s, not zlib's, so the bytes
 //! differ from NumPy's own file; the arrays read back are the same.
 //!
-//! [`NpzWriter`] takes one array at a time (rung V.4): a writer that builds
+//! [`NpzWriter`] takes one array at a time (1.0.0): a writer that builds
 //! each array just before it is added holds one array's bytes at a time,
 //! not the whole file's, which is what the memory estimate
 //! ([`crate::estimate`]) counts.  The bytes are those of writing every

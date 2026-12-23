@@ -1,5 +1,5 @@
 //! The memory a run will take for its frames, reckoned before the first
-//! frame is made (rung V.4): `involve run` refuses a run whose frames
+//! frame is made (1.0.0): `involve run` refuses a run whose frames
 //! would pass `--max-memory`, and `--dry-run` prints the reckoning.
 //!
 //! A run keeps every output frame until it ends, twice over: the
@@ -8,10 +8,10 @@
 //! point and its tension) and the tendon arrays ([`involve_tendon::TState`]:
 //! coordinates, rates, every segment's tension, length and rest length,
 //! every node's turn, the drums, stops, friction rows and energies, and
-//! since rung J.4 a twisted segment's angle and length where the model has
-//! one, `involve_tendon::run::TwistFrame`, and since rung K.6 the
+//! since 1.9.0 a twisted segment's angle and length where the model has
+//! one, `involve_tendon::run::TwistFrame`, and since 1.10.0 the
 //! runners' places and forces where it has one,
-//! `involve_tendon::run::RunnerFrame`, and since rung W.4 the pins' and
+//! `involve_tendon::run::RunnerFrame`, and since 1.13.0 the pins' and
 //! slots' forces and multipliers where it has a loop).  The
 //! estimate is the bytes of one frame of each - eight bytes a number, as
 //! the frame holds them - plus what the allocator adds to each of the
@@ -107,7 +107,7 @@ fn tendon_sizes(s: &TState) -> [(usize, usize); 16] {
         v(&s.stop_gap),
         v(&s.friction),
         v(&s.energy),
-        // the springs' (rung E.3): empty, so nothing, on a run without springs
+        // the springs' (1.6.0): empty, so nothing, on a run without springs
         v(&s.spring_force),
         v(&s.spring_length),
     ]
@@ -124,7 +124,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
     let sizes = tendon_sizes(&ts);
     let mut tendon_frame =
         std::mem::size_of::<TState>() + sizes.iter().map(|&(_, c)| block(c * 8)).sum::<usize>();
-    // a twisted segment's frame beside it (rung J.4, `Run::twists`), only where the model has
+    // a twisted segment's frame beside it (1.9.0, `Run::twists`), only where the model has
     // one: every other run's reckoning is as it was
     let mut twist_width = 0;
     if involve_tendon::run::has_twist(sol) {
@@ -134,7 +134,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(tw.angle.capacity() * 8)
             + block(tw.length.capacity() * 8);
     }
-    // the runners' frame beside it (rung K.6, `Run::runners`), only where the model has one
+    // the runners' frame beside it (1.10.0, `Run::runners`), only where the model has one
     let mut runner_width = 0;
     if involve_tendon::run::has_runner(sol) {
         let rf = involve_tendon::run::runner_frame(sol);
@@ -144,7 +144,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(rf.friction.capacity() * 8)
             + block(rf.normal.capacity() * 8);
     }
-    // the pins' and slots' frames beside it (rung W.3's `Run::pins`, rung W.4's
+    // the pins' and slots' frames beside it (1.13.0, `Run::pins` and
     // `Run::reactions`), only where the model has a loop
     let mut pin_width = 0;
     if involve_tendon::run::has_loop(sol) {
@@ -155,7 +155,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(pf.capacity() * 8)
             + block(rf.capacity() * 8);
     }
-    // the screws' and the joint springs' frames beside it (rung X.5, `Run::screws`,
+    // the screws' and the joint springs' frames beside it (1.14.0, `Run::screws`,
     // `Run::joint_springs`), each only where the model has one
     let mut screw_width = 0;
     if involve_tendon::run::has_screw(sol) {
@@ -173,7 +173,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(jf.moment.capacity() * 8)
             + block(jf.q.capacity() * 8);
     }
-    // the contacts' frames (rung Y.3, `Run::contacts`), only where the model has one
+    // the contacts' frames (1.15.0, `Run::contacts`), only where the model has one
     let mut contact_width = 0;
     if involve_tendon::run::has_contact(sol) {
         let cf = involve_tendon::run::contact_frame(sol);
@@ -184,7 +184,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(cf.friction.capacity() * 8)
             + block(cf.point.capacity() * 8);
     }
-    // the laws' frames (rung Z.3, `Run::laws`), only where the model has one
+    // the laws' frames (1.16.0, `Run::laws`), only where the model has one
     let mut law_width = 0;
     if involve_tendon::run::has_law(sol) {
         let lf = involve_tendon::run::law_frame(sol);
@@ -197,7 +197,7 @@ pub fn estimate(p: &Prepared) -> Estimate {
             + block(lf.closes.capacity() * 8)
             + block(lf.friction.capacity() * 8);
     }
-    // the force laws' frames (rung AD.4, `Run::forces`), only where the model has one
+    // the force laws' frames (1.20.0, `Run::forces`), only where the model has one
     let mut force_width = 0;
     if involve_tendon::run::has_force(sol) {
         let ff = involve_tendon::run::force_frame(sol);
