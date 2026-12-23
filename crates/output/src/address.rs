@@ -77,8 +77,8 @@ pub const FACET_ADDRESS_RUN: u64 = slope(2);
 /// `(389,818,272 - 102,360,987) / 196,608`.  The run's tree holds
 /// `stl::FACET_BYTES` (429) a facet, which the mesh cap counts; this is the
 /// checks' figure in all, the tree's included, for a mesh under a guide,
-/// so a scene under the cap can peak at their ratio (some 3.4 times)
-/// during `involve check`.
+/// so a scene under the cap can peak at their ratio
+/// (`FACET_HEAP_CHECKS / stl::FACET_BYTES`) during `involve check`.
 pub const FACET_HEAP_CHECKS: u64 = (389_818_272 - 102_360_987) / 196_608;
 
 /// The measurement the sample's slope is derived from (1.26.0, the

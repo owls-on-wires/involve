@@ -413,9 +413,8 @@ fn the_model_pages_prose_quotes_only_the_tables_numbers() {
 /// Every number of the prose that equals a value of `involve limits
 /// --json` is written beside its key, is an exit status written as one,
 /// or is in a phrase of [`UNKEYED`]; a phrase naming a key holds its
-/// number to the key's value (the fix round's F11: the floor sentence's 4
-/// is `solver.floor_ulps`, which a value-only test would not see go
-/// stale).
+/// number to the key's value (the floor sentence's 4 is
+/// `solver.floor_ulps`, which a value-only test would not see go stale).
 #[test]
 fn every_number_equal_to_a_limit_is_keyed_or_named() {
     let doc = limits_doc();
@@ -578,7 +577,7 @@ fn full_tier(body: &str) -> bool {
 /// Each section ends with what proves it, every name there is a test of
 /// the workspace or a path of the repository, a test that needs the
 /// reference set is marked "(full tier)" and no other is, and each section
-/// has a proof in the fast tier (the fix round's F16).
+/// has a proof in the fast tier.
 #[test]
 fn every_section_names_the_tests_that_prove_it() {
     let page = page();
@@ -875,7 +874,7 @@ fn drum_ref(name: &str, axis: &str, reference: &str, pos: &str) -> Result<f64, S
     Ok(run_scene(name, &scene).row("wound", 0)[0])
 }
 
-/// docs/model.md's "wrap" and "drum" (the fix round's F12 and F15): a wrap
+/// docs/model.md's "wrap" and "drum": a wrap
 /// whose axis is reversed takes the cord round the far side, crossing,
 /// with a larger `theta` and nothing to say so; a node's `ref` left out is
 /// its body frame's x made perpendicular to the axis, or its y for an axis
@@ -925,7 +924,7 @@ fn a_wraps_side_and_a_nodes_ref_are_as_the_page_says() {
     );
 }
 
-/// docs/model.md's "wrap" (the fix round's F9): a wrap comes off when its
+/// docs/model.md's "wrap": a wrap comes off when its
 /// angle, its arc and its whole turns together, goes below zero: a cord
 /// straightened past a post raises `route_unwrap` with no `turns`, and
 /// none with one.
@@ -1567,8 +1566,8 @@ fn a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach() {
     assert!(err.contains("not at float64's floor"), "{err}");
 }
 
-/// docs/model.md's "Cords" (1.3.0; the opposite
-/// of the F1 test it replaces, on the same scenes): a damped cord that
+/// docs/model.md's "Cords" (1.3.0; the opposite of the test it
+/// replaces, on the same scenes): a damped cord that
 /// comes taut one segment first over a via catches the weight and runs,
 /// at the default step and at a tenth of it, no step halved, its tension
 /// settling on the weight; so do the undamped cord, the damped cord with no

@@ -47,7 +47,7 @@ pub const SCHEMA: &[(&str, &[&str], &[&str])] = &[
         ],
         // a run's: scene, duration; the previous baseline's record
         // (measured_v6, previous_baseline); guides': mesh, facets and
-        // Q2's bound (check_one_guide x bound_factor)
+        // the fitter's bound (check_one_guide x bound_factor)
         &[
             "scene",
             "duration",

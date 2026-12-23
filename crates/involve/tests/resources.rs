@@ -506,7 +506,8 @@ fn reckoned(scene: &std::path::Path, flags: &[&str]) -> Reckoning {
 /// larger: the start checks' guide judgment holds up to
 /// `mesh.facet_bytes_checks` a facet of heap, against the run's
 /// `mesh.facet_bytes`, so a scene under the mesh cap can peak during
-/// `check` near 3.4 times what the run's figure reckons; the floor and both
+/// `check` near `facet_bytes_checks / facet_bytes` (1462 / 429) times what
+/// the run's figure reckons; the floor and both
 /// figures are the `involve limits` keys the line is held to.  One
 /// KiB under it, `run` and `check` are refused before a mesh is read, by
 /// name, 2, the refusal offering `--no-check` (its need fits); at it, the
