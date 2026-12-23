@@ -1,13 +1,12 @@
-//! Rung Y.3's tests of the contacts' normal row (1.15.0; Y.0's derivation,
-//! sections 3 and 5): each pair's gap at its scene's pose and moved, against
-//! a closed form computed from the scene's constants; each pair's gap row
+//! Tests of the contacts' normal row (1.15.0): each pair's gap at its scene's pose and moved,
+//! against a closed form computed from the scene's constants; each pair's gap row
 //! (Danskin's) against the gap's central difference, on bodies on the world
 //! and in a chain; and a point on a face with `mu` 0 against the same scene's
 //! stop, frame by frame.
 
 #![expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols (a, n, p, q, g, j, c) as Y.0 names them"
+    reason = "the derivation's symbols (a, n, p, q, g, j, c)"
 )]
 #![expect(
     clippy::float_cmp,
@@ -21,8 +20,8 @@ use crate::Error;
 use crate::model::Model;
 
 /// A tendon scene around `bodies` and `scenario` (its `contacts`, `stops`,
-/// `loads`, at the top level since version 19, rung AN.6), with the one
-/// cable every tendon scene needed before 2.0.0 (rung AN.4), slack between
+/// `loads`, at the top level since version 19, 2.0.0), with the one
+/// cable every tendon scene needed before 2.0.0, slack between
 /// two fixed points far from everything.
 fn scene(bodies: &str, scenario: &str, drives: &str) -> involve_scene::Scene {
     let text = format!(
@@ -74,7 +73,7 @@ fn close(a: &[f64], b: &[f64], tol: f64) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
 }
 
-// The latch's (Y.0 5.1): the hook a hinge about -y through the origin, its tooth a face through
+// The latch's: the hook a hinge about -y through the origin, its tooth a face through
 // TOOTH with normal -x; the bar a slide along x, its nose a face's point at NOSE in its frame,
 // placed so the nose touches the tooth at the pose.
 const TOOTH: V3 = [0.01, 0.0, 0.002];
@@ -111,9 +110,9 @@ fn latch(contacts: &str, stops: &str, loads: &str, back: f64) -> involve_scene::
 const NOSE_ON_TOOTH: &str = r#"{"name": "nose_on_tooth", "body_a": "Bar", "guide_a": "nose",
     "body_b": "Hook", "guide_b": "tooth", "mu": 0}"#;
 
-/// A point on a face (Y.0 5.1's worked number): touching at the pose, nu =
+/// A point on a face (a worked number): touching at the pose, nu =
 /// the tooth's normal, the row `(hook: -nu . (axis x p), bar: nu . x)`
-/// (Y.0's (-0.002, -1)), each from the scene's constants; moved (the hook
+/// (-0.002, -1), each from the scene's constants; moved (the hook
 /// 0.05 rad, the bar -0.3 mm), the gap the plane's height of the nose, the
 /// row its central difference.
 #[test]
@@ -148,10 +147,10 @@ fn a_point_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference() {
     assert!(close(&j, &fd, 1e-8), "{j:?} against {fd:?}");
 }
 
-/// A cylinder on a face (Y.0 5.2's worked number): the lever's tip, a
+/// A cylinder on a face (a worked number): the lever's tip, a
 /// cylinder of `TIP_R` about y at `TIP`, on the block's top (normal z, through
 /// the tip's lowest line): touching, its row `(lever: z . (axis x p),
-/// block: 0)` (Y.0's (0.06, 0)); turned 0.2 rad and the block moved 10 mm,
+/// block: 0)` ((0.06, 0)); turned 0.2 rad and the block moved 10 mm,
 /// the gap the tip centre's height less r and the row its central
 /// difference.  And the same pair in a chain: the lever a hinge carried by a
 /// slide along z, its row through both coordinates.
@@ -218,7 +217,7 @@ fn a_cylinder_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference(
     }
 }
 
-/// A cylinder in a bore (Y.0 5.3's worked number): a shaft of r about z at
+/// A cylinder in a bore (a worked number): a shaft of r about z at
 /// the origin, a hinge on its own axis, in the bore of R of a slide along x
 /// whose centre is `-(R - r)` off: touching, nu = -x, the row `(shaft: 0,
 /// bushing: 1)`; the bushing moved -0.2 mm, the gap `-0.2 mm`; and the row
@@ -265,7 +264,7 @@ fn a_cylinder_in_a_bores_gap_and_row_are_its_closed_form_and_central_difference(
     assert!(close(&j, &fd, 1e-8), "{j:?} against {fd:?}");
 }
 
-/// An edge on a face (Y.0 5.4's worked number): the detent's nose, a torus
+/// An edge on a face (a worked number): the detent's nose, a torus
 /// of RM and RHO about z on a slide along z, seated on the flank (normal at
 /// 30 degrees from z, through the origin, on a slide along x) at the height
 /// `(RM sin a + RHO) / cos a`: touching, the row `(plunger: n . z,
@@ -336,16 +335,15 @@ fn an_edge_on_a_faces_gap_and_row_are_its_closed_form_and_central_difference() {
     );
 }
 
-/// The point on the face with `mu` 0 against the same scene's stop (rung
-/// Y.3's pass line; Y.0 section 3: the stop is the frictionless point on a
-/// face, its twin): the latch's bar pulled onto the tooth from 0.1 mm off,
-/// caught, the hook pressed onto its seat (a stop in both), then pulled
-/// back off by the load's reversal, so that the pair closes, holds and
-/// opens.  At every frame the coordinates, the rates and the force agree
-/// within `newton_tol` (a force, N; the coordinates' and rates' bound the
-/// drift it makes over the run, `newton_tol` T^2 / m and `newton_tol` T /
-/// m, m the bar's mass); the frames where they agree to the byte are
-/// counted and printed for the record.
+/// The point on the face with `mu` 0 against the same scene's stop (1.15.0;
+/// the stop is the frictionless point on a face, its twin): the latch's bar
+/// pulled onto the tooth from 0.1 mm off, caught, the hook pressed onto its
+/// seat (a stop in both), then pulled back off by the load's reversal, so
+/// that the pair closes, holds and opens.  At every frame the coordinates,
+/// the rates and the force agree within `newton_tol` (a force, N; the
+/// coordinates' and rates' bound the drift it makes over the run,
+/// `newton_tol` T^2 / m and `newton_tol` T / m, m the bar's mass); the
+/// frames where they agree to the byte are counted and printed.
 #[test]
 fn a_point_on_a_face_with_mu_0_is_the_stop() {
     let seat = r#"{"body_a": "Seat", "face_a": "seat", "body_b": "Hook", "face_b": "under"}"#;
@@ -410,7 +408,7 @@ fn a_point_on_a_face_with_mu_0_is_the_stop() {
     );
 }
 
-// Rung Y.4's tests of the contacts' friction rows (Y.0's section 6).
+// Tests of the contacts' friction rows (1.15.0).
 
 /// The lever's tip on the block (the lever cases' pair), turned by `turn`
 /// rad about z with the whole scene: the lever a hinge about `-y`, its tip
@@ -469,7 +467,7 @@ fn free_ctx(sol: &Solver, h: f64) -> super::Ctx {
 }
 
 /// The friction rows' blocks against the central difference of the
-/// residual (rung Y.4's pass line; Y.0's section 6), every column of the
+/// residual (1.15.0), every column of the
 /// three rows (the normal's and the two friction rows) and the momentum
 /// rows' friction columns, on the lever's tip raised so that its slip row
 /// reaches both coordinates: the tip's contact point `p = (LEVER_X, 0,
@@ -574,7 +572,7 @@ fn the_friction_rows_blocks_are_their_central_difference() {
     }
 }
 
-/// The null row on a planar pair (rung Y.4; Y.0's section 6): the lever's
+/// The null row on a planar pair (1.15.0): the lever's
 /// tip on the block is planar, every motion in the plane across the tip's
 /// axis, so the first tangent (the axis) moves no coordinate and its row is
 /// `f = 0`, never undetermined.  Turned about z with the whole scene, that
@@ -598,11 +596,11 @@ fn a_planar_pairs_out_of_plane_row_is_null() {
     }
 }
 
-/// A contact's friction books its work as `slide` (rung Y.4; Y.0's section
-/// 11): the block dragged under the still tip (the lever case's drag, the
-/// pull F over mu N) loses `mu N` times its travel to friction, and the
-/// solver's `e_slide` is that, each step's `-f (J_t dq)` summed, within the
-/// sum's rounding; the run's energy balance holds.
+/// A contact's friction books its work as `slide` (1.15.0): the block
+/// dragged under the still tip (the lever case's drag, the pull F over mu N)
+/// loses `mu N` times its travel to friction, and the solver's `e_slide` is
+/// that, each step's `-f (J_t dq)` summed, within the sum's rounding; the
+/// run's energy balance holds.
 #[test]
 fn a_contacts_friction_is_booked_as_slide() {
     let (mu, n, f) = (0.25, 5.0, 2.0);
@@ -630,7 +628,7 @@ fn a_contacts_friction_is_booked_as_slide() {
     );
 }
 
-/// The record (rung Y.4's pass line; Y.0's sections 6 and 7): each contact
+/// The contact cases' record (1.15.0), this test's measurements: each contact
 /// case of the ladder (`tests/cases/contact_*`), run whole with the point
 /// re-found at every evaluation (the solver's) and frozen at each step's
 /// start (`frozen_contacts`, `MuJoCo`'s practice), prints its Newton
@@ -641,11 +639,10 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// stops, or one the rescue had to finish); the frozen runs are recorded as
 /// they end.  The counts are this test's runs through
 /// [`Solver::advance_until`], one call to the scene's duration; `involve
-/// run` advances frame by frame, so its counts differ by a few (Y.4's
-/// verifier: the detent's 17023 Newton iterations from the binary, against
-/// 17067 here).
+/// run` advances frame by frame, so its counts differ by a few (the detent's
+/// 17023 Newton iterations from the binary, against 17067 here).
 ///
-/// Rung Y.5 adds each case's friction dissipation (the re-found run's), three
+/// It adds each case's friction dissipation (the re-found run's), three
 /// sums over the committed steps (h each step's length, `t - t_prev`, v the
 /// rates at its end, the step's `dq / h` for a free coordinate):
 ///
@@ -656,14 +653,14 @@ fn a_contacts_friction_is_booked_as_slide() {
 ///   friction dissipates and a stuck one (`v_t = 0`) does not: the identity
 ///   `-f . v_t = mu lam |v_t|` of maximal dissipation;
 /// - `box`, the box law's bound `sum_k mu_k lam_k (|v_1| + |v_2|) h`, which
-///   exceeds `coulomb` only on a slip diagonal to the frame (ruling 4 (a)'s
-///   anisotropy; every case slips along one tangent, the other a null row,
-///   but those named in [`DIAGONAL`]).
+///   exceeds `coulomb` only on a slip diagonal to the frame (the anisotropy of
+///   two box rows in a frame fixed in body a, a known limit; every case slips
+///   along one tangent, the other a null row, but those named in [`DIAGONAL`]).
 ///
 /// `booked` is held to `coulomb` within [`DISSIPATION_AGREE`] of the
 /// larger of the case's loss and, where the loss is nil (the stuck cases),
 /// the work the Newton tolerance leaves, `newton_tol` (a slip's, m/s) times
-/// the run's length times `mu lam`'s largest, plus, since rung AI.7, the
+/// the run's length times `mu lam`'s largest, plus, since 1.24.0, the
 /// determined rows' rest band: a tangent whose rate the other active rows fix
 /// is `f = 0` while `|k v| < newton_tol` (k its stick's `m_eff / h`), its rate
 /// there the fixers' to their tolerance, not 0 (`contact_latch_trip`'s latch
@@ -676,15 +673,15 @@ fn a_contacts_friction_is_booked_as_slide() {
 /// `booked` where the scene has no other friction (no joint friction, no
 /// lossy coupling), within [`DISSIPATION_AGREE`] too: the booking uses each
 /// coordinate's `dq`, the record `v h`, equal on a free coordinate.
-/// How closely the record's friction dissipations agree (rung Y.5's notes,
-/// decision rule 1), a share of their scale: the stick row holds the slip at
-/// zero to Newton's tolerance and the slip row the force at `mu lam` to it,
-/// so the identity is a few `newton_tol`'s off in a share; a millionth is
-/// the rule's bound, far above that and far below any branch's error (a
-/// stuck row booked as slipping is the whole loss).
+/// How closely the record's friction dissipations agree (set in 1.15.0), a
+/// share of their scale: the stick row holds the slip at zero to Newton's
+/// tolerance and the slip row the force at `mu lam` to it, so the identity
+/// is a few `newton_tol`'s off in a share; a millionth is the rule's bound,
+/// far above that and far below any branch's error (a stuck row booked as
+/// slipping is the whole loss).
 const DISSIPATION_AGREE: f64 = 1e-6;
 
-/// The contact cases with a step split at a loaded point's border (rung AI.9, `border`), each
+/// The contact cases with a step split at a loaded point's border (1.24.0, `border`), each
 /// with where: the record reads each clock step at its end (`Solver::advance_until`'s callback),
 /// so a split step's first part, the point still sliding on its face with its friction at the
 /// bound, is booked by the solver's `e_slide` and not by the record, which reads the second
@@ -697,15 +694,15 @@ const BORDER_SPLIT: &[(&str, &str)] = &[(
      first part's 3.45e-7 J of friction booked by the step alone",
 )];
 
-/// The contact cases whose slip is diagonal to their frames (rung AI.8's attempt 2), each with
-/// where: the box law (each tangent its own `mu lam`, ruling 4 (a)) books `|v_1| + |v_2|`
+/// The contact cases whose slip is diagonal to their frames (1.24.0), each with
+/// where: the box law (each tangent its own `mu lam`) books `|v_1| + |v_2|`
 /// there, more than Coulomb's circle, and the record holds `booked` to `box` in place of
 /// `coulomb` ([`the_contact_cases_record`]'s doc).
 const DIAGONAL: &[(&str, &str)] = &[
     (
         "contact_coplanar_frames",
-        "contact_coplanar_mixed_mu's tote with tote_c1's frame turned 45 degrees (rung AI.8's \
-         attempt 3): the tote's slip at the table's steps runs along the turned pad's diagonal",
+        "contact_coplanar_mixed_mu's tote with tote_c1's frame turned 45 degrees (1.24.0): the \
+         tote's slip at the table's steps runs along the turned pad's diagonal",
     ),
     (
         "contact_coplanar_mixed_mu",
@@ -719,9 +716,9 @@ const DIAGONAL: &[(&str, &str)] = &[
     ),
 ];
 
-/// A contact's share of the determined rows' rest band over a step (rung AI.7, the record's
-/// doc): each tangent's `|v_t|` up to `newton_tol / k`, k its stick's `m_eff / h` over the
-/// model's coordinates, times `mu lam h` (`bound_h`).
+/// A contact's share of the determined rows' rest band over a step (1.24.0,
+/// [`the_contact_cases_record`]'s doc): each tangent's `|v_t|` up to `newton_tol / k`, k its
+/// stick's `m_eff / h` over the model's coordinates, times `mu lam h` (`bound_h`).
 fn rest_band(s: &Solver, jts: &[Vec<f64>; 2], vt: [f64; 2], bound_h: f64) -> f64 {
     jts.iter()
         .zip(vt)
@@ -744,7 +741,7 @@ fn rest_band(s: &Solver, jts: &[Vec<f64>; 2], vt: [f64; 2], bound_h: f64) -> f64
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "the record's runs and its three agreements, with the diagonal cases' (rung AI.8), in one place"
+    reason = "the record's runs and its three agreements, with the diagonal cases' (1.24.0), in one place"
 )]
 fn the_contact_cases_record() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/cases");
@@ -764,13 +761,13 @@ fn the_contact_cases_record() {
             sol.frozen_contacts = frozen;
             let nk = sol.model.contacts.len();
             let mut most = vec![[0.0f64; 2]; nk];
-            // the friction's dissipation (rung Y.5): booked, coulomb, box; the largest mu lam and
+            // the friction's dissipation (1.15.0): booked, coulomb, box; the largest mu lam and
             // slip seen, for the agreement's scale
             let mut diss = [0.0f64; 3];
             let (mut most_bound, mut most_slip) = (0.0f64, 0.0f64);
-            // the largest work one step booked (rung AI.9, `BORDER_SPLIT`)
+            // the largest work one step booked (1.24.0, `BORDER_SPLIT`)
             let mut most_step = 0.0f64;
-            // the determined rows' rest band (rung AI.7): mu lam min(|v_t|, newton_tol / k) h
+            // the determined rows' rest band (1.24.0): mu lam min(|v_t|, newton_tol / k) h
             let mut band = 0.0f64;
             let mut t_prev = sol.t;
             let end = sol.advance_until(t_end, &mut |s: &Solver| {
@@ -873,7 +870,7 @@ fn the_contact_cases_record() {
     }
 }
 
-/// Rung AJ.11 (1.23.1's item 10; GitHub #27, triage 0031): a contact's push
+/// GitHub #27 (1.23.1, triage 0031): a contact's push
 /// of the step before is in a world slide's and a thread's friction bound
 /// (`Solver::contact_push`), on the ladder's two scenes, read here from
 /// `tests/cases/` (`slide_pressed`, `thread_pushed`).  At the lay no push
@@ -886,7 +883,7 @@ fn the_contact_cases_record() {
 /// push|` across its axis, the thread's `mu_eff N / sin(lambda)`, N =
 /// cos(lambda) (`m_s` g + `N_c`) at rest (its axial force and its Q the
 /// same push), within a 1e-12 share (the slide's push read a step late,
-/// steady; the thread's the step's own since rung AM.10,
+/// steady; the thread's the step's own since 1.27.0,
 /// `Solver::push_threads`, the same at rest).
 #[test]
 fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
@@ -944,9 +941,9 @@ fn a_contacts_push_of_the_step_before_is_in_a_slides_and_a_threads_bound() {
     }
 }
 
-/// A puck held at one point by two pads with different friction frames (rung AI.12, AI.8's
-/// verifier's probe G and minor note 2: the one-point patch's turned-member branch,
-/// `turned && leaves` in `patch.rs`, which no case reached): a 0.4 kg puck on a deck at its
+/// A puck held at one point by two pads with different friction frames (1.24.0):
+/// the one-point patch's turned-member branch, `turned && leaves` in `patch.rs`, which no case
+/// reached: a 0.4 kg puck on a deck at its
 /// own origin, pad `c1` (`mu1` 0.25) along the deck's axes and pad `c2` (`mu2` 0.4) turned
 /// 45 degrees, pulled along x at its centre by a force ramped at `RATE` = 2 N/s.  Each pad
 /// carries `N = m g / 2` = 1.962 N.  On the lead's axes the turned pad's box is
@@ -1044,7 +1041,7 @@ fn a_one_point_patch_with_a_turned_pad_holds_to_its_members_own_boxes() {
 }
 
 /// A block pressed by a load `n` (N) along -x onto a pad's face, the pad a slide along z on a
-/// `velocity` drive of `w` (m/s), the contact `rub` with `mu` (rung AM.9, GitHub #36, triage
+/// `velocity` drive of `w` (m/s), the contact `rub` with `mu` (1.27.0, GitHub #36, triage
 /// 0041's `minimal-velocity`): the block moves along x only, so the tangent along z reaches no
 /// free coordinate and its rate is the drive's alone.
 fn pad_under_block(mu: f64, n: f64, w: f64) -> involve_scene::Scene {
@@ -1078,10 +1075,10 @@ fn pad_dof(sol: &Solver) -> usize {
     sol.model.bodies[b].dof().unwrap()
 }
 
-/// A contact's friction against a driven body's own slip (rung AM.9, GitHub #36, triage 0041):
+/// A contact's friction against a driven body's own slip (1.27.0, GitHub #36, triage 0041):
 /// the pad's drive gives the slip along the tangent, which reaches no free coordinate, so the
-/// row is the slip at the given rate's sign, as a joint's friction on a given coordinate (rung
-/// AF.3): on the block (body a) `mu N` along the pad's motion, the pad's drive supplying `mu N`,
+/// row is the slip at the given rate's sign, as a joint's friction on a given coordinate
+/// (1.21.1): on the block (body a) `mu N` along the pad's motion, the pad's drive supplying `mu N`,
 /// and the energy's `slide` and `in` its work, `mu N w t`.  On 1.26.0 the row was null and its
 /// force zero (9e-22 N on #36's scene).
 #[test]
@@ -1110,8 +1107,8 @@ fn a_tangent_on_a_given_rate_slips_at_its_bound_against_the_drive() {
     assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
 }
 
-/// The same row at a given rate of exactly 0 (rung AM.9): the drive holds the pad still, so the
-/// row's force is zero, as a joint's at a no-back's hold (rung AF.3), and nothing is booked.
+/// The same row at a given rate of exactly 0 (1.27.0): the drive holds the pad still, so the
+/// row's force is zero, as a joint's at a no-back's hold (1.21.1), and nothing is booked.
 #[test]
 fn a_tangent_on_a_given_rate_of_zero_carries_nothing() {
     let mut sol = solver(&pad_under_block(0.3, 0.1962, 0.0));
@@ -1121,7 +1118,7 @@ fn a_tangent_on_a_given_rate_of_zero_carries_nothing() {
     assert_eq!(sol.e_slide, 0.0);
 }
 
-/// The same row in the soft mode (rung AM.9; rung AI.1's disc): live at the rate the drive
+/// The same row in the soft mode (1.27.0; 1.24.0's disc): live at the rate the drive
 /// gives it, its force the disc's `B w / sqrt(w^2 + v_t^2)`, `v_t` the point's (lever 1), so the
 /// regularized step keeps the friction the rigid one gives within `B (v_t / w)^2 / 2`.
 #[test]
@@ -1137,7 +1134,7 @@ fn a_tangent_on_a_given_rate_is_live_in_the_soft_mode() {
     assert!((fr[2] - want).abs() <= sol.model.newton_tol, "{fr:?}");
 }
 
-/// `given_rate` (rung AM.9): a row no prescribed column moves above the zero is not given, and
+/// `given_rate` (1.27.0): a row no prescribed column moves above the zero is not given, and
 /// the free columns never enter the rate.
 #[test]
 fn a_given_rate_reads_the_prescribed_columns_alone() {
@@ -1149,8 +1146,8 @@ fn a_given_rate_reads_the_prescribed_columns_alone() {
 }
 
 /// [`pad_under_block`] with the block on coplanar tips at `tips` (m, its face's (y, z)), each
-/// its own contact `r{i}` on the pad's plate with `mu`, the load `n` (N) on the block (rung
-/// AM.9's attempt 2): the tips make one patch (rung AI.8), whose pair at the load's centre and
+/// its own contact `r{i}` on the pad's plate with `mu`, the load `n` (N) on the block
+/// (1.27.0): the tips make one patch (1.24.0), whose pair at the load's centre and
 /// whose twist reach no free coordinate, every member's slip the drive's.
 fn pad_under_tips(mu: f64, n: f64, w: f64, tips: &[[f64; 2]]) -> involve_scene::Scene {
     pad_kind_under_tips(r#""kind": "slide", "axis": [0, 0, 1]"#, mu, n, w, tips)
@@ -1204,13 +1201,14 @@ fn pad_kind_under_tips(
     )
 }
 
-/// A coplanar patch on a given rate (rung AM.9's attempt 2, its verifier's defect 1): two, three
+/// A coplanar patch on a given rate (1.27.0): two, three
 /// and four tips of one block on a driven pad, every member's slip the drive's.  The patch's pair
 /// and twist reach no free coordinate, so the patch slides and each member's row is its own
 /// contact's at its given rate (`patch_friction_rows`): the friction on the block sums to
 /// `mu N` along the pad's motion, the drive supplies it and `slide` books `mu N x`, with no
-/// step solved again and Newton no costlier than on the one-tip block.  On attempt 1 the pair kept its null rule: four tips carried no friction, and
-/// two and three got it only from the patch's failing on every step and each contact's own rows.
+/// step solved again and Newton no costlier than on the one-tip block.  With the pair
+/// kept on its null rule, as first built, four tips carried no friction, and two and three got
+/// it only from the patch's failing on every step and each contact's own rows.
 #[test]
 fn a_patch_on_a_given_rate_slides_at_its_members_bounds() {
     let (mu, n, w, t) = (0.3, 0.1962, 0.1, 0.02);
@@ -1254,12 +1252,12 @@ fn a_patch_on_a_given_rate_slides_at_its_members_bounds() {
         assert!((drive - mu * n).abs() <= tol, "{drive}");
         let want = mu * n * travel;
         assert!((sol.e_slide - want).abs() <= 1e-9 * want, "{}", sol.e_slide);
-        // no step solved again (on attempt 1: every step on two and three tips; the third
+        // no step solved again (with the null rule: every step on two and three tips; the third
         // tip's 9 first steps, once the pair slid, the tilt rows' gam read from roundoff)
         assert_eq!(c.patch_splits, 0, "{} tips", tips.len());
         // and the patch's Newton no costlier than the one-tip block's (`pad_under_block`): one
-        // iteration a step past the close's few (attempt 1: 31 a step on two and three tips,
-        // 30 of them least-norm)
+        // iteration a step past the close's few (with the null rule: 31 a step on two and three
+        // tips, 30 of them least-norm)
         assert!(
             c.newton_iters <= one.newton_iters,
             "{} tips: {c:?} against one tip's {one:?}",
@@ -1268,7 +1266,7 @@ fn a_patch_on_a_given_rate_slides_at_its_members_bounds() {
     }
 }
 
-/// The patch's twist on a given spin (rung AM.9's attempt 2): the four-tip block of
+/// The patch's twist on a given spin (1.27.0): the four-tip block of
 /// [`a_patch_on_a_given_rate_slides_at_its_members_bounds`] on a pad turned about the plate's
 /// normal through the tips' centre at `w` rad/s.  The pair's rate at the load's centre is zero,
 /// the twist's spin the drive's, so the patch slides and each tip takes its own box's answer
@@ -1313,10 +1311,10 @@ fn a_patch_on_a_given_spin_slides_at_its_members_bounds() {
     assert_eq!(sol.counters.patch_splits, 0);
 }
 
-/// Rung AM.10 (1.27.0's item 3; GitHub #35, triage 0040): a contact's push
+/// GitHub #35 (1.27.0, triage 0040): a contact's push
 /// on a screw is in its thread's bound at the step's own normal force, a
-/// column on the contact's multiplier (`Solver::push_threads`, 1.17.0's
-/// ruling 2 (a) revisited).  On `tests/cases/screw_contact_heavy` (a
+/// column on the contact's multiplier (`Solver::push_threads`; before 1.27.0
+/// the bound read the push of the last accepted step).  On `tests/cases/screw_contact_heavy` (a
 /// motor raising a 50 kg ram through a frictionless contact at the screw's
 /// tip) mid-raise, its thread sliding at its bound, the step's system at
 /// the committed state:
@@ -1417,7 +1415,7 @@ fn lowering(mass: f64, bumper: Option<f64>) -> involve_scene::Scene {
 
 /// `lowering`'s scene with a fixed body `Far` and a contact `spare` from the screw's tip to
 /// Far's face a metre above it, listed before `lift`: it never closes, the screw lowering away
-/// from it (rung AM.10, attempt 6).
+/// from it (1.27.0).
 fn lowering_with_spare(mass: f64) -> involve_scene::Scene {
     let t = lowering_text(mass, None)
         .replacen(
@@ -1450,7 +1448,7 @@ fn lowering_text(mass: f64, bumper: Option<f64>) -> String {
         "the duty reversed"
     );
     if let Some(c) = bumper {
-        // version 19 (rung AN.6): the contacts and the forces are top-level
+        // version 19 (2.0.0): the contacts and the forces are top-level
         // sections, the contacts' list closed at the top level's indent
         let at = t.find("\"contacts\": [").unwrap();
         let end = at + t[at..].find("\n ]").unwrap() + "\n ]".len();
@@ -1470,7 +1468,7 @@ fn lowering_text(mass: f64, bumper: Option<f64>) -> String {
     t
 }
 
-/// Rung AM.10, attempt 2 (attempt 1's verifier's defect 1): the bound of a
+/// The bound of a
 /// contact's push in a thread's normal.  With the push a column of the step,
 /// the ram's mass is in the thread's normal while the contact is closed, so
 /// the thread is a screw of mass m + M inside or outside the model's
@@ -1577,7 +1575,7 @@ fn a_screw_lowering_through_a_contact_holds_inside_its_painleve_bound() {
     );
 }
 
-/// Rung AM.10, attempt 3 (attempt 2's verifier's defect 1): past its
+/// Past its
 /// Painleve bound with the ram's mass in it (`M*`, the test above), a screw
 /// lowering its ram through a closed contact has no rigid step at a fine
 /// step: at the scene's step over 8 the step with the push a column of its
@@ -1616,7 +1614,7 @@ fn a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_b
         assert!(r.is_ok() && sol.t >= 0.08 - h, "{mass} kg: {r:?}");
         assert!(c.push_lagged > 0, "{mass} kg: no step on the lagged push");
         // the first such step booked for the run's summary.md line and `push_lagged` event
-        // (attempt 5): within the run, at the halving's floor, on the screw and its contact
+        // within the run, at the halving's floor, on the screw and its contact
         let first = sol.push_lag_first.as_ref().unwrap();
         let floor = h / f64::from(1u32 << involve_geom::consts::HALVINGS);
         assert!(first.t > 0.0 && first.t <= 0.08, "{first:?}");
@@ -1628,12 +1626,12 @@ fn a_screw_lowering_past_its_bound_at_a_fine_step_runs_on_the_push_of_the_step_b
     }
 }
 
-/// Rung AM.10, attempt 6 (attempt 5's verifier's defect 1): the lagged push's first step names
+/// The lagged push's first step names
 /// the contact `contact_push` summed on the thread's body, not the first contact with an end on
 /// it.  The test above's 50 kg lowering at `STEP / 8` with an open contact `spare` on the
 /// screw's tip listed before `lift` (`lowering_with_spare`): `spare` never closes (no normal
 /// force at any committed step), the run takes the lagged try as without it, and the first step
-/// names `lift` (attempt 5 named `spare`, the verifier's probe through the binary).
+/// names `lift` (an earlier build named `spare`, found by a run of the binary).
 #[test]
 fn the_lagged_push_names_the_contact_pushing_the_screw_not_an_open_one_listed_first() {
     let sc = lowering_with_spare(50.0);
@@ -1667,7 +1665,7 @@ fn the_lagged_push_names_the_contact_pushing_the_screw_not_an_open_one_listed_fi
     );
 }
 
-/// Rung AM.10, attempt 6 (attempt 5's verifier's note 6): under `strict` the halving floor's
+/// Under `strict` the halving floor's
 /// last try is withheld as the regularized step is, and the stop says so where the try was
 /// reachable: the 50 kg lowering at `STEP / 8` stops at the thread's breakaway with
 /// `STRICT_STOP` and then `STRICT_LAG` (a stop on a scene with no contact on a screw has

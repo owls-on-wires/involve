@@ -1,4 +1,4 @@
-//! Rung AI.1's tests of the soft mode (`soft`): the regularized friction law `f + B v /
+//! Tests of the soft mode (`soft`, 1.24.0): the regularized friction law `f + B v /
 //! sqrt(v^2 + v_t^2)` in every box-form friction row, each row kind's analytic Jacobian
 //! against the central difference of the step's residual, the three closed forms the law
 //! gives (a stuck slide's creep, a slipping slide's deceleration, a stuck hinge's creep), and
@@ -103,16 +103,16 @@ const T: f64 = 0.1;
 /// transition, at its knee, and far into the slip where the bound's own columns dominate.
 const AT: [f64; 4] = [0.3, -1.0, 2.5, 1e3];
 
-/// Rung AI.1's guard, as rung AI.2 left it (the fallback is the one way a run reaches the
+/// The soft mode's guard (1.24.0; the fallback is the one way a run reaches the
 /// mode): the mode is set in two places alone, `Solver::regularize`'s body (on for its one
 /// solve, then off) and `Solver::soft_for_test`'s, the hook compiled only into the unit tests
 /// (`#[cfg(test)]` the line above it).  Every source file of the crate is read; a line that
 /// assigns the field (`soft =`, `soft.insert`, `soft.replace`, `soft.get_or_insert`) or
 /// initialises it (`soft:` followed by anything but the constructor's `None` or the field's
-/// type, `Option<`: so `soft: Some(`, `soft: Option::Some(` and `soft: mode,` alike, AI.1's
-/// verifier's minor note 9) anywhere else fails, and so does `soft: None` other than once.
-/// The field's name must stand alone (`soft_armed` is another field).  The patterns are
-/// built at run time so this file's own text does not match them.
+/// type, `Option<`: so `soft: Some(`, `soft: Option::Some(` and `soft: mode,` alike) anywhere else
+/// fails, and so does `soft: None` other than once.  The field's name must stand alone
+/// (`soft_armed` is another field).  The patterns are built at run time so this file's own text
+/// does not match them.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -271,8 +271,8 @@ fn the_smooth_sign_is_its_closed_form() {
     }
 }
 
-/// A 0.2 kg slide (mu 0.5 against the world) hung on a damped cord from a post across it,
-/// rung E.1's scene: the bound moves with the slide's travel (`dnf`).
+/// A 0.2 kg slide (mu 0.5 against the world) hung on a damped cord from a post across it
+/// (a scene of 1.6.0): the bound moves with the slide's travel (`dnf`).
 const SLIDE_ACROSS: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Top", "kind": "fixed", "position": [0.2, 0, 0]},
                 {"name": "Load", "kind": "slide", "position": [0, 0, -0.4], "mass": 0.2, "axis": [0, 0, -1]}],
@@ -282,7 +282,7 @@ const SLIDE_ACROSS: &str = r#"{"involve_scene": 19,
      "joints": [{"body": "Load", "mu": 0.5}]}"#;
 
 /// A 0.1 kg nut on a lead screw (pitch 4 mm, mean radius 5 mm), mu 0.2 on its thread: the
-/// bound reads its own rate (`dnfv`, rung X.3).
+/// bound reads its own rate (`dnfv`, 1.14.0).
 const NUT: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -295,8 +295,8 @@ const NUT: &str = r#"{"involve_scene": 19,
                            {"type": "end", "body": "Anchor", "point": [0, 0, 0.1]}]}],
      "joints": [{"body": "Nut", "mu": 0.2, "radius": 0.005}]}"#;
 
-/// The pass line's joint rows: the soft row `ff + B phi(v)` against the central difference of
-/// the system, on a slide whose bound moves with its travel (rung E.1's cord across it: the
+/// The joint rows: the soft row `ff + B phi(v)` against the central difference of
+/// the system, on a slide whose bound moves with its travel (1.6.0's cord across it: the
 /// bound's q column, `h dnf`) and on a screw whose bound reads its own rate (`dnfv`), each at
 /// rates inside the transition and far past it, with a friction force off the law.  Each
 /// row's residual is also held to `ff + B phi(v)` from the solver's own bound and rate.
@@ -342,8 +342,8 @@ fn soft_joint_rows_jacobian_is_its_central_difference() {
             } else {
                 assert!(ev.dnf[0] != 0.0, "the slide's bound moves with its travel");
             }
-            // rung E.1's turn the bound's q column leaves out (the cord's direction turning with
-            // q, `mu P |du/dq| h`, |du/dq| <= 1 / L), times |phi| <= 1: the slip row's own
+            // the turn the bound's q column leaves out (since 1.6.0; the cord's direction turning
+            // with q, `mu P |du/dq| h`, |du/dq| <= 1 / L), times |phi| <= 1: the slip row's own
             // omission, which `a_slipping_slides_friction_row_carries_its_bounds_derivative`
             // allows the same way; no cord presses the screw's thread
             let turn = if what == "screw" {
@@ -397,7 +397,7 @@ fn lever_on_block(tip_axis: [f64; 3]) -> String {
     )
 }
 
-/// The pass line's contact rows: the tangent pair's disc `f_j + B v_j / sqrt(|v|^2 + v_t^2)`,
+/// The contact rows: the tangent pair's disc `f_j + B v_j / sqrt(|v|^2 + v_t^2)`,
 /// `B = mu lk`, against the central difference of the system.  The tip's axis is turned in
 /// the face's plane to (0.6, 0.8, 0), so both tangents reach the block's travel and the
 /// lever's turn (both rows live, each reading the other's rate through the disc's norm);
@@ -459,7 +459,7 @@ fn soft_contact_rows_jacobian_is_its_central_difference() {
 }
 
 /// A wheel (hinge a) and a pawl (hinge b) on parallel axes, a spline law between them with
-/// mu 0.3 at the pawl's point: the law's friction case of rung Z.4 (`pawl_cam`), every
+/// mu 0.3 at the pawl's point: the law's friction case of 1.16.0 (`pawl_cam`), every
 /// derivative of the slip in play (`J_t` and kappa both turn with q).
 fn pawl_cam() -> Solver {
     let rows: Vec<String> = (0..=8)
@@ -489,11 +489,11 @@ fn pawl_cam() -> Solver {
     built(&text)
 }
 
-/// The pass line's law-friction rows: `f + B phi(v_s)`, `B = mu kappa (l_0 + l_1)`, against
+/// The law-friction rows: `f + B phi(v_s)`, `B = mu kappa (l_0 + l_1)`, against
 /// the central difference of the system, both coordinates free (the box's case) and the
 /// wheel given (the kinematic cap's case, which the soft row replaces too).  x = (`v_a`,
 /// `v_b`, `l_0`, `l_1`, f) with the pawl pressed (`l_1` 0.4), the pawl's rate set so the slip
-/// is each `AT` multiple of `v_t` (the wheel still); and the far slip of rung Z.4's own test
+/// is each `AT` multiple of `v_t` (the wheel still); and the far slip of 1.16.0's own test
 /// (3 rad/s, -0.5 rad/s).
 #[test]
 fn soft_law_friction_rows_jacobian_is_its_central_difference() {
@@ -547,8 +547,8 @@ fn soft_law_friction_rows_jacobian_is_its_central_difference() {
 }
 
 /// A pinion (hinge, 2e-5 kg m^2) on a rack (a 0.5 kg slide), efficiency 0.7: a lossy
-/// coupling with no backlash, rung U.4's `racked` with no drive, at the default step (the
-/// top-level `"settings"` its old text gave was never read; rung AN.6).
+/// coupling with no backlash, 1.12.0's `racked` with no drive, at the default step (the
+/// top-level `"settings"` its old text gave was never read; 2.0.0).
 const RACK: &str = r#"{"involve_scene": 19,
      "bodies": [{"name": "Frame", "kind": "fixed"},
                 {"name": "Anchor", "kind": "fixed", "position": [0, 0.5, 0]},
@@ -563,7 +563,7 @@ const RACK: &str = r#"{"involve_scene": 19,
      "couplings": [{"name": "rack", "body_a": "Pinion", "body_b": "Load",
                     "pitch_radius_a": 0.01, "efficiency": 0.7}]}"#;
 
-/// The pass line's coupling-loss rows: `f + B phi(v_a)`, `B = loss |rho lc|`, against the
+/// The coupling-loss rows: `f + B phi(v_a)`, `B = loss |rho lc|`, against the
 /// central difference of the system, the pinion free (x = (`v_pinion`, `v_load`, lc, f), lc
 /// 2 N m, the pinion at each `AT` multiple of its `v_t`) and given (its box's `sign(rho v_a)`
 /// smoothed, `f + loss |lc + f| sign(rho) phi(v_a)`; x = (`v_load`, lc, f)).  The pinion's
@@ -634,7 +634,7 @@ fn slide_scene(m: f64, drag: f64, down: [f64; 3]) -> String {
     )
 }
 
-/// The pass line's `soft_incline_creep`: a 0.2 kg slide on an incline of angle alpha (gravity
+/// The case `soft_incline_creep`: a 0.2 kg slide on an incline of angle alpha (gravity
 /// turned so its part along the slide is `m g sin(alpha)`), its bound a drag D, at the load
 /// ratio `s = m g sin(alpha) / D` = 0.6 (inside the box: the rigid row holds it still).  The
 /// soft row's steady state is `D phi(v) = m g sin(alpha)`, so the slide creeps at
@@ -688,7 +688,7 @@ fn soft_incline_creep() {
     );
 }
 
-/// The pass line's `soft_slide_decel`: a 0.2 kg slide on a level way, its bound a drag D = 0.5
+/// The case `soft_slide_decel`: a 0.2 kg slide on a level way, its bound a drag D = 0.5
 /// N, launched at 0.05 m/s (5000 `v_t`): the soft row's force is `D phi(v)`, so each step's
 /// deceleration `(v0 - v1) / h` (backward Euler: the force at v1) is `D phi(v1) / m`, short
 /// of Coulomb's `D / m` by the fraction `1 - phi(v1) <= (v_t / v1)^2 / 2` and never past it.
@@ -742,7 +742,7 @@ fn soft_slide_decel() {
     );
 }
 
-/// The pass line's `soft_hinge_hold`: a 0.2 kg arm on a hinge about y, its centre of mass 0.1
+/// The case `soft_hinge_hold`: a 0.2 kg arm on a hinge about y, its centre of mass 0.1
 /// m out along x, held level under gravity by a drag of torque D at the load ratio `s = m g L
 /// / D` = 0.5.  The turn's `v_t` is `SOFT_CREEP / (lever T)`, the lever the arm's radius of
 /// gyration about the axis, `sqrt((I_c + m L^2) / m)` (no stop on it), so the arm creeps at
@@ -803,10 +803,10 @@ fn soft_hinge_hold() {
     );
 }
 
-/// Rung AI.2 (AI.1's verifier's minor note 10): the fallback's T, which turns `SOFT_CREEP`
-/// into each row's `v_t`, is the run's duration as `run::prepare` sets it, and never under one
-/// scene step: a solver built without a duration (0), a negative one or a NaN takes the step,
-/// so `v_t` is never infinite (a T of 0) nor over `SOFT_CREEP / (lever h)`.
+/// The fallback's T (1.24.0), which turns `SOFT_CREEP` into each row's `v_t`, is the run's duration
+/// as `run::prepare` sets it, and never under one scene step: a solver built without a duration
+/// (0), a negative one or a NaN takes the step, so `v_t` is never infinite (a T of 0) nor over
+/// `SOFT_CREEP / (lever h)`.
 #[test]
 fn the_fallbacks_span_is_the_runs_duration_and_never_under_a_step() {
     let mut sol = built(&slide_scene(0.2, 0.5, [0.0, 0.0, -1.0]));
@@ -837,9 +837,9 @@ fn the_fallbacks_span_is_the_runs_duration_and_never_under_a_step() {
     assert_eq!(r.solver.span.to_bits(), (10.0 * h).to_bits());
 }
 
-/// GitHub #21's minimal scene, the ladder's `soft_cup` (rung AI.2): a free disc seated in a
+/// GitHub #21's minimal scene, the ladder's `soft_cup` (1.24.0): a free disc seated in a
 /// right-angle cup on an arm a table turns, against two faces with friction.  It replaced #22's
-/// dead point (`soft_dead_point`) here at rung AI.7, whose determined-row rule settles that
+/// dead point (`soft_dead_point`) here in 1.24.0, once the determined-row rule settled that
 /// one rigidly: the pad's stuck row repeated a rate the loop and its normal fix.
 const CUP: &str = include_str!("../../../../tests/cases/soft_cup/scene.json");
 
@@ -847,7 +847,7 @@ const CUP: &str = include_str!("../../../../tests/cases/soft_cup/scene.json");
 /// faces trading the disc's load after the arm's table turns it at 0.05 s), within its 0.1 s.
 const CUP_TO: f64 = 0.06;
 
-/// Rung AI.2: a run whose rigid step fails at the halving's floor, and whose rescue fails
+/// A run whose rigid step fails at the halving's floor, and whose rescue fails
 /// there too, regularizes the step and goes on, and `Counters::regularized` counts each step
 /// the fallback solved.  #21's cup, run to [`CUP_TO`] (its rigid step stopped at 0.057682 s on
 /// 1.23.1): it finishes, with at least one regularized step; and a run that never needs the
@@ -872,13 +872,12 @@ fn a_regularized_step_is_counted() {
     );
 }
 
-/// Rung AI.4 (1.24.0's item 2): the fallback's log, which summary.md and the run's
-/// `friction_regularized` event read.  #21's cup to [`CUP_TO`] (#22's dead point before rung
-/// AI.7): its first regularized step ends after the run's start and within it, softens a
-/// friction row of the disc's two faces (`cup_wall`, the contact's, on the disc), the rigid
-/// attempt's worst row beside it; the T is the run's, so the point's `v_t` is `SOFT_CREEP /
-/// T`; every creep booked is positive and its largest within the bound.  A rigid run's log is
-/// empty.
+/// The fallback's log (1.24.0), which summary.md and the run's `friction_regularized` event read.
+/// #21's cup to [`CUP_TO`] (#22's dead point before the determined-row rule): its first regularized
+/// step ends after the run's start and within it, softens a friction row of the disc's two faces
+/// (`cup_wall`, the contact's, on the disc), the rigid attempt's worst row beside it; the T is the
+/// run's, so the point's `v_t` is `SOFT_CREEP / T`; every creep booked is positive and its largest
+/// within the bound.  A rigid run's log is empty.
 #[test]
 fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
     let sc = involve_scene::Scene::parse(CUP, None).unwrap_or_else(|e| panic!("{e}"));
@@ -911,7 +910,7 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
     );
     assert_eq!(log.span.to_bits(), CUP_TO.to_bits());
     assert_eq!(log.vt().to_bits(), (SOFT_CREEP / CUP_TO).to_bits());
-    // (rung AM.13) each softened row took part in at least one regularized step and no more
+    // (1.27.0) each softened row took part in at least one regularized step and no more
     // than the run took, and travelled (slip or creep) a length that is a number
     let n = run.solver.counters.regularized;
     assert!(!log.rows.is_empty(), "{log:?}");
@@ -933,11 +932,11 @@ fn the_fallback_logs_its_first_step_its_row_and_its_creep() {
     assert_eq!(run.solver.soft_log.vt().to_bits(), 0.0_f64.to_bits());
 }
 
-/// GitHub #19's minimal scene, the ladder's `soft_jam` (rung AI.2): a ratchet's wheel driven by
+/// GitHub #19's minimal scene, the ladder's `soft_jam` (1.24.0): a ratchet's wheel driven by
 /// a constant load into its law's holding face past the jam angle, its light pawl on a spring.
 const JAM: &str = include_str!("../../../../tests/cases/soft_jam/scene.json");
 
-/// Rung AI.2: at a convex knot of a law's table, both its rows engaged, the regularized step
+/// At a convex knot of a law's table (1.24.0), both its rows engaged, the regularized step
 /// keeps the law's friction on (the rigid step's box opens it there: a third constraint on
 /// two coordinates), along the line of the row carrying the larger contact force (`kappa_j`
 /// times its margin, `Solver::knot_on`) and bounded by that row's alone, `f + mu kappa l_on
@@ -1000,7 +999,7 @@ fn soft_law_friction_at_a_knot_rides_the_row_of_the_larger_force() {
     }
 }
 
-/// Rung AI.2, attempt 3: the line the knot's friction rides is the row carrying the larger
+/// The line the knot's friction rides is the row carrying the larger
 /// contact force, `kappa_j l_j` (a solved knot's gaps at their `g_ref`, so each row's margin
 /// is `gam l_j`), not the larger multiplier.  The jam's face is steep (f' = -15), its kappa
 /// the flat's times `|f' e - u| / |u|`, so the face carries the contact at multipliers where
@@ -1055,7 +1054,7 @@ fn soft_law_friction_at_a_knot_rides_the_larger_contact_force() {
     }
 }
 
-/// Rung AI.2, attempt 4: at a convex knot the step enters (one row open at the step's start,
+/// At a convex knot the step enters (one row open at the step's start,
 /// its line extended to the start's `q_a` more than `GAP_HOLD` from b's start, the other
 /// seated), the friction rides the row the step enters, whatever the contact forces; the
 /// force rule (`soft_law_friction_at_a_knot_rides_the_larger_contact_force`) is for a knot
@@ -1118,7 +1117,7 @@ fn soft_law_friction_at_a_knot_rides_the_row_the_step_enters() {
     }
 }
 
-/// Rung AM.13 (GitHub #41, triage 0047): [`super::SoftLog::book`] on three rows over two
+/// GitHub #41 (1.27.0, triage 0047): [`super::SoftLog::book`] on three rows over two
 /// steps, by hand: a row at its bound within `newton_tol` books its travel as slip, one below
 /// it as creep with its load share, one with no bound is not booked, and each row counts the
 /// steps it carried a bound in.  Until 1.26.0 only the creep was booked, and a row at its
@@ -1217,7 +1216,7 @@ fn regularized_step(sol: &mut Solver, stalled: Option<super::soft::SoftStalled>)
     sol.commit(ev, &ctx, h);
 }
 
-/// Rung AM.13 (GitHub #41, triage 0047): the fallback's log over real regularized steps.  A
+/// GitHub #41 (1.27.0, triage 0047): the fallback's log over real regularized steps.  A
 /// slide launched at 0.5 m/s on a level way against a drag D of 0.5 N (50000 times `v_t`,
 /// 1e-5 m/s; at 50 steps of 2.5 m/s^2 still over 0.48 m/s) is at its bound to `newton_tol`
 /// (the smooth law's shortfall `D (v_t / v)^2 / 2`, 1.1e-10 N at most; at 0.05 m/s it would be

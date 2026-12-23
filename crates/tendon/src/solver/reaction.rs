@@ -1,5 +1,4 @@
-//! The joints' reactions (rung AA.3, 1.17.0; goal-v1.17.0's item 1,
-//! `.external` rung AA.0's derivation, sections 3 and 4): after each
+//! The joints' reactions (1.17.0): after each
 //! accepted step, the force and the moment each body's parent (or the
 //! world) exerts on it through its joint, from the leaves of each chain
 //! inward.
@@ -13,7 +12,7 @@
 //! differences for Kane's rows.  So the pass needs no second derivative:
 //! `(p1 - p0) / h` is `p'(t1) - (h / 2) p''(t1) + O(h^2)`, the same first
 //! order as the step's, its centripetal and gyroscopic parts in the
-//! momentum's change of direction across the step (AA.0 3.2).  For body b,
+//! momentum's change of direction across the step.  For body b,
 //! `o_b` its joint's point at q1 (the body frame's origin carried,
 //! `Pose::p`: a hinge's pivot, a slide's, a screw's or a fixed body's
 //! origin) and `c_b` its centre of mass,
@@ -33,10 +32,10 @@
 //! dp = dl = 0, and its reaction is what the ground carries there.
 //!
 //! **What the pass borrows and what it does not.**  The resolved elements
-//! (AA.0 4 A) are gravity, the loads, the cords' spans, the springs (and,
-//! rung AD.3, the force laws, each as a spring), the
+//! are gravity, the loads, the cords' spans, the springs (and, since
+//! 1.20.0, the force laws, each as a spring), the
 //! stops, the pins and slots and the contacts.  What the step holds on a
-//! coordinate only (AA.0 4 B: a motor, a drive, the joint's friction rows,
+//! coordinate only (a motor, a drive, the joint's friction rows,
 //! a joint spring) acts through the joint, so it is in the reaction, along
 //! the joint's free direction: the projection identity, `S_i^T w_i =
 //! tau_i` to the row's residual, `newton_tol`, for a chained coordinate.
@@ -55,7 +54,7 @@ use involve_geom::pose::Joint;
 use super::{Eval, Momentum, Solver, force_ends, spring_ends};
 
 impl Solver {
-    /// Every body's [`Momentum`] at `joints` and the rates v (rung AA.3):
+    /// Every body's [`Momentum`] at `joints` and the rates v (1.17.0):
     /// [`Solver::momenta`]'s for a body in a chain, to the bit, and the same
     /// formula for every other (a body alone on its joint through its
     /// frame's own column; a fixed body on the world zero).
@@ -80,8 +79,8 @@ impl Solver {
             .collect()
     }
 
-    /// Each body's resolved forces at the evaluation `ev` (rung AA.3, AA.0's
-    /// section 4 A), `on(body, world point, world force)` for each, in a
+    /// Each body's resolved forces at the evaluation `ev` (1.17.0, the
+    /// module doc's resolved elements), `on(body, world point, world force)` for each, in a
     /// fixed order: gravity at the centre of mass, the loads (read at `t`),
     /// the cords' spans (`+P w` on `body_a` at the span's start, `-P w` on
     /// `body_b` at its end, `w` the span's pull, `Eval::f3`'s signs), the
@@ -121,7 +120,7 @@ impl Solver {
                 on(b, xb, scale(-1.0, f));
             }
         }
-        // the force laws (rung AD.3), each as a spring
+        // the force laws (1.20.0), each as a spring
         for (fl, se) in md.forces.iter().zip(&ev.forces) {
             let (xa, xb) = force_ends(fl, &ev.joints);
             let f = scale(se.p, se.dir);
@@ -166,7 +165,7 @@ impl Solver {
         }
     }
 
-    /// Every body's joint reaction at the evaluation `ev` (rung AA.3, the
+    /// Every body's joint reaction at the evaluation `ev` (1.17.0, the
     /// module doc's pass): the force (N) and the moment about its joint's
     /// point (N m) its parent or the world exerts on it, world vectors, the
     /// model's body order.  `mom0` is every body's momentum at the step's
@@ -213,7 +212,7 @@ impl Solver {
     }
 
     /// Sets [`Solver::reaction_force`] and [`Solver::reaction_moment`] from
-    /// the evaluation `ev` (rung AA.3): at the lay without `mom0` (the
+    /// the evaluation `ev` (1.17.0): at the lay without `mom0` (the
     /// statics), after each accepted step with it.  Only on a model that
     /// [`crate::model::Model::reacting`]; every other run computes nothing.
     pub(super) fn set_reactions(&mut self, ev: &Eval, mom0: Option<&[Momentum]>, h: f64, t: f64) {
@@ -227,11 +226,11 @@ impl Solver {
     }
 
     /// Each body's pin load from its joint's reaction force `f` at `joints`
-    /// (rung AA.4, [`Solver::pin_normal`]): `[radial, axial]`, the sizes of
+    /// (1.17.0, [`Solver::pin_normal`]): `[radial, axial]`, the sizes of
     /// `f` across the joint's world axis a and along it, `|f - (f . a) a|`
     /// and `|f . a|`, a a hinge's axis ([`involve_geom::chain::Kin::spin`])
     /// or a slide's ([`involve_geom::chain::Kin::col`]); a body with no
-    /// coordinate (fixed) carries its whole force as radial, and so does a ball (rung AC.6:
+    /// coordinate (fixed) carries its whole force as radial, and so does a ball (1.19.0:
     /// it has no free direction of force, so all of it bears on its socket).  A cylindrical
     /// joint's axis is its spin's (its turn's and its travel's one axis), a universal's its
     /// first (`a`; its second's is [`Solver::pin_loads_b`]).
@@ -261,7 +260,7 @@ impl Solver {
             .collect()
     }
 
-    /// Each universal joint's pin load about its second axis (rung AC.6,
+    /// Each universal joint's pin load about its second axis (1.19.0,
     /// [`Solver::pin_normal_b`]): `[radial, axial]` of its reaction force `f` across and along
     /// `axis_b` at `joints` ([`involve_geom::chain::Kin::coord_spin`] at 1), as
     /// [`Solver::pin_loads`]' about its first; zero on every other body.
@@ -284,19 +283,19 @@ impl Solver {
     }
 
     /// Whether the model has a friction row whose normal force is its
-    /// joint's reaction (rung AA.4, [`crate::model::Fric::reacts`]).
+    /// joint's reaction (1.17.0, [`crate::model::Fric::reacts`]).
     pub(super) fn reads_reaction(&self) -> bool {
         self.model.fric.iter().any(|f| f.reacts)
     }
 
-    /// The measurement's in-step reaction (rung AA.4's decision rule, test
-    /// only: [`super::PinNormalFrom::InStep`]): given the step solved to `ev`
-    /// from the committed state, the pin loads of its own end
+    /// The measurement's in-step reaction (test only,
+    /// [`super::PinNormalFrom::InStep`], against which 1.17.0 kept the friction bound's
+    /// lagged reaction: the pendulum's order held with no added halvings): given the step
+    /// solved to `ev` from the committed state, the pin loads of its own end
     /// ([`Solver::reactions`] with the step's start momenta) put in
     /// [`Solver::pin_normal`]; returns the largest change of a load over
     /// the loads' size, so the caller re-solves the step until it is under
-    /// its tolerance (a fixed point, AA.0's `AA.0-pendulum.py` "in-step"
-    /// map).
+    /// its tolerance (a fixed-point iteration of the in-step map).
     pub(super) fn settle_in_step(&mut self, ev: &Eval, h: f64, t1: f64) -> f64 {
         let mom0 = self.momenta_every(&self.last.joints, &self.v);
         let (f, _) = self.reactions(ev, Some(&mom0), h, t1);
@@ -315,13 +314,13 @@ impl Solver {
     }
 
     /// The elements whose across-axis part the joints' reactions leave out
-    /// on this model (rung AA.3: no silent fallback, the module doc), each
+    /// on this model (1.17.0: no silent fallback, the module doc), each
     /// named by its kind and its name: `coupling:<name>` (the mesh's force),
     /// `law:<name>`, `runner:<cord:k:body:guide>`, `twist:<cord>` (its torque
     /// about its axis) and `friction:<body>|<other>` (a joint's friction
     /// against a body that is not its joint's parent); empty on a model
     /// with none.  tendon.npz's `meta.reaction_omits` is their names; each
-    /// comes with the bodies it acts between (rung AJ.3).
+    /// comes with the bodies it acts between (1.23.1).
     #[must_use]
     pub fn reaction_omits(&self) -> Vec<crate::model::Omit> {
         self.model.reaction_omits()

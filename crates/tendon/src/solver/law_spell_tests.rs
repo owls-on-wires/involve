@@ -1,4 +1,4 @@
-//! Rung AJ.9's tests of the law's step-side fixes (goal-v1.23.1's item 8), each on its report's
+//! Tests of the law's step-side fixes (1.23.1), each on its report's
 //! scene: a law the step holds seated, its multiplier carrying its load, is closed though Newton
 //! leaves its gap past `GAP_HOLD` within the step's reach on the row (GitHub #13, triage 0017);
 //! and a periodic table whose seam lies in a face, read as no knot, runs past the stop its
@@ -10,11 +10,11 @@ use crate::model::Model;
 /// GitHub #13's minimal scene (triage 0017, its meshes dropped: they decide nothing here): a
 /// motor turns the Shaft, whose spline law `drive` (781 rows, a Geneva-like step with a dwell
 /// of slope 2e-4) carries the Units drum against its 0.0005 N m drag; a stay cable between two
-/// fixed bodies, which a tendon scene needed before 2.0.0 (rung AN.4).  `newton_tol` is the
+/// fixed bodies, which a tendon scene needed before 2.0.0.  `newton_tol` is the
 /// default.
 const TRIAGE_0017: &str = include_str!("../../tests/laws/triage-0017-minimal.json");
 
-/// Rung AJ.9 (GitHub #13): the drive law, pushed all the while, never opens.  Over the
+/// GitHub #13 (1.23.1): the drive law, pushed all the while, never opens.  Over the
 /// minimal's run (its `duration`, 3 s, where 1.23.0 wrote 2127 spurious pairs) its gap passes `GAP_HOLD` with its multiplier at its load (the case: counted at each
 /// step, the test fails if it never does), each such step within the step's reach on the row;
 /// the watch writes no spell.  The rule itself: a gap past the reach is open whatever the
@@ -24,7 +24,7 @@ fn a_held_law_at_its_reach_writes_no_law_spell() {
     let sc = involve_scene::Scene::parse(TRIAGE_0017, None).unwrap();
     let mut sol = Solver::new(Model::new(&sc, None).unwrap()).unwrap();
     let tol = sol.model.newton_tol;
-    // the law's own rows' gam (rung AI.6), as the watch reads it; the step's h is the model's
+    // the law's own rows' gam (1.24.0), as the watch reads it; the step's h is the model's
     // on this run (no halving: the test's case)
     let reach = law_reach(tol, sol.law_gam(0, sol.model.h));
     println!("newton_tol {tol:e}, reach {reach:.3e} (GAP_HOLD {GAP_HOLD:e})");
@@ -75,7 +75,7 @@ const TRIAGE_0016_PROBE: &str = include_str!("../../tests/laws/triage-0016-probe
 /// Where 1.23.0 stopped the probe: "the step does not converge" at t = 0.688030 s.
 const PROBE_STOP: f64 = 0.688_030;
 
-/// Rung AJ.9 (GitHub #12): the probe runs past its stop, a tenth of a second on, with no
+/// GitHub #12 (1.23.1): the probe runs past its stop, a tenth of a second on, with no
 /// halved step: the seam a roundoff knot no longer gives the face a second row
 /// (`a_law_knot_whose_slope_changes_by_roundoff_is_no_knot`, in `law.rs`).
 #[test]
@@ -97,13 +97,13 @@ fn a_law_seam_on_a_face_runs_past_its_stop() {
     assert_eq!(sol.counters.halvings, 0);
 }
 
-/// Issue 0006's escapement cut to a case (rung AM.6, the ladder's `law_fine_step`):
+/// Issue 0006's escapement cut to a case (1.27.0, the ladder's `law_fine_step`):
 /// `escapement_strike`'s wheel and pallet, the wheel's inertia and its motor's torque a hundred
 /// times the exhibit's, at a step under the law row's crossover `sqrt(I (face + back) ulp(P) /
 /// newton_tol)` (the ladder's derive asserts it).
 const FINE_STEP: &str = include_str!("../../../../tests/cases/law_fine_step/scene.json");
 
-/// Rung AM.6 (issue 0006): the escapement under its crossover runs to its end with no step
+/// Issue 0006 (1.27.0): the escapement under its crossover runs to its end with no step
 /// halved (1.26.0 halved its first foot's step to the floor and stopped there, at 0.11 s), and
 /// wherever a committed step leaves both of the law's rows engaged (the wheel in a foot, the
 /// face's line and the next back's across the period's wrap) each row's reach is both lines'

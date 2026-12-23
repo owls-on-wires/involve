@@ -1,4 +1,4 @@
-//! Rung AM.7's tests of the determined rule's rest band (GitHub #34, triage 0039): a row the
+//! Tests of the determined rule's rest band (1.27.0, GitHub #34, triage 0039): a row the
 //! fixers' span holds is read back as a combination of the rows added, and its rate resolved to
 //! the sum of their resolutions through that combination (`Span::resolution`), whatever the
 //! columns' weights; a span that does not keep them (every scene without a fixer, the golden
@@ -44,7 +44,7 @@ fn a_determined_rows_rest_band_is_its_fixers_resolutions_through_its_combination
     assert_eq!(plain.resolution(v).to_bits(), 0.0f64.to_bits());
 }
 
-/// GitHub #37 (rung AM.8, triage 0042): the ladder's `determined_pair_at_bound`, two pads on a
+/// GitHub #37 (1.27.0, triage 0042): the ladder's `determined_pair_at_bound`, two pads on a
 /// part's one rate, one at its bound and the other stuck with the rest, run whole through the
 /// solver.  A row at its bound is judged again against the fixers and every kept row, and clamped
 /// at its bound at its force's sign, so no stick repeats the kept pad's: no least-norm direction
@@ -73,7 +73,7 @@ fn a_pad_at_its_bound_beside_a_stuck_peer_takes_no_least_norm_direction() {
     assert!(r.solver.loop_watch.spells.is_empty());
 }
 
-/// The combinations kept sparse (1.27.0's close, `Span::combination`): a row with no share in
+/// The combinations kept sparse (1.27.0, `Span::combination`): a row with no share in
 /// the basis before it, one with one share (the list scaled beside it) and one with two (the
 /// dense scratch row) each read back as the rows added combine, against the combination solved
 /// by hand.  Over four free rates weighted (1, 2, 1, 0.5): u1 = e0, u2 = e1 (no share), u3 =

@@ -1,5 +1,5 @@
-//! Coplanar parallel-normal contacts solved as one patch (rung AI.8, 1.24.0's item 8, bin
-//! (b)'s second part; GitHub #23, exhibit 0027, and #29, exhibit 0033).
+//! Coplanar parallel-normal contacts solved as one patch (1.24.0; GitHub #23, exhibit 0027,
+//! and #29, exhibit 0033).
 //!
 //! A body seated on four coplanar pads has four normal rows on the three directions a plane
 //! holds (its push and its two tilts); a band on two coplanar faces has two rows on one.  The
@@ -25,20 +25,20 @@
 //!   of the patch's resultant, a row and not a singular pivot.
 //!
 //! Its friction is **one pair at the load's centre** and, where the members' points spread, a
-//! **twist about the normal** (attempt 2, the verifier's two defects of attempt 1: a split by
-//! the loads put a low-mu member past its own bound, and a patch with no twist turned freely
-//! under a couple its pads held on 1.23.1).  The members' own boxes (`|f_i_a| <= mu_i lk_i`)
-//! allow the patch a set of wrenches, found exactly (`twist_range`).  While the patch sticks
-//! (the stick's trial within that set) the pair's rows and the twist's hold the three rates
-//! the plane leaves and the members' rows are the split (`split_forces`: each member's force
-//! its own bound times one rigid field, drawn toward a split within every box where unequal
-//! mu ask it); once it slides, each member's rows are its own contact's
-//! (`Solver::contact_friction_rows`), its force against its own slip, as on 1.23.1.  The
-//! regularized fallback's step gives each member its own smooth law.
+//! **twist about the normal** (1.24.0, the twist and the split by the members' bounds because a
+//! split by the loads put a low-mu member past its own bound, and a patch with no twist turned
+//! freely under a couple its pads held on 1.23.1).  The members' own boxes (`|f_i_a| <= mu_i lk_i`)
+//! allow the patch a set of wrenches, found exactly (`twist_range`).  While the patch sticks (the
+//! stick's trial within that set) the pair's rows and the twist's hold the three rates the plane
+//! leaves and the members' rows are the split (`split_forces`: each member's force its own bound
+//! times one rigid field, drawn toward a split within every box where unequal mu ask it); once it
+//! slides, each member's rows are its own contact's (`Solver::contact_friction_rows`), its force
+//! against its own slip, as on 1.23.1.  The regularized fallback's step gives each member its own
+//! smooth law.
 //!
 //! A contact past its face's border whose patch is over another contact's coplanar face is
 //! held open for the step (`Solver::border_releases`, [`handed_over`]): its gap is never under
-//! the other's less the height of its face over the other's plane.  Since rung AM.12 (GitHub
+//! the other's less the height of its face over the other's plane.  Since 1.27.0 (GitHub
 //! #29's full scene, triage 0033, and #25's faces, triage 0029) the faces may be on any two
 //! bodies, the handover between faces of bodies that move apart (a shelf and a trap door hinged
 //! under its plate): over the overlap the face that carries the part keeps its rows and the
@@ -54,7 +54,7 @@
 //! held open and the step solved again (`Counters::patch_releases`), and a patch that did not
 //! hold otherwise, or whose solve failed, has its step solved again with each contact its own
 //! rows (`Counters::patch_splits`): a body tipping about an edge, landing on one.  No golden
-//! or smoke scene has a contact (AI.0's scan), so none moves.
+//! or smoke scene has a contact, so none moves.
 
 use super::{CONTACT_OPEN_SCALE, Eval, NULL_ROW, Solver, coord_groups, gam_row};
 use crate::model::Model;
@@ -63,14 +63,14 @@ use involve_geom::contact::Gap;
 use involve_geom::num::{V3, cross, dot, norm, sub};
 
 /// m: the geometric resolution below which two members' drawn points are one point and a
-/// spread in the patch's plane is no tilt (rung AI.8): [`STOP_PAST`], the length the model
+/// spread in the patch's plane is no tilt (1.24.0): [`STOP_PAST`], the length the model
 /// declares the resolution of a drawn mechanism (the validator's `PIN_GAP`, two points at six
 /// significant digits), the creep the regularized fallback gives up (`SOFT_CREEP`) and the
 /// margin the load's centre may lie outside the members' hull by.
 pub const PATCH_POINT: f64 = STOP_PAST;
 
 /// rad: the most two members' normals may differ by for one patch whose points reach `reach`
-/// m from its first member's (rung AI.8): `GAP_HOLD / max(reach, PATCH_POINT)`.  Why: the
+/// m from its first member's (1.24.0): `GAP_HOLD / max(reach, PATCH_POINT)`.  Why: the
 /// patch holds the members' plane through its modes, and two normals apart by an angle part
 /// their planes by that angle times the distance across the patch; within `GAP_HOLD` (the gap
 /// a closed contact holds, 1e-12 m) the parting is no gap the model measures.  Members at one
@@ -96,7 +96,7 @@ pub enum Held {
     No,
 }
 
-/// One patch at a step (rung AI.8): its members (contact indices, ascending; the first the
+/// One patch at a step (1.24.0): its members (contact indices, ascending; the first the
 /// lead) and its modes.
 #[derive(Clone, Debug)]
 pub(super) struct Patch {
@@ -198,7 +198,7 @@ fn plane_basis(n: V3) -> [V3; 2] {
 }
 
 /// Whether two contacts' gaps `a` and `b`, found at one pose, meet a patch's conditions
-/// against each other over the patch's reach `reach` (rung AI.8): both found (no NaN), their
+/// against each other over the patch's reach `reach` (1.24.0): both found (no NaN), their
 /// normals parallel within [`patch_parallel`], face b's points on one plane within
 /// `GAP_HOLD`, and the gaps within [`PATCH_POINT`] of each other: a patch tilted on its face
 /// by less than the drawn mechanism's resolution (a tote landing on its four pads, a pad
@@ -214,8 +214,8 @@ pub fn coplanar_pair(a: &Gap, b: &Gap, reach: f64) -> bool {
         && (a.g - b.g).abs() <= PATCH_POINT
 }
 
-/// Whether gaps `g` lie on one plane over the modes `modes` past the first `held` (rung
-/// AI.8): each null mode's combination of them within `2 GAP_HOLD`.  The gaps of points on
+/// Whether gaps `g` lie on one plane over the modes `modes` past the first `held`
+/// (1.24.0): each null mode's combination of them within `2 GAP_HOLD`.  The gaps of points on
 /// one plane of body a over a face of b are an affine function of the points' place in the
 /// plane, which the null modes do not see, so this holds the members' points on one plane of
 /// a (four pads on a tote's base); two members at one point (#29's band on two faces) have one
@@ -227,7 +227,7 @@ fn flat_gaps(g: &[f64], modes: &[Vec<f64>], held: usize) -> bool {
 }
 
 /// Whether contacts `ks` of `md`, each found at one pose with its gap in `gaps` (the model's
-/// order), are one patch to the step (rung AI.8): two or more, on one body pair (a fixed body
+/// order), are one patch to the step (1.24.0): two or more, on one body pair (a fixed body
 /// the world), each meeting [`coplanar_pair`] with the first over the patch's reach, and their
 /// gaps on one plane.  What the design check reads to leave a set of contacts the step solves
 /// as one patch unwarned (`involve_design`'s coplanar rule).
@@ -250,20 +250,20 @@ pub fn one_patch(md: &Model, ks: &[usize], gaps: &[Gap]) -> bool {
     flat_gaps(&g, &m, held)
 }
 
-/// Whether contact `k`'s patch is handed over to contact `l`'s face at `poses` (rung AI.8):
+/// Whether contact `k`'s patch is handed over to contact `l`'s face at `poses` (1.24.0):
 /// the same guide of the same body (a's patch), their two faces in one plane (normals parallel
 /// within [`patch_parallel`] at [`PATCH_POINT`], the planes within [`PATCH_POINT`]).  Where
 /// k's patch is past its face's border and inside l's, the step holds k open
 /// (`Solver::border_releases`); where both are inside, the two are one patch on one body pair
 /// (a fixed body the world), and on two pairs the face that does not carry the part is held
-/// open.  Until rung AM.12 the two faces had to be on one body pair.  The design check's
+/// open.  Until 1.27.0 the two faces had to be on one body pair.  The design check's
 /// handover rule judges the same planes with its own tolerances, held equal to these, and
-/// since AM.12 warns only where the two faces are parted in their plane by more than
+/// since 1.27.0 warns only where the two faces are parted in their plane by more than
 /// `STOP_PAST`, the gap this handover does not bridge.
 #[must_use]
 pub fn handed_over(md: &Model, k: usize, l: usize, poses: &[involve_geom::pose::Pose]) -> bool {
     let (ck, cl) = (&md.contacts[k], &md.contacts[l]);
-    // the index tests before the faces' planes (1.27.0's close): since rung AM.12
+    // the index tests before the faces' planes (1.27.0): since 1.27.0
     // `Solver::border_releases` asks this of every engaged pair of contacts at every step, and
     // two faces placed at their poses for each pair on different parts were 2.1 % of the
     // contacts family's instructions at 672 pins on one face, each its own body (a quarter of
@@ -296,7 +296,7 @@ impl Solver {
         !ck[k].open && !ck[l].open && coplanar_pair(&ck[k].gap, &ck[l].gap, reach)
     }
 
-    /// Whether the members' gaps lie on one plane (rung AI.8): each null mode's combination of
+    /// Whether the members' gaps lie on one plane (1.24.0): each null mode's combination of
     /// them within `2 GAP_HOLD`.  The gaps of points on one plane of body a over a face of b
     /// are an affine function of the points' place in the plane, which the null modes do not
     /// see, so this holds the members' points on one plane of a (four pads on a tote's base);
@@ -307,23 +307,22 @@ impl Solver {
         flat_gaps(&g, &p.modes, p.held)
     }
 
-    /// The contacts held open for the step at its start (rung AI.8; GitHub #29, exhibit 0033):
-    /// a contact past its face's border (its core outside the face's extent: its gap the
-    /// distance to the border less the patch's radius) whose patch, the same guide of the same
-    /// body, is inside the extent of another contact's face lying in the same
-    /// plane (normals parallel within [`patch_parallel`] at [`PATCH_POINT`], the planes within
-    /// [`PATCH_POINT`]: equal to the design check's `COPLANAR_ANGLE` and `COPLANAR_OFFSET`,
-    /// derived apart and held equal by its test
-    /// `the_coplanar_tolerances_are_the_steps_handover_tolerances`).  Its gap is never under the other's less the planes' offset (a patch's
-    /// distance to a point of a plane is at least its height over the plane), so the other
-    /// face holds the patch and the border's corner adds no row: holding it open drops no
-    /// constraint, and where its face lies above the other's by more than `GAP_HOLD` at the
-    /// step's end, the step is solved again without it (`Solver::holds`).  #29's can, handed
-    /// from a shelf to a coplanar plate, meets the plate's back border by grazing with a row
-    /// all but parallel to the shelf's; open, the shelf carries it until the band is over the
-    /// plate, where the two are one patch.
+    /// The contacts held open for the step at its start (1.24.0; GitHub #29, exhibit 0033): a
+    /// contact past its face's border (its core outside the face's extent: its gap the distance to
+    /// the border less the patch's radius) whose patch, the same guide of the same body, is inside
+    /// the extent of another contact's face lying in the same plane (normals parallel within
+    /// [`patch_parallel`] at [`PATCH_POINT`], the planes within [`PATCH_POINT`]: equal to the
+    /// design check's `COPLANAR_ANGLE` and `COPLANAR_OFFSET`, derived apart and held equal by its
+    /// test `the_coplanar_tolerances_are_the_steps_handover_tolerances`).  Its gap is never under
+    /// the other's less the planes' offset (a patch's distance to a point of a plane is at least
+    /// its height over the plane), so the other face holds the patch and the border's corner adds
+    /// no row: holding it open drops no constraint, and where its face lies above the other's by
+    /// more than `GAP_HOLD` at the step's end, the step is solved again without it
+    /// (`Solver::holds`).  #29's can, handed from a shelf to a coplanar plate, meets the plate's
+    /// back border by grazing with a row all but parallel to the shelf's; open, the shelf carries
+    /// it until the band is over the plate, where the two are one patch.
     ///
-    /// Since rung AM.12 the other face may be on another body pair (#29's plate on its hinged
+    /// Since 1.27.0 the other face may be on another body pair (#29's plate on its hinged
     /// trap), and three more are held open: over the overlap, a contact inside its face whose
     /// patch another contact on another pair carries with more normal force at the step's
     /// start (the face that carries keeps the rows, the other's row repeating them, and with a
@@ -391,7 +390,7 @@ impl Solver {
             .collect()
     }
 
-    /// The patches at the step's start (rung AI.8): the contacts at the last committed pose
+    /// The patches at the step's start (1.24.0): the contacts at the last committed pose
     /// grouped by body pair, each group's members the largest set meeting
     /// `Solver::patch_pair` with its first, two or more, the step's released members left
     /// out; none where the start has fewer than two contacts.  (A step solved again with no
@@ -434,7 +433,7 @@ impl Solver {
             }
             let p: Vec<V3> = members.iter().map(|&m| ck[m].gap.p).collect();
             let (modes, held) = modes(&p, plane_basis(ck[k].gap.nu));
-            // each member's bound at the start, mu_i lk_i (rung AI.8's attempt 2: the split
+            // each member's bound at the start, mu_i lk_i (1.24.0: the split
             // and the rate's centre by the members' own bounds, not their loads)
             let loads: Vec<f64> = members
                 .iter()
@@ -479,7 +478,7 @@ impl Solver {
         out
     }
 
-    /// Each held mode's own gam (rung AI.6's rule over the mode's row, the members' rows at
+    /// Each held mode's own gam (1.24.0's rule over the mode's row, the members' rows at
     /// the step's start combined by its weights).
     fn patch_gams(&self, p: &Patch, ev: &Eval, h: f64, free: &[usize]) -> Vec<f64> {
         let md = &self.model;
@@ -492,7 +491,7 @@ impl Solver {
                 .filter(|c0| c0.j.len() == ev.ck[k].j.len())
                 .map_or(&ev.ck[k].j, |c0| &c0.j)
         };
-        // (rung AM.9's attempt 2) a mode's column under `NULL_ROW` of the members' scale is
+        // (1.27.0) a mode's column under `NULL_ROW` of the members' scale is
         // its weights' roundoff, not a reach: a tilt of a body that cannot tilt (three tips of a
         // block on a slide normal to the plate) sums its members' equal columns to 1e-17 of them,
         // and `gam_row` read a compliance of 5e-37 from that, so a gap's 1e-25 m of noise left
@@ -519,7 +518,7 @@ impl Solver {
             .collect()
     }
 
-    /// Each of patch `p`'s rows' reach at float64's floor at the solution `ev` (rung AI.8,
+    /// Each of patch `p`'s rows' reach at float64's floor at the solution `ev` (1.24.0,
     /// `Solver::fixed_reach`): an engaged held mode's, its members' found points' doubles
     /// (`far` of each) weighted by the mode, over its gam; 0 for a null mode and for an open
     /// patch, whose rows are forces.
@@ -551,7 +550,7 @@ impl Solver {
             .collect()
     }
 
-    /// The patch's engagement at the iterate (rung AI.8): its lowest member's gap (each less
+    /// The patch's engagement at the iterate (1.24.0): its lowest member's gap (each less
     /// its held gap), read as mode 0 reads a gap (`sqrt(n)` times it), against mode 0's force
     /// at its gam.  The lowest, not the mean: an open patch is one none of whose members
     /// touches, so the open branch never leaves a member past its face (the moved #23's tote
@@ -570,7 +569,7 @@ impl Solver {
         low / phi[0] < gam0 * l
     }
 
-    /// Patch `p`'s normal rows (rung AI.8): engaged, each held mode's gap over its gam and
+    /// Patch `p`'s normal rows (1.24.0): engaged, each held mode's gap over its gam and
     /// each null mode's force; open, every mode's force at the open branch's scale.  `kb` the
     /// contact block's first row, `lk` its normal forces; one active-set entry a member.
     pub(super) fn patch_normal_rows(
@@ -619,7 +618,7 @@ impl Solver {
         engaged
     }
 
-    /// Patch `p`'s friction rows (rung AI.8): one pair at the load's centre on the lead's two
+    /// Patch `p`'s friction rows (1.24.0): one pair at the load's centre on the lead's two
     /// rows, a twist about the normal where the members' points spread, and the members'
     /// split; true where the patch slides, its members' rows then each its own contact's
     /// (`Solver::contact_friction_rows`).  `(kb, nk)` the contact block's first row and its
@@ -643,13 +642,14 @@ impl Solver {
     ///   force fixed by its own slip, no redundancy left but the axes a slide leaves stuck),
     ///   as on 1.23.1.
     ///
-    /// Without a spread (#29's band at one point) the pair's rows are a box each, stick or
-    /// slip as a contact's, and the split `s_i / B` of the total, so a member at the pair's
-    /// bound carries its own `mu_i lk_i` (attempt 2: the split by the members' bounds, not
-    /// their loads).  A member whose face's `u` turns its frame from the lead's has its box
-    /// read on the lead's axes as the largest inside its own, `s_i / kappa_i` (attempt 3:
-    /// each member's box along its own tangents), and where a patch with such a member does
-    /// not stick its members' rows are their own contacts' (`contact_coplanar_frames`).  In the regularized step each member takes its own smooth law: a force
+    /// Without a spread (#29's band at one point) the pair's rows are a box each, stick or slip as
+    /// a contact's, and the split `s_i / B` of the total, so a member at the pair's bound carries
+    /// its own `mu_i lk_i` (the split by the members' bounds, not their loads).  A member whose
+    /// face's `u` turns its frame from the lead's has its box read on the lead's axes as the
+    /// largest inside its own, `s_i / kappa_i` (each member's box along its own tangents), and
+    /// where a patch with such a member does not stick its members' rows are their own contacts'
+    /// (`contact_coplanar_frames`).  In the regularized step each member takes its own smooth law:
+    /// a force
     /// its slip fixes has no redundancy to remove.
     #[expect(
         clippy::too_many_lines,
@@ -682,18 +682,17 @@ impl Solver {
                 [0, 1].map(|a| [0, 1].map(|b| dot(lead.t[a], t[b])))
             })
             .collect();
-        // each member's box on the lead's axes (attempt 3, the owner's ruling 1 on attempt 2's
-        // verifier's defect 1): a member's own box is its own frame's, turned in the plane by
-        // theta_i from the lead's where its face's `u` differs (a valid scene, each contact
-        // bound in its own frame on 1.23.1).  The largest box on the lead's axes inside it has
-        // half-width `s_i / kappa_i`, `kappa_i = max_b (|c_i_0b| + |c_i_1b|)` (`|cos| + |sin|`
-        // of the turn; 1 at a multiple of 90 degrees, sqrt 2 at 45): a lead-frame force within
-        // it has `|f . t_i_b| <= s_i` on each of the member's own axes.  So the patch's set is
-        // read with `mu_i / kappa_i` throughout, and where it refuses the stick the members go
-        // to their own rows, each its own box in its own frame, so the inner box costs no
-        // stick the members' boxes hold.  A member whose frame is the lead's bit for bit (one
-        // face's `u`, every case's but `contact_coplanar_frames`) keeps `kappa_i = 1` exactly,
-        // its arithmetic unchanged by a double.
+        // each member's box on the lead's axes (1.24.0): a member's own box is its own frame's,
+        // turned in the plane by theta_i from the lead's where its face's `u` differs (a valid
+        // scene, each contact bound in its own frame on 1.23.1).  The largest box on the lead's
+        // axes inside it has half-width `s_i / kappa_i`, `kappa_i = max_b (|c_i_0b| + |c_i_1b|)`
+        // (`|cos| + |sin|` of the turn; 1 at a multiple of 90 degrees, sqrt 2 at 45): a lead-frame
+        // force within it has `|f . t_i_b| <= s_i` on each of the member's own axes.  So the
+        // patch's set is read with `mu_i / kappa_i` throughout, and where it refuses the stick the
+        // members go to their own rows, each its own box in its own frame, so the inner box costs
+        // no stick the members' boxes hold.  A member whose frame is the lead's bit for bit (one
+        // face's `u`, every case's but `contact_coplanar_frames`) keeps `kappa_i = 1` exactly, its
+        // arithmetic unchanged by a double.
         let kappa: Vec<f64> = p
             .members
             .iter()
@@ -809,7 +808,8 @@ impl Solver {
             .flat_map(|&k| free.iter().map(move |&fi| ev.ck[k].j[fi].abs()))
             .fold(1.0, f64::max);
         let null = [0, 1].map(|a| !free.iter().any(|&fi| jc[a][fi].abs() > NULL_ROW * scale_g));
-        // (rung AM.9's attempt 2, its verifier's defect 1) a pair's axis no free coordinate
+        // (1.27.0: a block on four coplanar tips under a drive carried no friction before) a
+        // pair's axis no free coordinate
         // moves but a prescribed one does, at a rate not zero (`given_rate`, the contact's
         // test, over the prescribed columns alone): the patch slides at a rate the drives give,
         // nothing is left to choose, and each member's row is its own contact's, which takes
@@ -852,7 +852,7 @@ impl Solver {
             // a turned member's box on the lead's axes is inside its own (`kappa`), so a slide
             // at the patch's bound would be less friction than the members' own boxes give:
             // where a member is turned and the trial leaves the box on an axis, each member's
-            // rows are its own contact's (attempt 3)
+            // rows are its own contact's
             let leaves = (0..2).any(|a| !null[a] && (total[a] - kf[a] * vr[a]).abs() > bound);
             if turned && leaves {
                 if let Some(s) = sig.as_deref_mut() {
@@ -981,7 +981,7 @@ impl Solver {
         false
     }
 
-    /// The split's rows of patch `p` (rung AI.8's attempt 2): every member's but the lead's
+    /// The split's rows of patch `p` (1.24.0): every member's but the lead's
     /// its force less its share (`split_forces`), the twist member's (`twist`) along its arm
     /// from the lead alone, the split's sum and moment fixing the rest of it; their columns
     /// by central differences over the members' lead-frame forces and their bounds
@@ -1085,7 +1085,7 @@ impl Solver {
         }
     }
 
-    /// Whether every patch of the step held at its solution `ev` (rung AI.8).  A member
+    /// Whether every patch of the step held at its solution `ev` (1.24.0).  A member
     /// inside its face's extent at the step's start and past it at the end rounds the
     /// border's corner while the others hold the plane: `Held::Release` names them, and the
     /// step is solved again with them open.  Otherwise a patch holds where its members still
@@ -1145,8 +1145,8 @@ impl Solver {
         if all { Held::Yes } else { Held::No }
     }
 
-    /// The step of h ending at `t1` solved with its patches and its held-open contacts (rung
-    /// AI.8): found at the step's start (`Solver::border_releases`, `Solver::find_patches`),
+    /// The step of h ending at `t1` solved with its patches and its held-open contacts
+    /// (1.24.0): found at the step's start (`Solver::border_releases`, `Solver::find_patches`),
     /// the step solved, and solved again from the same warm start (`warm0`, the float floor's
     /// count put back to `floor0`) where they did not hold (`Solver::holds`): once with the
     /// members its solution carried past their borders held open as well, and, where that
@@ -1202,7 +1202,7 @@ impl Solver {
         res
     }
 
-    /// A `solver.patch` telemetry event (rung AI.8): a step solved again, `how` (`release` or
+    /// A `solver.patch` telemetry event (1.24.0): a step solved again, `how` (`release` or
     /// `split`), and whether that solve solved.
     fn patch_event(
         &self,
@@ -1225,13 +1225,13 @@ impl Solver {
         }
     }
 
-    /// Whether the step's patches and its held-open contacts held at its solution `ev` (rung
-    /// AI.8): every contact held open (`Solver::border_releases`, or released by
+    /// Whether the step's patches and its held-open contacts held at its solution `ev`
+    /// (1.24.0): every contact held open (`Solver::border_releases`, or released by
     /// `Solver::patch_holds`) with its gap not under `-GAP_HOLD` (its corner clear of the
-    /// part the other face holds) less, since rung AM.12, the height its face stands over the
+    /// part the other face holds) less, since 1.27.0, the height its face stands over the
     /// other's plane (`Solver::allowed`: a face laid within the patch's tolerance above the
     /// other puts its corner that far into the part, which the other face holds), and the
-    /// patches as `Solver::patch_holds` reads them; (rung AM.12) a contact the solution
+    /// patches as `Solver::patch_holds` reads them; (1.27.0) a contact the solution
     /// carried past its border while another holds its patch (`Solver::crossings`) is a step
     /// solved again with it let go; `again` (the step already solved again with members
     /// released) reads a member carried past its border now as a patch that did not hold.
@@ -1280,8 +1280,8 @@ impl Solver {
         self.above(ev, k).max(self.handed_at(k).unwrap_or(0.0))
     }
 
-    /// Each contact let go at a handover's crossing kept at the committed step `ev` (rung
-    /// AM.12): a held-open contact past its face's border keeps, as the depth its corner may
+    /// Each contact let go at a handover's crossing kept at the committed step `ev`
+    /// (1.27.0): a held-open contact past its face's border keeps, as the depth its corner may
     /// stand into the part, the larger of its face's height over the other face's plane there
     /// and the one it kept, while its gap is under zero; a gap that clears, or a contact back
     /// inside its extent or not held open, drops it.  The plate it was handed to may turn under
@@ -1330,7 +1330,7 @@ impl Solver {
 }
 
 /// The central difference's step for the patch's split and its twist's range, over the
-/// pair's bound (rung AI.8's attempt 2): both are piecewise linear in the members' forces
+/// pair's bound (1.24.0): both are piecewise linear in the members' forces
 /// (exact on a piece) and rational in their bounds, so the step only has to clear float64's
 /// rounding of a force at the bound's scale (`1e-16` over the step, `1e-10` of a column) and
 /// stay inside a piece.
@@ -1364,8 +1364,7 @@ fn extreme(coef: &[f64], s: &[f64], target: f64, up: bool) -> (Vec<f64>, f64) {
 /// The least and the most twist about the lead's point (in its frame) a patch's members can
 /// carry at the pair's total `f`, each member within its own box (`|f_i_a| <= s_i`, `q_i`
 /// its point): the box separates the axes, so each end is the sum of the two axes'
-/// extremes (`extreme`), the moment `q x f` reading `-q_y f_x + q_x f_y` (rung AI.8's
-/// attempt 2).
+/// extremes (`extreme`), the moment `q x f` reading `-q_y f_x + q_x f_y` (1.24.0).
 fn twist_range(q: &[[f64; 2]], s: &[f64], f: [f64; 2]) -> (f64, f64) {
     let cx: Vec<f64> = q.iter().map(|x| -x[1]).collect();
     let cy: Vec<f64> = q.iter().map(|x| x[0]).collect();
@@ -1375,7 +1374,7 @@ fn twist_range(q: &[[f64; 2]], s: &[f64], f: [f64; 2]) -> (f64, f64) {
 }
 
 /// The members' share of their forces `fl` (lead frame, `q` their points, `s` their bounds
-/// `mu_i lk_i`, `twist` where the patch has one; rung AI.8's attempt 2): what each carries
+/// `mu_i lk_i`, `twist` where the patch has one; 1.24.0): what each carries
 /// of the pair's total and twist.
 ///
 /// Without a twist, `s_i / B` of the total (`B = sum s`): a member at the pair's bound
@@ -1447,7 +1446,7 @@ fn split_forces(q: &[[f64; 2]], s: &[f64], fl: &[[f64; 2]], twist: bool) -> (Vec
     )
 }
 
-/// The split's rigid fit (rung AI.8's attempt 2, `split_forces`): `f_i = s_i E_i x`,
+/// The split's rigid fit (1.24.0, `split_forces`): `f_i = s_i E_i x`,
 /// `x = M^-1 sum E_j^T f_j`, `E_i = [I, q_i_perp]` (its first two columns alone without a
 /// twist, `dim` 2, where it is `s_i / B` of the total), `M = sum s_i E_i^T E_i`; with its
 /// exact columns, so that a stuck patch's step, a linear system, solves in one iteration to
@@ -1545,7 +1544,7 @@ fn norm2(v: [f64; 2]) -> f64 {
     v[0].hypot(v[1])
 }
 
-/// The inverse of the leading `dim` by `dim` block of `m` (rung AI.8's attempt 2: the
+/// The inverse of the leading `dim` by `dim` block of `m` (1.24.0: the
 /// split's fit, `dim` 2 or 3), by Gauss-Jordan elimination with partial pivoting; a pivot
 /// under `1e-12` of the block's largest entry leaves its column out (zero in the inverse):
 /// a patch whose bound one member carries alone (the others lifted, `s_i = 0`) has no twist
@@ -1654,7 +1653,7 @@ mod tests {
     use super::*;
     use involve_geom::num::scale;
 
-    /// GitHub #29's full scene re-cut (rung AM.12): the ladder's `contact_handover_hinged`, a can
+    /// GitHub #29's full scene re-cut (1.27.0): the ladder's `contact_handover_hinged`, a can
     /// rolled from a fixed shelf onto a trap door's plate hinged under it.
     const HINGED: &str = include_str!("../../../../tests/cases/contact_handover_hinged/scene.json");
 
@@ -1681,7 +1680,7 @@ mod tests {
         (loads, kept, r.solver.handed.clone(), r.solver.counters)
     }
 
-    /// Rung AM.12: the hinged door's plate laid flush with the shelf.  Over the overlap the
+    /// 1.27.0: the hinged door's plate laid flush with the shelf.  Over the overlap the
     /// shelf carries the can alone (the door held open), and the load moves in one step: the
     /// step after which the door carries is the first after which the shelf carries nothing,
     /// with no step that loads both and no least-norm direction anywhere; the shelf's corner
@@ -1712,7 +1711,7 @@ mod tests {
         assert!(!kept, "the shelf's corner kept let go on a flush plate");
     }
 
-    /// Rung AM.12: the door's plate laid half `PATCH_POINT` under the shelf's plane, within the
+    /// 1.27.0: the door's plate laid half `PATCH_POINT` under the shelf's plane, within the
     /// coplanar tolerance.  The can drops that far as the shelf lets it go, the shelf's corner
     /// standing in it until its roll lifts it clear: the shelf is kept let go for those steps
     /// (`Solver::keep_handed`), while the door turns under its new load past the parallel
@@ -1784,12 +1783,11 @@ mod tests {
         [0, 1].map(|a| f.iter().map(|x| x[a]).sum::<f64>())
     }
 
-    /// Rung AI.8's attempt 2, the verifier's first defect: pads of unequal mu (0.1 and 0.4,
-    /// each carrying 0.98 N) hold a pull of 0.7 N along x with no twist about their centre,
-    /// within the members' boxes (the high-mu pads' forces across x take the moment the
-    /// low-mu pads leave), and the split keeps every pad within its own `mu lam` on each axis
-    /// with the members' total and moment; split by the loads (attempt 1's) the low-mu pads
-    /// carried 0.175 N against their 0.098 N.
+    /// Pads of unequal mu (0.1 and 0.4, each carrying 0.98 N) hold a pull of 0.7 N along x with no
+    /// twist about their centre, within the members' boxes (the high-mu pads' forces across x take
+    /// the moment the low-mu pads leave), and the split keeps every pad within its own `mu lam` on
+    /// each axis with the members' total and moment; split by the loads (as first built in 1.24.0)
+    /// the low-mu pads carried 0.175 N against their 0.098 N.
     #[test]
     fn the_split_keeps_every_member_in_its_box_where_the_mu_differ() {
         let s = [0.098, 0.098, 0.392, 0.392];
@@ -1819,7 +1817,7 @@ mod tests {
     }
 
     /// With equal mu the split of a pull is each member's share of the load, the split by the
-    /// members' bounds attempt 1 wrote as the loads' (so no ladder value moves).
+    /// members' bounds equal to the first split's by the loads (so no ladder value moves).
     #[test]
     fn equal_mu_splits_a_pull_by_the_loads() {
         let loads = [1.0, 0.9, 0.8, 1.1];

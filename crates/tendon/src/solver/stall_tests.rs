@@ -1,6 +1,6 @@
-//! Rung AJ.1's test of the stop's row (goal-v1.23.1's item 1): on one model with a row of every
-//! kind `Solver::row_element` names (the words telemetry's `solver.stall` has written since rung
-//! C.2), each row of the step's system maps to its kind and to its element by the scene's
+//! The test of the stop's row (1.23.1): on one model with a row of every
+//! kind `Solver::row_element` names (the words telemetry's `solver.stall` has written since
+//! 1.4.0), each row of the step's system maps to its kind and to its element by the scene's
 //! names.  The rows expected are written from the scene, element by element in the step's
 //! block order, and their count is held to the length of the step's unknowns as `Solver::solve`
 //! lays its predictor out from the solver's own state, so a block the map miscounts, or a kind
@@ -9,7 +9,7 @@
 use super::{Solver, Stall};
 use crate::model::Model;
 
-/// Every kind of row: a free hinge `Arm` with a joint drag (a friction row; its `mu` would read the reaction, which the couplings, laws and runners here leave short, rung AA.4), a face `pad` on a stop and
+/// Every kind of row: a free hinge `Arm` with a joint drag (a friction row; its `mu` would read the reaction, which the couplings, laws and runners here leave short, 1.17.0), a face `pad` on a stop and
 /// a contact; a cord with a via (a node row); a sleeve of three runners driven at its end
 /// (`Tip`); a pinion and rack meshing at an efficiency under 1 (a coupling and its loss); a
 /// crank, rod and slider closed by a pin (a loop); a wheel and pawl on a law.
@@ -206,8 +206,8 @@ fn stall_message_says_the_row_its_residual_and_the_floor() {
     );
 }
 
-/// Rung AM.5's model (GitHub #40's deadbeat clock, exhibit 0046, and #10's worm turntable,
-/// exhibit 0014, cut to the two rows they stop on): a wheel and pawl on a law (`hold`, as
+/// The model of GitHub #40's deadbeat clock (exhibit 0046) and #10's worm turntable (exhibit
+/// 0014), cut to the two rows they stop on (1.27.0): a wheel and pawl on a law (`hold`, as
 /// [`SCENE`]'s) and a pinion and rack meshing at an efficiency under 1 with a backlash, so that
 /// at the lay the mesh sits inside its band and its loss row is on its open branch, `r = f`.
 /// No drive and no stop, and one slack cord between two fixed bodies (a tendons section holds
@@ -236,7 +236,7 @@ const CYCLE: &str = r#"{"involve_scene": 19,
            "profile": [[0, 0], [0.5185987755982988, 0.2], [0.5235987755982988, 0]]}],
  "solver": {"step": 0.001}}"#;
 
-/// Rung AM.5's pass line: a law row and a coupling loss row stalled on their `r = l` side, each
+/// A law row and a coupling loss row stalled on their `r = l` side, each
 /// residual its row's whole load, say so: the row, the load, "an active-set cycle" and the two
 /// remedies, in place of the floor ratio (about `1 / (4 eps)` there whatever the row, so "not at
 /// float64's floor" told a maker nothing and the page read it as "the tolerance does not
@@ -339,7 +339,7 @@ fn a_row_stalled_with_its_whole_load_names_an_active_set_cycle() {
     assert!(!rate.contains("cycle"), "{rate}");
 }
 
-/// Rung AM.5's guard of the stop's own path (attempt 1's verifier, note 5): the cycle is read in
+/// A guard of the stop's own path (1.27.0): the cycle is read in
 /// `Solver::stall_row`, which takes the worst residual's row `at` and the iterate's entry
 /// `x.get(at)` as that row's load, so the step's unknowns must be laid out row for row with its
 /// rows.  The test above builds the message through [`Stall::of`] from indices it chose; this one
@@ -409,7 +409,7 @@ fn stall_row_reads_the_cycle_on_the_rows_own_load() {
     }
 }
 
-/// Rung AM.11's model (GitHub #10's worm turntable, exhibit 0014, cut to its mesh): a worm
+/// The model of GitHub #10's worm turntable (exhibit 0014), cut to its mesh (1.27.0): a worm
 /// `Worm` (a hinge about x) turning a table `Table` (a hinge about y) through a typed ratio of
 /// 0.04 at an efficiency of 0.3 (c = 1 / 0.3 - 1, self-locking) and backlash 0, so the mesh is
 /// seated at every iterate and its loss row is the box of a free a (`Solver::loss_rows`).  No
@@ -432,16 +432,16 @@ const CORNER: &str = r#"{"involve_scene": 19,
                 "efficiency": 0.3, "backlash": 0}],
  "solver": {"step": 0.0001}}"#;
 
-/// Rung AM.11's pass line (GitHub #10, triage 0014): a coupling's loss row stalled at the
+/// GitHub #10 (1.27.0, triage 0014): a coupling's loss row stalled at the
 /// corner of its box, the worm still turning, says so: its residual, the corner, the worm, and
 /// the page's section, in place of the floor ratio (about 1e15 there by the same arithmetic as
-/// a cycle's, rung AM.5's record).  The iterates are the step's own system at the worm turning
+/// a cycle's).  The iterates are the step's own system at the worm turning
 /// back at 0.06 rad/s (`ladders`' `coupling_lossy_drag_reversal` stalls at 4e-7 rad/s, #10's
 /// full scene at 0.0603) with the mesh carrying 0.0132 N m (the case's, `|lc|` at its stop):
 /// the trial `f - kf v_a` a millionth of the bound inside it (the stick arm) and outside it (the
 /// slip arm) are corners; half the bound inside it, the stick arm far from the slip's residual,
 /// is not, and keeps the floor ratio's words; so is the same corner on a mesh of efficiency 1/2,
-/// which does not self-lock (attempt 2), and a loss row on a given worm (no box).
+/// which does not self-lock, and a loss row on a given worm (no box).
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -524,7 +524,7 @@ fn a_loss_row_stalled_at_its_boxs_corner_names_the_corner() {
         "{}",
         inside.said()
     );
-    // (attempt 2, the verifier's defect 1) the same corner on a mesh of efficiency 1/2 (c = 1):
+    // the same corner on a mesh of efficiency 1/2 (c = 1):
     // it does not self-lock, so it has no stuck answer to be driven past, and the words that say
     // one are not its; the floor ratio's words stand
     let c0 = sol.model.couplings[0].loss;

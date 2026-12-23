@@ -1,8 +1,8 @@
-//! Rung AL.8's test of the evaluations' store (1.26.0's item 3, `Store`): the storage a
+//! The test of the evaluations' store (`Store`, 1.26.0): the storage a
 //! discarded evaluation leaves is refilled by the next, value for value, so a run's bits do not
 //! depend on what the store held.  Two solvers step one scene side by side, one as a run steps
 //! it and one with its store emptied before every step (each evaluation of that step's first
-//! Newton iterate then allocates afresh, as before AL.8); their states agree to the bit at every
+//! Newton iterate then allocates afresh, as before 1.26.0); their states agree to the bit at every
 //! step.  The scenes: a drum paying out over a wrap with a slide's friction handing over
 //! (`friction_handover`: the drums' Jacobians and take-off rows refilled, line searches
 //! replacing trials), and three closed cords on their pulleys (`belt_ratio`: a closed route,

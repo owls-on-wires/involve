@@ -1,15 +1,14 @@
-//! Rung AM.4's tests of a seated row's held gap (goal-v1.27.0's item 1, GitHub #38, triage
-//! 0043): `Solver::law_gref`, `Solver::contact_gref` and the stops' `Solver::stop_gref` never
-//! snap a loaded row's gap past `GAP_HOLD` to 0 in one step where the row is in a hold (its
-//! rate fixed by the other rows holding a rate, `seat::Seat`).  Each brings it back toward the
-//! band's edge by at most the step's reach on its row (`SEAT_SHARE` of `newton_tol` times the
-//! row's own gam, [`seated_gref`]), a move whose residual is past `newton_tol`, so the step makes
-//! it, and small enough that the stuck rows take it.  Until
-//! 1.26.0 each snapped it to 0: on the lock's hold, a gap of 1e-12 m over a gam of about 2e-5
-//! at the case's step, a residual some five times `newton_tol`, growing as 1/h^2 with each
-//! halving.  Outside a hold the rule is as before (a row Newton closes by moving its body).
-//! And `law_reach` is past the band, so `law_open`'s force test decides a loaded law just past
-//! it (`law_open_reach_halved`).
+//! Tests of a seated row's held gap (1.27.0, GitHub #38, triage 0043): `Solver::law_gref`,
+//! `Solver::contact_gref` and the stops' `Solver::stop_gref` never snap a loaded row's gap past
+//! `GAP_HOLD` to 0 in one step where the row is in a hold (its rate fixed by the other rows holding
+//! a rate, `seat::Seat`).  Each brings it back toward the band's edge by at most the step's reach
+//! on its row (`SEAT_SHARE` of `newton_tol` times the row's own gam, [`seated_gref`]), a move whose
+//! residual is past `newton_tol`, so the step makes it, and small enough that the stuck rows take
+//! it.  Until 1.26.0 each snapped it to 0: on the lock's hold, a gap of 1e-12 m over a gam of about
+//! 2e-5 at the case's step, a residual some five times `newton_tol`, growing as 1/h^2 with each
+//! halving.  Outside a hold the rule is as before (a row Newton closes by moving its body).  And
+//! `law_reach` is past the band, so `law_open`'s force test decides a loaded law just past it
+//! (`law_open_reach_halved`).
 
 use super::seat::SEAT_SHARE;
 use super::{GAP_HOLD, Solver, law_open, law_reach, seated_gref};
@@ -21,10 +20,9 @@ use crate::model::Model;
 const LOCK: &str = include_str!("../../../../tests/cases/law_seated_drift/scene.json");
 
 /// A block resting on a seat under its weight: one stop, loaded, and the slide's drag (0.5 N),
-/// stuck at rest, holding the same rate: a hold.  A stay
-/// cable between two points of the frame, which a tendon scene needed before 2.0.0 (rung
-/// AN.4).  `DRAG` is replaced by the drag's entry, or by nothing for the block on its stop
-/// alone.
+/// stuck at rest, holding the same rate: a hold.  A stay cable between two points of the frame,
+/// which a tendon scene needed before 2.0.0.  `DRAG` is replaced by the drag's entry, or by nothing
+/// for the block on its stop alone.
 const SEATED: &str = r#"{"involve_scene": 19, "mesh_deflection": 1e-6,
  "bodies": [
   {"name": "Frame", "kind": "fixed", "guides": [
@@ -101,7 +99,7 @@ fn holds(what: &str, (tol, gam, slack): (f64, f64, f64), gref: &mut dyn FnMut(f6
         );
         // the move is the reach: a residual on the row of `SEAT_SHARE` times Newton's
         // tolerance, past it, so the step that takes it moves the body by at least the rest
-        // (rung AM.4's attempt 2: at half the tolerance the step accepted the move unmade and
+        // (as first built, at half the tolerance the step accepted the move unmade and
         // the gap drifted on, to 9.5e-11 m over the lock's hold held to 6 s)
         let moved = (g0 - r).abs();
         assert!(
@@ -195,7 +193,7 @@ fn law_gref_never_snaps_a_seated_gap_past_gap_hold() {
     );
     assert!(
         !sol.last.law_cycle.get(j).copied().unwrap_or(false),
-        "not AM.3b's cycle"
+        "not the law row's cycle"
     );
     let free = sol.free.clone();
     let gam = sol.law_gams(sol.seat_h, &free)[0];
@@ -247,7 +245,7 @@ fn stop_gref_never_snaps_a_seated_gap_past_gap_hold() {
     assert!(r.abs() <= 0.0);
 }
 
-/// Outside a hold the rule is as before (rung AM.4's probe: `escapement_strike` at half its
+/// Outside a hold the rule is as before (1.27.0: `escapement_strike` at half its
 /// step moved where any loaded row was relaxed): the block on its stop alone, nothing else
 /// fixing its rate, has a gap past `GAP_HOLD` snapped to 0, a move Newton makes by moving the
 /// block.

@@ -1,4 +1,4 @@
-//! A loaded point carried past its face's border (rung AI.9, 1.24.0's borders family: GitHub
+//! A loaded point carried past its face's border (1.24.0: GitHub
 //! #18, exhibit 0022; #29, exhibit 0033; #25's faces side, exhibit 0029).
 //!
 //! **The stop.**  A point patch (a face's `point`, of no radius) held on a face by a load and
@@ -12,7 +12,7 @@
 //! it goes through the face; Newton's active set flips at every iterate and every halving of
 //! the step fails down to the floor (#18's minimal, 0.866026 s, to h = 3.9e-7 s).
 //!
-//! **The split** (the owner's ruling Q5 (a)), as `Solver::law_split` splits a step at a law's
+//! **The split** (chosen in 1.24.0), as `Solver::law_split` splits a step at a law's
 //! crest, of a step that did not converge (a step that solved is taken as it solved, so every
 //! run that passed its borders runs as it did): the crossing's share of the step found along
 //! the step's path in face b's frame at the step's start (the start's relative velocity times
@@ -28,24 +28,21 @@
 //! the border goes behind the plane: its load pressed it there), and kept while the point is
 //! less than `STOP_PAST` in front of the plane, after which it is the flag rule 3 always kept.
 //! Counted in `border_crossings`.  At the halving's floor a crossing still farther into the
-//! step than that is let go over the whole step instead (the ruling's fallback, "released only
-//! where the split cannot locate the crossing within the halvings"), counted in
-//! `Counters::border_floor_releases` (named apart from `Solver::border_releases`, rung AI.8's
-//! handover's list of the patch members it holds open for a step, at rung AI.12: AI.9's
-//! verifier's minor note 7).
+//! step than that is let go over the whole step instead (the split's fallback: released only
+//! where the split cannot locate the crossing within the halvings), counted in
+//! `Counters::border_floor_releases` (named apart from `Solver::border_releases`, the
+//! handover's list of the patch members it holds open for a step).
 //!
-//! **Why no test reaches the whole-step release** (AI.9's verifier's note 6, ruled to AI.12:
-//! a test, or the reason none can).  A step at the floor reached by halvings alone is the
-//! scene's step over `2^HALVINGS`, which is `SPLIT_LEAST` of it, so any crossing within it
+//! **Why no test reaches the whole-step release.**  A step at the floor reached by halvings alone
+//! is the scene's step over `2^HALVINGS`, which is `SPLIT_LEAST` of it, so any crossing within it
 //! lies within `SPLIT_LEAST` of the scene's step of its start and is taken at the crossing
 //! (`Border::AtStart`), never released whole.  A split's first part ends at the crossing its
-//! bisection found, so the same point read again from the same start does not leave the face
-//! within it.  The release is reached only where another split (a law's crest, a cord coming
-//! taut) has made a step at the floor longer than `SPLIT_LEAST` of the scene's step and the
-//! point's path bends from its start's rates enough to cross within it: no exhibit, probe or
-//! case of the batch reaches it (AI.9's record: 0 on its three exhibits), and a scene built to
-//! would hold the coincidence, not the rule.  Its count is shown (`summary.md`'s border line)
-//! wherever it fires.
+//! bisection found, so the same point read again from the same start does not leave the face within
+//! it.  The release is reached only where another split (a law's crest, a cord coming taut) has
+//! made a step at the floor longer than `SPLIT_LEAST` of the scene's step and the point's path
+//! bends from its start's rates enough to cross within it: no exhibit, probe or case of 1.24.0
+//! reaches it (0 on its three exhibits), and a scene built to would hold the coincidence, not the
+//! rule.  Its count is shown (`summary.md`'s border line) wherever it fires.
 //!
 //! A patch with a radius (a cylinder, an edge) rounds the corner: its gap beyond the border is
 //! its core's distance to the corner less its radius, whose gradient exists there, so it is
@@ -74,8 +71,8 @@ impl Solver {
     /// Whether contact k is a loaded point inside its face's extent at the step's start that
     /// the split and the release read: a `point` patch, closed (not open by its flag, its
     /// normal force above `contact_force_tol`), not let go already, and
-    /// neither a coplanar patch's member nor held open by AI.8's handover
-    /// (`Solver::border_releases`, AI.8's handover), whose own rules carry it past a border.
+    /// neither a coplanar patch's member nor held open by the patch handover
+    /// (`Solver::border_releases`), whose own rules carry it past a border.
     fn loaded_point(&self, k: usize) -> bool {
         let md = &self.model;
         let Some(c0) = self.last.ck.get(k) else {
@@ -164,7 +161,7 @@ impl Solver {
         }
     }
 
-    /// A `solver.border` telemetry event (rung AI.9): the step's start, length and depth, the
+    /// A `solver.border` telemetry event (1.24.0): the step's start, length and depth, the
     /// contact, and what was done: `let_go` at the step's start (the crossing located there),
     /// `split` at the share `at`, or `release` over the whole step at the halving's floor.
     pub(super) fn border_event(&self, h: f64, depth: usize, b: Border) {
@@ -190,7 +187,7 @@ impl Solver {
         }
     }
 
-    /// Contact k let go at its border (rung AI.9): its behind flag set and marked as set at a
+    /// Contact k let go at its border (1.24.0): its behind flag set and marked as set at a
     /// border, so that it is kept while the point is less than `STOP_PAST` in front of the
     /// face's plane ([`Solver::keep_behind`]).
     pub(super) fn let_go(&mut self, k: usize) {
@@ -198,10 +195,10 @@ impl Solver {
         self.rounded[k] = true;
     }
 
-    /// Each contact's behind flag at the accepted pose (rung Y.3; Y.0 5.0, rule 3): set beyond
+    /// Each contact's behind flag at the accepted pose (1.15.0, rule 3): set beyond
     /// the extent more than `STOP_PAST` behind the plane, kept while the core is more than that
     /// behind the plane or the patch overlaps the face by more than that, cleared only where
-    /// both are within it; and (rung AI.9) a flag set at a border by [`Solver::let_go`] kept
+    /// both are within it; and (1.24.0) a flag set at a border by [`Solver::let_go`] kept
     /// besides while the core is less than `STOP_PAST` in front of the plane, until it is that
     /// far behind, where it is rule 3's own.
     pub(super) fn keep_behind(&mut self, ev: &Eval) {

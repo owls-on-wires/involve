@@ -1,8 +1,8 @@
-//! Rung AC.4's tests of the joints of more than one coordinate in the step (1.19.0's item 1;
-//! AC.0's derivation, sections 4 to 6): the multi-coordinate momentum rows' Jacobian against
-//! their central difference (Kane's mass matrix over the new columns, and the turn's columns
-//! through `J_l`), and the Newton iterations a step takes with `J_l` and with the identity in
-//! its place on the ladder's cases (AC.0's decision rule 3, the record's measurement).
+//! Tests of the joints of more than one coordinate in the step (1.19.0): the multi-coordinate
+//! momentum rows' Jacobian against their central difference (Kane's mass matrix over the new
+//! columns, and the turn's columns through `J_l`), and the Newton iterations a step takes with
+//! `J_l` and with the identity in its place on the ladder's cases (measured, to choose between the
+//! two).
 
 use involve_geom::num::{V3, norm, sub};
 use involve_geom::pose::Rotation;
@@ -21,7 +21,7 @@ fn solver(text: &str) -> Solver {
     Solver::new(Model::new(&sc, None).unwrap()).unwrap()
 }
 
-/// A scene of `bodies` around the slack tie every tendon scene needed before 2.0.0 (rung AN.4),
+/// A scene of `bodies` around the slack tie every tendon scene needed before 2.0.0,
 /// with no gravity, and
 /// `springs`.
 fn scene(bodies: &str, springs: &str) -> String {
@@ -113,7 +113,7 @@ pub(super) fn worst_gap(
     worst
 }
 
-/// Kane's mass matrix over the new columns (rung AC.4; AC.0's decision rule 2): at rest, where
+/// Kane's mass matrix over the new columns (1.19.0): at rest, where
 /// the momentum rows' derivative in v1 is exactly the mass matrix over h (a row is `v1 g(v1)`,
 /// whose central difference is `g(0)` to the second order), every multi-coordinate row's
 /// Jacobian, and the hinge's beside the ball it carries, is its central difference, each kind
@@ -175,12 +175,12 @@ fn sprung_free(turn_jac: TurnJac) -> (Solver, Ctx) {
     (sol, c)
 }
 
-/// The turn's columns through `J_l` (rung AC.4; AC.0-derive section 5): with its rotation
+/// The turn's columns through `J_l` (1.19.0): with its rotation
 /// vector stepped by `exp(h w1) exp(phi0)`, a change of the rate `dw1` turns the body by `h
 /// J_l(h w1) dw1`, so the momentum rows' turn columns are `-h kqq J_l`.  On the sprung free
 /// body every one of its six rows against its central difference: within `BOUND` of the largest
-/// entry (the travel's, `h k G^2`) with `J_l`; with the identity in its place (the decision
-/// rule's other arm) the turn's columns miss by their own share `h |w| / 2` = 2.7 %, which the
+/// entry (the travel's, `h k G^2`) with `J_l`; with the identity in its place (the other
+/// choice) the turn's columns miss by their own share `h |w| / 2` = 2.7 %, which the
 /// test holds over ten times the bound, so it bites (measured: 3.1e-9 against 9.4e-5).
 #[test]
 fn the_turns_momentum_rows_jacobian_is_its_central_difference_through_jl() {
@@ -211,7 +211,7 @@ fn bob_turn(sol: &Solver) -> usize {
 }
 
 /// The conical pendulum's scene without its ball's `joints[]` entry (`tendons.joints[]` before
-/// version 19, rung AN.6): its bob undamped, swinging about the cone the whole run.
+/// version 19, 2.0.0): its bob undamped, swinging about the cone the whole run.
 fn cone_undamped_text() -> String {
     let cone = ladder_text("conical_pendulum").replace(
         "\"joints\": [\n  {\n   \"body\": \"Bob\",\n   \"damping\": 0.01\n  }\n ],",
@@ -233,12 +233,12 @@ fn iterations(text: &str, turn_jac: TurnJac, end: f64) -> (usize, usize, usize) 
     )
 }
 
-/// AC.0's decision rule 3, measured (rung AC.4's record): each case with a turn or a joint of
-/// more than one coordinate run to its end with `J_l` and with the identity in its place, the
-/// Newton iterations a step printed.  The conical pendulum is run as its scene gives it (its
-/// ball's damping read from its `joints[]` entry since the owner's ruling 1 of
-/// 2026-12-07) and without the entry (its bob swinging about the cone the whole run).  Held:
-/// `J_l`'s count is not over the identity's by more than the rule's 1 %.
+/// `J_l` against the identity in Newton's Jacobian, measured (1.19.0): each case with a turn or a
+/// joint of more than one coordinate run to its end with `J_l` and with the identity in its place,
+/// the Newton iterations a step printed.  The conical pendulum is run as its scene gives it (its
+/// ball's damping read from its `joints[]` entry since 1.19.0) and without the entry (its bob
+/// swinging about the cone the whole run).  Held: `J_l`'s count is not over the identity's by more
+/// than the rule's 1 %.
 #[test]
 fn jl_against_the_identity_in_newton_on_the_ladders_cases() {
     let cases = [
@@ -266,11 +266,11 @@ fn jl_against_the_identity_in_newton_on_the_ladders_cases() {
     }
 }
 
-/// The owner's ruling 1 of 2026-12-07 (rung AC.4): the conical pendulum's ball's
+/// The scene reader reads a ball's damping (1.19.0): the conical pendulum's ball's
 /// `joints[].damping` lands on the model as its turn's damping, on the bob's turn's
 /// first coordinate with the scene's c; without the entry the model has none, so its step is
 /// the undamped one.  (The cone's convergence under it is the ladder's `conical_pendulum`
-/// case, Convergence by the same ruling's second item.)
+/// case, a Convergence case.)
 #[test]
 fn the_balls_damping_is_read_from_its_scene_onto_its_turn() {
     let sol = solver(&ladder_text("conical_pendulum"));
@@ -281,7 +281,7 @@ fn the_balls_damping_is_read_from_its_scene_onto_its_turn() {
     assert!(sol.model.turn_damping.is_empty());
 }
 
-/// AC.4's verifier's minor note 9 (rung AC.5): the model's own guard on a joint's damping,
+/// The model's own guard on a joint's damping,
 /// behind the reader's, refuses it on every body that is not a ball, so a model built other
 /// than by the reader neither damps a free body's turn against the world nor drops a damping
 /// on a body of one coordinate.  The scenes are read, then their entry given the damping the
@@ -308,7 +308,7 @@ fn a_damping_on_any_body_but_a_ball_is_refused_by_the_model_too() {
     let free = r#"{"name": "Part", "kind": "free", "position": [0.3, 0, 0], "mass": 0.12,
        "inertia": [[1e-5, 0, 0], [0, 2e-5, 0], [0, 0, 3e-5]]}"#;
     let text = scene(free, "");
-    // version 19's layout: `joints` beside `solver` at the top level (rung AN.6)
+    // version 19's layout: `joints` beside `solver` at the top level (2.0.0)
     assert!(text.contains(r#""solver": "#));
     let text = text.replacen(
         r#""solver": "#,

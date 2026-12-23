@@ -1,13 +1,12 @@
-//! Rung AC.6's tests of the friction on the joints of more than one coordinate (1.19.0's
-//! boundary, "friction on these joints where the normal force is known"; the owner's ruling
-//! 2 (a), AC.0's derivation section 9): a cylindrical joint's slide row on its travel and
-//! hinge row on its turn, a universal's hinge row on each axis, a ball's moment bound on its
-//! reaction on each of its three coordinates (`model::multi_fric`), each row's bound read
-//! after a step from the joint's reaction and held to the value written from the scene's
-//! constants; a weighted shaft on a cylindrical joint held by its friction, then slipping past
-//! `mu m g`, its rate against the closed form and its friction's work booked as `slide`; a
-//! ball and a universal held under their threshold and turning past it; and each refusal by
-//! name.
+//! Tests of the friction on the joints of more than one coordinate (1.19.0: friction on these
+//! joints where the normal force is known, each row's bound read from its joint's reaction as a
+//! world joint's friction row reads it since 1.17.0): a cylindrical joint's slide row on its travel
+//! and hinge row on its turn, a universal's hinge row on each axis, a ball's moment bound on its
+//! reaction on each of its three coordinates (`model::multi_fric`), each row's bound read after a
+//! step from the joint's reaction and held to the value written from the scene's constants; a
+//! weighted shaft on a cylindrical joint held by its friction, then slipping past `mu m g`, its
+//! rate against the closed form and its friction's work booked as `slide`; a ball and a universal
+//! held under their threshold and turning past it; and each refusal by name.
 
 #![expect(
     clippy::many_single_char_names,
@@ -21,7 +20,7 @@ use crate::model::Model;
 const G: f64 = 9.81;
 
 /// A tendon scene with gravity `-G` along z, a slack tie between two fixed bodies (a tendon
-/// scene needed a cord before 2.0.0, rung AN.4), the body `b`, the joints' entries `joints`
+/// scene needed a cord before 2.0.0), the body `b`, the joints' entries `joints`
 /// and the scenario's `loads`, for `duration` s at the step `h`.
 fn scene(b: &str, joints: &str, loads: &str, duration: f64, h: f64) -> String {
     scene_down(b, joints, loads, duration, h, [0.0, 0.0, -1.0])
@@ -107,7 +106,7 @@ fn bounds_after_one_step(text: &str) -> (Solver, Vec<f64>) {
 /// each row's coordinate with its derived bound.
 type Case = (&'static str, String, String, [f64; 3], Vec<(usize, f64)>);
 
-/// Rung AC.6's first pass-line item: each row's bound derived from its scene's constants.
+/// Each row's bound derived from its scene's constants.
 ///
 /// - A ball on the world hanging still under gravity along (-0.6, 0, -0.8) (its com straight
 ///   down from its point along it), its reaction the weight, `|F| = m g`: each of its three
@@ -194,7 +193,7 @@ fn each_rows_bound_is_derived_from_its_scenes_constants() {
     }
 }
 
-/// Rung AC.6's second pass-line item: a weighted shaft on a level cylindrical joint, pulled
+/// A weighted shaft on a level cylindrical joint, pulled
 /// along its axis by a load rising at k N/s, is held by its slide row while the pull is under
 /// `mu m g` (its reaction across the axis, the weight) and slides past it: from
 /// `t* = mu m g / k` its rate is `k (t - t*)^2 / (2 m)`.  At the end, `T` = 1.2 s, the rate
@@ -357,11 +356,11 @@ fn a_ball_and_a_universal_hold_under_mu_r_m_g_and_turn_past_it() {
     }
 }
 
-/// Each refusal of friction on these joints names its field, its body and its kind (rung
-/// AC.6; `model::multi_fric`): a ball's `radius` (no axis for a thrust bearing), a ball's `mu`
-/// without its `pin_radius`, a cylindrical's `drag` (N on one row, N m on the other), a
-/// universal's `mu` with neither radius, every friction field on a free body (no joint), a
-/// `noback` on a ball (a motor-driven hinge's), and a `parent` other than the body's own.
+/// Each refusal of friction on these joints names its field, its body and its kind (1.19.0;
+/// `model::multi_fric`): a ball's `radius` (no axis for a thrust bearing), a ball's `mu` without
+/// its `pin_radius`, a cylindrical's `drag` (N on one row, N m on the other), a universal's `mu`
+/// with neither radius, every friction field on a free body (no joint), a `noback` on a ball (a
+/// motor-driven hinge's), and a `parent` other than the body's own.
 #[test]
 fn friction_these_joints_cannot_take_is_refused_by_name() {
     let ball = format!(
@@ -451,7 +450,7 @@ fn friction_these_joints_cannot_take_is_refused_by_name() {
     }
 }
 
-/// The one-coordinate rows are as they were (rung AC.6's decision rule 1): a hinge's and a
+/// The one-coordinate rows are as they were (1.19.0): a hinge's and a
 /// slide's rows carry no coordinate, are on their body's `dof`, and keep their meta names.
 #[test]
 fn a_body_of_one_coordinates_rows_are_as_before() {

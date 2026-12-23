@@ -1,5 +1,5 @@
-//! Rung AC.5's tests of every element that touches a body, on a joint of more than one
-//! coordinate (1.19.0's item 1; AC.0's derivation, section 3, the inventory): for each row of
+//! Tests of every element that touches a body, on a joint of more than one coordinate (1.19.0,
+//! which added the ball, cylindrical and universal joints and the free body): for each row of
 //! the inventory and each kind (a ball, a cylindrical joint, a universal, a free body) either
 //! the element's Jacobian block against its central difference, or its refusal by name where
 //! the element cannot attach.
@@ -7,14 +7,15 @@
 //! **The central difference.** An additive coordinate (a cylindrical's turn and travel, a
 //! universal's two angles, a free body's travel, the hinge carrying the ball) is moved by `+-d`;
 //! a ball's or a free body's turn by [`Rotation::turned`]`(+-d e_j)`, the left product the step
-//! itself takes (AC.0's section 5), so the difference measures the block against the column the
+//! itself takes, so the difference measures the block against the column the
 //! step reads, the angular velocity in the parent's frame, and never `d phi`.  A block passes
-//! within [`BOUND`] of its largest entry (notes' decision rule 2); the bound is shown to bite
-//! by the same difference taken with the turn moved additively (decision rule 3).
+//! within [`BOUND`] of its largest entry; the bound is shown to bite by the same difference
+//! taken with the turn moved additively.
 //!
-//! **The inventory** is [`INVENTORY`], AC.0's rows in AC.0's order with how each holds on each
-//! kind, and `docs/model.md` ("Bodies and their joints", its subsection "Every element on a
-//! joint of more than one coordinate") prints it as a table:
+//! **The inventory** is [`INVENTORY`], the rows of every element that touches a body (drawn up for
+//! 1.19.0), in their order, with how each holds on each kind, and `docs/model.md` ("Bodies and
+//! their joints", its subsection "Every element on a joint of more than one coordinate") prints it
+//! as a table:
 //! `the_list_is_ac0s_inventory_on_the_model_page` fails where the two differ by a row or a
 //! cell, and `every_inventoried_element_has_its_test` holds that each row has its own test,
 //! `<row>_on_every_kind`, running that row's check on each kind, so a row is never listed
@@ -31,8 +32,8 @@ use involve_geom::pose::{Rotation, quat_mat};
 use super::Solver;
 use crate::model::Model;
 
-/// A block's worst gap against its central difference, as a share of its largest entry (the
-/// notes' decision rule 2): the difference's truncation at `D` is of the order `D^2` = 1e-12 of
+/// A block's worst gap against its central difference, as a share of its largest entry: the
+/// difference's truncation at `D` is of the order `D^2` = 1e-12 of
 /// the scale and its rounding `eps / D` = 2e-10, so 1e-6 leaves both four orders under it and
 /// still catches a column a thousandth wrong.
 const BOUND: f64 = 1e-6;
@@ -48,7 +49,7 @@ enum Held {
     Columns,
     /// It acts on the one coordinate a drive's `on` names, held there.
     Coordinate,
-    /// A row of its own on each coordinate it bears on (rung AC.6: the joint's friction), each
+    /// A row of its own on each coordinate it bears on (the joint's friction, 1.19.0), each
     /// row's column that coordinate's.
     Rows,
     /// It cannot attach: refused by name, the refusal held.
@@ -70,7 +71,7 @@ impl Held {
 /// The four kinds, in the page's column order.
 const KIND_NAMES: [&str; 4] = ["ball", "cylindrical", "universal", "free"];
 
-/// One row of AC.0's inventory: its name as AC.0 wrote it, how it holds on each of
+/// One row of the inventory: its name as the inventory writes it, how it holds on each of
 /// [`KIND_NAMES`], and its check (run on one kind, returning what it measured, for the print).
 struct Element {
     name: &'static str,
@@ -80,9 +81,9 @@ struct Element {
 
 use Held::{Columns as C, Coordinate as O, Refused as R, Rows as W};
 
-/// AC.0's inventory (`.external` rung AC.0's derivation, section 3: "every element that touches a
-/// body"), its rows in its order, each with how it holds on a ball, a cylindrical joint, a
-/// universal and a free body.  `docs/model.md` prints it ("Bodies and their joints").
+/// The inventory of every element that touches a body (drawn up for 1.19.0), its rows in its order,
+/// each with how it holds on a ball, a cylindrical joint, a universal and a free body.
+/// `docs/model.md` prints it ("Bodies and their joints").
 const INVENTORY: &[Element] = &[
     Element {
         name: "Cords, open route (length rows G)",
@@ -262,7 +263,7 @@ fn pad(k: usize) -> String {
 
 /// The parts of a scene around `B` that an element adds (each a JSON list's inside, or a
 /// field; `tendons` the elements' lists and `scenario` the `stops`, `contacts` or `loads`, both
-/// at the scene's top level since version 19, rung AN.6).
+/// at the scene's top level since version 19, 2.0.0).
 #[derive(Default)]
 struct With {
     cables: Option<String>,
@@ -350,7 +351,7 @@ fn refused(k: usize, w: &With, words: &[&str]) -> String {
 // ---- the central difference -------------------------------------------------------------
 
 /// How a turn coordinate is moved: as the step moves it (a left product), or added to (the
-/// decision rule's other arm, to show the bound bites).
+/// other arm, to show the bound bites).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Move {
     Turned,
@@ -488,8 +489,8 @@ fn cord() -> With {
     }
 }
 
-/// Cords, open route: the length rows G through `Kin::each_vel` (AC.0's "yes"), held through
-/// the cord's energy (`-T G = -dU/dq`).
+/// Cords, open route: the length rows G through `Kin::each_vel` (the inventory's "yes"), held
+/// through the cord's energy (`-T G = -dU/dq`).
 fn check_cord(k: usize) -> String {
     energy_block(k, &cord(), "the open cord's G")
 }
@@ -509,9 +510,9 @@ fn check_belt(k: usize) -> String {
     energy_block(k, &w, "the closed cord's G")
 }
 
-/// Cords' Q: `qc[a] += -s_p + s_n` from G, coordinate level (AC.0's row): a cord from `Anchor`
-/// over a via on `B` to `Frame`, so both its segments pull on `B` and their rows sum on its
-/// coordinates, held against the cord's energy.
+/// Cords' Q: `qc[a] += -s_p + s_n` from G, coordinate level (the inventory's row): a cord from
+/// `Anchor` over a via on `B` to `Frame`, so both its segments pull on `B` and their rows sum on
+/// its coordinates, held against the cord's energy.
 fn check_cords_q(k: usize) -> String {
     let w = With {
         cables: Some(
@@ -536,7 +537,7 @@ fn spring() -> With {
     }
 }
 
-/// Springs (point): `kin.each_vel` on both ends (AC.0's "yes").
+/// Springs (point): `kin.each_vel` on both ends (the inventory's "yes").
 fn check_spring(k: usize) -> String {
     energy_block(k, &spring(), "the spring's row")
 }
@@ -551,7 +552,7 @@ fn check_joint_spring(k: usize) -> String {
         k,
         &w,
         &[
-            // the scene crate's refusal, in version 19's layout (rung AN.6)
+            // the scene crate's refusal, in version 19's layout (2.0.0)
             "springs[0](js).joint",
             "one joint coordinate",
             KIND_NAMES[k],
@@ -583,7 +584,7 @@ fn check_stop(k: usize) -> String {
 
 /// Contacts: `B`'s pad's point on `Frame`'s seat (a point on a face): the normal row against
 /// the gap's difference, and each friction row against the difference of the drawn point's
-/// travel along its direction, the point carried with `B` (Danskin's, Y.0's section 5).
+/// travel along its direction, the point carried with `B` (Danskin's).
 fn check_contact(k: usize) -> String {
     let w = With {
         scenario: r#", "contacts": [{"name": "c", "body_a": "B", "guide_a": "pad",
@@ -626,7 +627,7 @@ fn check_coupling(k: usize) -> String {
             .into(),
         ..With::default()
     };
-    // the scene crate's refusal, in version 19's layout (rung AN.6)
+    // the scene crate's refusal, in version 19's layout (2.0.0)
     refused(k, &w, &["couplings[0](mesh)", KIND_NAMES[k]])
 }
 
@@ -670,7 +671,7 @@ fn law(extra: &str) -> With {
 
 /// Laws between joints: the reader's refusal (the coupling's rule).
 fn check_law(k: usize) -> String {
-    // the scene crate's refusal, in version 19's layout (rung AN.6)
+    // the scene crate's refusal, in version 19's layout (2.0.0)
     refused(k, &law(""), &["laws[0](cam)", KIND_NAMES[k]])
 }
 
@@ -782,11 +783,11 @@ fn check_runner(k: usize) -> String {
     )
 }
 
-/// Joint friction rows (rung AC.6, `model::multi_fric`; AC.4 refused them): a row on each of a
-/// ball's three coordinates and a universal's two, a cylindrical's turn (a hinge's row) and
-/// travel (a slide's), each row's column its coordinate's alone (a unit entry, the joint's
-/// rate relative to its parent), each reading its joint's reaction; a free body's refused by
-/// name (no joint).
+/// Joint friction rows (1.19.0, `model::multi_fric`; refused when the joints first stepped): a row
+/// on each of a ball's three coordinates and a universal's two, a cylindrical's turn (a hinge's
+/// row) and travel (a slide's), each row's column its coordinate's alone (a unit entry, the joint's
+/// rate relative to its parent), each reading its joint's reaction; a free body's refused by name
+/// (no joint).
 fn check_joint_friction(k: usize) -> String {
     let w = With {
         tendons: r#", "joints": [{"body": "B", "mu": 0.2, "pin_radius": 0.004}]"#.into(),
@@ -870,7 +871,7 @@ const MOTOR: &str = r#""stall_torque": 0.02, "noload_speed": 20, "duty": [[0, 1]
 
 /// Drives, motor: refused by name on every kind, at its type on a ball or a free body (the
 /// reader's: neither takes a drive) and on a cylindrical's or a universal's coordinate by the
-/// model (rung AC.5: a motor's torque, current and outputs are a body's one turn's).
+/// model (a motor's torque, current and outputs are a body's one turn's).
 fn check_motor(k: usize) -> String {
     let names = drivable(k);
     if names.is_empty() {
@@ -949,7 +950,7 @@ fn check_angle(k: usize) -> String {
 /// Reactions: after the steps of a run under gravity and the cord, the reaction on `B` (the
 /// force at its frame's origin and the moment about it) along each of its columns, `col_k(o) .
 /// f + spin_k . n`, is its row's residual (`inertial - Q`; no drive, no friction): the
-/// projection identity (AA.0's section 3.3) with every column of the joint.
+/// projection identity (derived in 1.17.0) with every column of the joint.
 fn check_reaction(k: usize) -> String {
     let mut w = cord();
     w.gravity = Some("[0, 0, -9.81]");
@@ -1008,7 +1009,7 @@ fn check_own_mass(k: usize) -> String {
 }
 
 /// Chain inertia: at rest the momentum rows' Jacobian in the rates is the mass matrix over h,
-/// against the rows' central difference (AC.4's test, kind by kind).
+/// against the rows' central difference (kind by kind).
 fn check_chain_inertia(k: usize) -> String {
     let mut sol = solver(k, &With::default());
     let nq = sol.model.nq();
@@ -1176,10 +1177,10 @@ fn page_rows() -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The pass line's list: the test module's [`INVENTORY`] is AC.0's inventory as the model page
-/// prints it, row for row and cell for cell (the element's name, then a ball's, a cylindrical
-/// joint's, a universal's and a free body's word), so a row added to one and not the other, or
-/// a kind's handling changed on one side, fails here.
+/// The test module's [`INVENTORY`] is the inventory as the model page prints it, row for row and
+/// cell for cell (the element's name, then a ball's, a cylindrical joint's, a universal's and a
+/// free body's word), so a row added to one and not the other, or a kind's handling changed on one
+/// side, fails here.
 #[test]
 fn the_list_is_ac0s_inventory_on_the_model_page() {
     let ours: Vec<Vec<String>> = INVENTORY
@@ -1245,7 +1246,7 @@ fn every_inventoried_element_has_its_test() {
     }
 }
 
-/// The bound bites (the notes' decision rule 3): the spring's row on the ball and the free body
+/// The bound bites: the spring's row on the ball and the free body
 /// against the difference taken with the turn moved additively (`phi + d e_j`, not the step's
 /// left product) misses by far more than [`BOUND`], so a block built on `d phi` rather than on
 /// the angular velocity's columns would fail every check above.

@@ -1,4 +1,4 @@
-//! A seated row's held gap in a hold (rung AM.4, goal-v1.27.0's item 1, GitHub #38, triage
+//! A seated row's held gap in a hold (1.27.0, GitHub #38, triage
 //! 0043): which loaded rows of the committed step stand past `GAP_HOLD` in a hold, and the
 //! step's reach on each, so `Solver::stop_gref`, `Solver::contact_gref` and `Solver::law_gref`
 //! bring such a row's gap back toward the band no faster than the stuck rows allow
@@ -33,23 +33,22 @@
 use super::determined::Span;
 use super::{GAP_HOLD, Solver, coord_groups, gam_coupling, gam_law, gam_row};
 
-/// The share of `newton_tol` a hold's reference move may take on its row (rung AM.4): a move of
+/// The share of `newton_tol` a hold's reference move may take on its row (1.27.0): a move of
 /// `SEAT_SHARE newton_tol gam` starts the row's residual at that share of the tolerance.  It is
 /// past the tolerance on purpose: the step converges a row to within `newton_tol gam` of its
-/// reference and accepts anything already there, so a move under it is never made.  At half
-/// (attempt 1) each step moved the reference from the gap the last one left, the step accepted
-/// it unmade, and the lock's gap drifted on at the hold's leak, past the band on 209 of the
-/// case's 351 hold frames and to 9.5e-11 m (95 times `GAP_HOLD`) on the law with the hold run
-/// to 6 s.  At 2 a gap within `2 newton_tol gam` of the band's edge has the edge for its
-/// reference, so a converged step leaves it within `newton_tol gam` of the edge, the bound
-/// `law_reach` names, the step taking back only the one step's drift past that; a gap farther
-/// is moved at least `newton_tol gam` a step.  The lock held to 6 s stays within that bound at
-/// its step and at half of it (the law's 1.169e-12 m against 1.170e-12), no step halved; the
-/// cost is in Newton iterations where a hold sits on the edge (`contact_latch_trip`, #15's latch,
-/// 1310 against 1034 before the rule, its events unchanged).  The 1.26.0 snap asked the stuck
-/// rows for the whole gap at once, a residual of some six times the tolerance at the lock's step
-/// growing as 1/h^2 with each halving; this one stays at `SEAT_SHARE` times it at every h,
-/// gam falling with h^2 as the move does.
+/// reference and accepts anything already there, so a move under it is never made.  At half (as
+/// first built) each step moved the reference from the gap the last one left, the step accepted it
+/// unmade, and the lock's gap drifted on at the hold's leak, past the band on 209 of the case's 351
+/// hold frames and to 9.5e-11 m (95 times `GAP_HOLD`) on the law with the hold run to 6 s.  At 2 a
+/// gap within `2 newton_tol gam` of the band's edge has the edge for its reference, so a converged
+/// step leaves it within `newton_tol gam` of the edge, the bound `law_reach` names, the step taking
+/// back only the one step's drift past that; a gap farther is moved at least `newton_tol gam` a
+/// step.  The lock held to 6 s stays within that bound at its step and at half of it (the law's
+/// 1.169e-12 m against 1.170e-12), no step halved; the cost is in Newton iterations where a hold
+/// sits on the edge (`contact_latch_trip`, #15's latch, 1310 against 1034 before the rule, its
+/// events unchanged).  The 1.26.0 snap asked the stuck rows for the whole gap at once, a residual
+/// of some six times the tolerance at the lock's step growing as 1/h^2 with each halving; this one
+/// stays at `SEAT_SHARE` times it at every h, gam falling with h^2 as the move does.
 pub(super) const SEAT_SHARE: f64 = 2.0;
 
 /// The step's reach on each loaded row in a hold past `GAP_HOLD` (m, or rad on a law between
@@ -72,10 +71,11 @@ pub(super) struct Seat {
 type Holder = (u8, usize, Vec<f64>);
 
 impl Solver {
-    /// [`Seat`] for an attempt of the step at h (rung AM.4): each loaded stop, contact and law
+    /// [`Seat`] for an attempt of the step at h (1.27.0): each loaded stop, contact and law
     /// row past `GAP_HOLD` at the committed step whose rate the other holders span gets its
     /// reach, [`SEAT_SHARE`] of `newton_tol` times its own gam at h over the coordinates the
-    /// committed step left free; every other row NaN.  Nothing is gathered where no loaded row is past the band.
+    /// committed step left free; every other row NaN.  Nothing is gathered where no loaded row is
+    /// past the band.
     pub(super) fn seat_prepare(&mut self, h: f64) {
         let md = &self.model;
         let tol = md.newton_tol;
@@ -153,7 +153,7 @@ impl Solver {
         self.seat = seat;
     }
 
-    /// The rows that hold a rate at the committed step (rung AM.4, [`Seat`]): each loaded stop,
+    /// The rows that hold a rate at the committed step (1.27.0, [`Seat`]): each loaded stop,
     /// contact normal and law row; each friction row stuck, a joint's, a contact's tangent and
     /// a law's (its force within its bound, to `2 newton_tol`, and its slip over the step within
     /// the larger of the step's resolution on it and `GAP_HOLD`); each loop row; each seated
