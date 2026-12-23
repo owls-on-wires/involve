@@ -298,17 +298,17 @@ fn check(scene: &Path) -> (i32, String, String) {
     )
 }
 
+/// The words the manifest's `start_checks` give the runs whose guides are
+/// judged against their meshes since 1.0.0 (the mk2 and r4 runs, passed or
+/// refused): each of those warns once, every other run not at all.
+const MESH_RULE: &str = "guides judged against the mesh the scene references";
+
 /// Since 1.0.0, every scene of the set whose start checks the manifest says
 /// pass does pass (`involve check` exit 0), the 20 mk2 L5 runs and r4's two
 /// T2 runs among them, which the first engine's rule refused.  Each of those (and
 /// each refused `lock_shim` run) warns exactly once, `guide_uncovered` on
 /// A's full-turn `top` face: six arcs (the part's three notches under it
 /// and its three cord holes), under a quarter of the patch.
-/// The words the manifest's `start_checks` give the runs whose guides are
-/// judged against their meshes since 1.0.0 (the mk2 and r4 runs, passed or
-/// refused): each of those warns once, every other run not at all.
-const MESH_RULE: &str = "guides judged against the mesh the scene references";
-
 #[test]
 fn start_checks_pass_where_the_manifest_says() {
     let Some(root) = reference_root() else { return };
@@ -1224,8 +1224,8 @@ fn a_runner_run_writes_its_columns_named_by_the_meta() {
     let events = std::fs::read_to_string(out.join("events.csv")).unwrap();
     assert_eq!(events, "time,kind,where,value\r\n", "{events}");
     // the names are the output crate's `RUNNER_FIELDS`, and the page that documents tendon.npz
-    // lists each (the peer test's first half: the viewer reads them from item 6 on, when they
-    // join its list)
+    // lists each (the peer test's first half: the viewer reads them since 1.10.0, through
+    // `&runners=1`, when they join its list)
     let src = std::fs::read_to_string(root.join("crates/output/src/tendon.rs")).unwrap();
     let (fields, count) = output_list(&src, "RUNNER_FIELDS");
     assert_eq!(fields.len(), count);
