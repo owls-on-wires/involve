@@ -24,7 +24,7 @@ import {
   type Server,
 } from "./support";
 
-/** s: process start to a listing (the rung's requirement). */
+/** s: process start to a listing (the bound the server is held to). */
 const STARTUP_LIMIT = 3.0;
 
 test.describe.configure({ mode: "serial" });
@@ -79,7 +79,7 @@ test("lists the sample runs", async () => {
     expect(r.bodies).toBe(meta.bodies.length);
     expect(r.cables).toBe(meta.cables.length);
     const dur = (t[t.length - 1] as number) - (t[0] as number);
-    expect(Math.abs(r.duration - dur)).toBeLessThanOrEqual(1e-6 * Math.abs(dur) + 1e-12); // pytest.approx's default
+    expect(Math.abs(r.duration - dur)).toBeLessThanOrEqual(1e-6 * Math.abs(dur) + 1e-12); // relative 1e-6, absolute 1e-12
     expect(r.has_events).toBe(true);
     expect(r.scene.startsWith(name + "/")).toBe(true);
   }
@@ -184,7 +184,7 @@ test("frames chunked cover the run", async () => {
 });
 
 test("the server's frames equal the file's, every frame", async () => {
-  // the Python suite held its server's lazy reader to Involve's own reader;
+  // the server's lazy reader is held to the file as this suite reads it;
   // the binary's reader is reached through its answers: every frame of the
   // run, streamed in the summary's chunks, against this suite's reading
   const name = samplesPresent()[0] as string;
@@ -324,9 +324,9 @@ test("an unreadable scene is 422", async () => {
     const r = await get(c, "/api/run", { run: "0/new/scene.json" });
     const body = await r.text();
     expect(r.status, body).toBe(422);
-    // the reader's own message (the Rust reader's wording, R.1: the
-    // Python test matched the Python reader's "scene version 99"): it names
-    // the field and the version it found
+    // the reader's own message (its wording since 0.2.0, not the first
+    // engine's "scene version 99"): it names the field and the version it
+    // found
     const detail: string = JSON.parse(body).detail;
     expect(detail).toContain("involve_scene");
     expect(detail).toContain("found 99");

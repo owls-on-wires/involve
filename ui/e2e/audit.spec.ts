@@ -1,9 +1,8 @@
-// The UI audit's findings (rung N.6, 1.1.0; the audit's report, not kept),
+// The UI audit's findings (1.1.0; the audit's report, not kept),
 // each held here to what the audit saw go wrong, in the app as it runs:
 // the test that would have caught it.  Named by the finding (B- a bug,
-// U- usability, P- performance), so the record's table of findings can
-// point at its test.  Logic the findings needed is unit-tested beside its
-// module (address, camera, clock, info, keys, layout, retry .test.ts);
+// U- usability, P- performance), the audit's own labels.  Logic the
+// findings needed is unit-tested beside its module (address, camera, clock, info, keys, layout, retry .test.ts);
 // here is what only the page shows: keys reaching a control, a narrow
 // window's panels, the camera's framing, a failure and its recovery.
 //
@@ -26,8 +25,8 @@ const SHOTS = path.join(OUT, "audit");
 const RELAY = "0/relay.isim";
 const FAULTS = "0/faults.isim";
 // a run whose detail levels draw differently (relay's meshes are all under
-// the coarser caps, so since round 3 of the closing walk-through its menu
-// offers the full level alone): tackle's coarsest draws fewer faces
+// the coarser caps, so since 1.1.0 its menu offers the full level
+// alone): tackle's coarsest draws fewer faces
 const TACKLE = "0/tackle.isim";
 const MK2 = "1/mk2_cycle/trajectory.npz";
 const mk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "trajectory.npz"));
@@ -151,7 +150,7 @@ test("B-2, U-5: keys go to the focused control, the timeline's elsewhere", async
   try {
     await p.open(RELAY, 100);
     const frame = async (): Promise<number> => (await p.state()).frame;
-    // a slider takes its arrows (the View shown: rung M.1)
+    // a slider takes its arrows (the View shown: 1.2.0)
     await showView(p.page, "controls");
     await p.page.focus("#thickness");
     await p.page.keyboard.press("ArrowRight");
@@ -287,7 +286,7 @@ test("B-4, P-5: framing a run again frees the old grid; ten opens leave the GPU 
     }
     console.log(`B-4: GPU geometries after each of ten open cycles: ${counts.join(" ")}`);
     expect(Math.max(...counts) - Math.min(...counts), "no growth over ten cycles").toBe(0);
-    // rung M.5, the audit's A-3: the same ten cycles with a body chosen and
+    // 1.2.0, the audit's A-3: the same ten cycles with a body chosen and
     // an event chosen in each run before the next is opened (a box round
     // each), so a box a cleared run kept is counted
     const boxed: number[] = [];
@@ -387,9 +386,9 @@ test("B-8, U-11: a detail level that does not come keeps what is drawn, says so,
   const p = await Page.make(browser);
   try {
     // on tackle, whose levels the menu offers are the full one and the
-    // coarsest ("2"); relay's are alike, so its menu offers one (round 3).
-    // Since rung M.3 a level within a tenth of the faces of a finer one is
-    // not offered (walk 6: the tackle's coarsest is 0.8 % under full), so
+    // coarsest ("2"); relay's are alike, so its menu offers one.
+    // Since 1.2.0 a level within a tenth of the faces of a finer one is
+    // not offered (the tackle's coarsest is 0.8 % under full), so
     // the summary is answered with a display level of 10,000 faces a body
     // (the server's is 50,000): then the coarsest (1,000 a body, 5,000 in
     // all against 12,536) is a level, the middle one (11,432) is not, and
@@ -572,7 +571,7 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
       expect(await p.page.locator("#clock").innerText()).toContain("frame 100");
       await p.shot(`U1_${w}_folded`);
       // each panel opens alone, in the one side column over the view,
-      // covering neither the activity bar nor the player (M.1: the
+      // covering neither the activity bar nor the player (1.2.0: the
       // column is the only place a panel opens)
       for (const id of ["bodies", "controls", "files"] as const) {
         await p.page.evaluate((i) => (window as any).__involve.togglePanel(i), id);
@@ -603,8 +602,8 @@ test("U-1, U-14: a narrow window folds the panels to strips; one opens at a time
 });
 
 test("U-1: a trip through a narrow window gives the wide panel back, as it was", async ({ browser }) => {
-  // seen by N.6a's verifier: the files panel open at 1400 px came back
-  // folded after 600 px (the fold had overwritten its state).  M.1: one
+  // found in 1.1.0: the files panel open at 1400 px came back
+  // folded after 600 px (the fold had overwritten its state).  1.2.0: one
   // panel at a time, so "as it was" is the one the column showed, or none
   const none = { files: false, bodies: false, controls: false, settings: false };
   const p = await Page.make(browser, { viewport: { width: 1400, height: 900 } });
@@ -650,7 +649,7 @@ test("U-2: the home view fits the model into the part of the window no panel cov
       await p.page.evaluate("window.__involve.viewer.home()");
       await p.drawn();
       // the free part is in the canvas's own pixels, the points in the
-      // page's: since M.1 the canvas starts right of the activity bar and
+      // page's: since 1.2.0 the canvas starts right of the activity bar and
       // under the title, so the free part is moved onto the page
       const local = (await p.layout()).free;
       const view = (await p.page.locator("#view").boundingBox())!;
@@ -695,8 +694,8 @@ test("U-2: the home view fits the model into the part of the window no panel cov
   }
 });
 
-// U-3 (rung N.6a) promised a cord at least 3 px wide at the home view, by
-// drawing its tube fatter than the cord; rung F.7 removed that floor (every
+// U-3 (1.1.0) promised a cord at least 3 px wide at the home view, by
+// drawing its tube fatter than the cord; 1.7.0 removed that floor (every
 // tube at its true diameter, camera.ts cordRadius) and carries the colour
 // with the hairline instead (HAIRLINE_PX wide, where the tube is under
 // HAIRLINE_BELOW_PX on screen).  So U-3 now holds the hairline: at the home
@@ -729,7 +728,7 @@ test("U-3: at the home view a cord is drawn as the hairline, HAIRLINE_PX wide wi
     await p.drawn();
     await snap("without");
     for (let j = 0; j < 3; j++) await p.page.evaluate((j) => (window as any).__involve.setCableVisible(j, true), j);
-    // the hairline as the viewer lays it now (rung F.7): segments per cable
+    // the hairline as the viewer lays it now (1.7.0): segments per cable
     const hair: { byCable: number[]; width: number } = await p.page.evaluate("window.__involve.hairlines()");
     // across each cord's first span at its middle: the pixels that differ
     const widths: number[] = [];
@@ -744,7 +743,7 @@ test("U-3: at the home view a cord is drawn as the hairline, HAIRLINE_PX wide wi
           const A = s.with as ImageData;
           const B = s.without as ImageData;
           // the points are the page's, the snaps the canvas's own pixels
-          // (since M.1 the canvas starts right of the activity bar, under
+          // (since 1.2.0 the canvas starts right of the activity bar, under
           // the title): moved onto the canvas
           const cv = document.querySelector("#view canvas")!.getBoundingClientRect();
           a = { x: a.x - cv.left, y: a.y - cv.top };
@@ -822,7 +821,7 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     expect((await p.state()).frame, "an arrow on the view orbits, it does not step").toBe(0);
     const d0 = (await cam()).distance;
     await p.page.keyboard.press("+");
-    // a tenth closer a press since rung M.2 (keys.ts, ZOOM_STEP; it was a
+    // a tenth closer a press since 1.2.0 (keys.ts, ZOOM_STEP; it was a
     // fifth, and this read "under 0.9"): the step itself, to 1e-9
     expect((await cam()).distance / d0).toBeCloseTo(0.9, 9);
     await p.page.keyboard.press("-");
@@ -850,11 +849,11 @@ test("U-4: the 3-D view takes the focus and its keys move the camera; event item
     const labels: string[] = await p.page.evaluate(() => [...document.querySelectorAll("#bodyList input[type=checkbox]")].map((b) => b.getAttribute("aria-label")!));
     expect(new Set(labels).size).toBe(labels.length);
     // the focus ring on an opacity slider reached by Tab (past the body's
-    // name, a button since N.6's F-3, ringed the same; the Bodies view
-    // shown for it, M.1's column showing one view at a time)
+    // name, a button since 1.1.0, ringed the same; the Bodies view
+    // shown for it, 1.2.0's column showing one view at a time)
     await showView(p.page, "bodies");
     await p.page.locator("#bodyList input[type=checkbox]").first().focus();
-    // rung AH.7: past the row's colour control (its swatch's colour input,
+    // 1.23.0: past the row's colour control (its swatch's colour input,
     // named by its body), the swatch ringed while it has the focus
     await p.page.keyboard.press("Tab");
     const pickRing = await p.page.evaluate(() => {
@@ -996,7 +995,7 @@ test("U-10: the detail menu's words fit; the error page leaves no empty lists", 
   const p = await Page.make(browser);
   try {
     await p.open(RELAY, 0);
-    // the menu is in the View (M.1: shown for it, one view at a time)
+    // the menu is in the View (1.2.0: shown for it, one view at a time)
     await showView(p.page, "controls");
     const fit = await p.page.evaluate(() => {
       const s = document.querySelector("#detail") as HTMLSelectElement;

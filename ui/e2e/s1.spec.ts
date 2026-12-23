@@ -1,4 +1,4 @@
-// Rung S.1 of 1.3.0 (item 3): a segment run out.  The capstan of
+// 1.3.0: a segment run out.  The capstan of
 // docs/building-scenes.md's third step with its slipping tail's slide
 // moved under the post (x 0.205) and run for 8 s runs its tail into the
 // post: the run stops at t = 0.4579 s with one event, route_run_out on
@@ -27,7 +27,7 @@ test.beforeAll(async () => {
   const dir = path.join(tmp, "runout");
   fs.mkdirSync(dir, { recursive: true });
   // the docs' example with the variant's own edit (docs/examples/3-capstan/claims.json):
-  // TailB's slide moved to x 0.205 and the duration 8 s.  Rung AN.6 (attempt 4): the
+  // TailB's slide moved to x 0.205 and the duration 8 s.  2.0.0: the
   // edit was two string replacements, and when the migration rewrote the file's
   // formatting they matched nothing, so the "variant" ran as its source (exit 0);
   // now each edit finds the value it replaces or throws, and the variant must

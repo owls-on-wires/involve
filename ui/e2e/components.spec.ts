@@ -1,7 +1,7 @@
-// The side column's parity with the server (rung F.5, 1.7.0; the goal's
-// test (a)): for every kind of element the server reports for a run, the
-// column "Components" has its section, with a count and one row per
-// element, by name, in the server's order.
+// The side column's parity with the server (1.7.0): for every kind of
+// element the server reports for a run, the column "Components" has its
+// section, with a count and one row per element, by name, in the server's
+// order.
 //
 // The kinds are derived from the server's answers, never typed: every
 // top-level array of named objects in `/api/run` (its `bodies` and
@@ -9,16 +9,16 @@
 // `springs`), in order of first appearance.  A kind the server grows (a
 // damper, a torsion spring) fails here until the column lists it: 1.6.0
 // drew a spring and named it on hover, but listed it nowhere, and nothing
-// failed (the goal's "Why it was missed").  A section is found by its
+// failed.  A section is found by its
 // title, the kind's key with its first letter raised ("springs":
 // "Springs").  `ui/src/components.test.ts` holds the same rule over the
 // column's pure builder.
 //
-// Since rung F.9 each row also names its colour where it names its kind
+// Since 1.7.0 each row also names its colour where it names its kind
 // (the swatch's words and the name's title), the colours derived from the
 // server's `looks=1` answers and the theme's palette.
 //
-// Rung J.7 (1.9.0): `/api/nodes?twists=1` reports the twisted segments, a
+// 1.9.0: `/api/nodes?twists=1` reports the twisted segments, a
 // list of named objects, so the derivation finds a kind `twists`; a twisted
 // segment is carried by its cord (components.ts CARRIED), so it is listed
 // through its cord's row, never in a section of its own: every one names a
@@ -26,13 +26,13 @@
 // tube is hidden and shown with its cord's box (not drawn, not picked).
 // On the ladder's stroke (tests/cases/twist_stroke/scene.json), run.
 //
-// Rung U.7 (1.12.0): `/api/nodes?couplings=1` reports the couplings, a
+// 1.12.0: `/api/nodes?couplings=1` reports the couplings, a
 // list of named objects, the spring's peer: a kind with a section of its
 // own after Springs, a row a coupling with show and hide, the hover tied
 // both ways.  On the ladder's gear train
 // (tests/cases/coupling_train/scene.json), run.
 //
-// Rung W.7 (1.13.0): `/api/nodes?pins=1` reports the pins and the slots,
+// 1.13.0: `/api/nodes?pins=1` reports the pins and the slots,
 // two lists of named objects (each only in a scene with one), the
 // spring's peer: one Pins section after the Couplings (so after Springs),
 // the pins' rows then the slots' (`slots` a kind listed in the pins'
@@ -41,7 +41,7 @@
 // (tests/cases/fourbar/scene.json), run, and the slotted crank
 // (support.ts slottedCrank) as a scene alone.
 //
-// Rung X.7 (1.14.0): `/api/nodes?screws=1&joint_springs=1` reports the
+// 1.14.0: `/api/nodes?screws=1&joint_springs=1` reports the
 // screws, named by each one's body, and the joint springs.  A screw is
 // carried by its body (components.ts CARRIED, the field `name`): no
 // section of its own, its body's row shows and hides its pitch line.  A
@@ -50,7 +50,7 @@
 // ways.  On the ladder's lead screw and torsion lid
 // (tests/cases/screw_lift and torsion_lid), run.
 //
-// Rung Y.8 (1.15.0): `/api/nodes?contacts=1` reports the contacts, a list
+// 1.15.0: `/api/nodes?contacts=1` reports the contacts, a list
 // of named objects (`contacts: []` in every answer for a scene or run with
 // none, an empty kind: an empty Contacts section counting 0), the spring's
 // peer: one Contacts section after the Pins, a row each with show and
@@ -59,7 +59,7 @@
 // closed, marks its row), a click on its name choosing it.  On the
 // ladder's latch (tests/cases/contact_latch/scene.json), run.
 //
-// Rung Z.7 (1.16.0): `/api/nodes?laws=1` reports the laws, a list of named
+// 1.16.0: `/api/nodes?laws=1` reports the laws, a list of named
 // objects (`laws: []` in every answer for a scene or run with none, an
 // empty Laws section counting 0), the contact's peer: one Laws section
 // after the Contacts, a row each with show and hide, the hover tied both
@@ -67,14 +67,14 @@
 // follower's point marks its row), a click on its name choosing it.  On
 // the ladder's ratchet (tests/cases/ratchet_clicks/scene.json), run.
 //
-// Rung AB.7 (1.18.0): a belt, a closed cord, is a cable: `/api/run` lists
+// 1.18.0: a belt, a closed cord, is a cable: `/api/run` lists
 // it in `cables` (its `closed: true` beside), and no answer names a kind
 // of its own, so it is a row in Cables, its detail "belt", its title its
 // pulleys and that it has no end, shown and hidden by its box as a cable
 // is (its line not drawn, not picked).  On the ladder's belt_slip
 // (tests/cases/belt_slip/scene.json), run.
 //
-// Rung AC.9 (1.19.0): a joint of more than one coordinate's mark is
+// 1.19.0: a joint of more than one coordinate's mark is
 // carried by its body's row, as a screw's pitch line is (components.ts
 // jointRows, jointMarkShown): the body's box shows and hides it, its title
 // says what the joint is and how it is drawn, and a click on the mark
@@ -84,7 +84,7 @@
 // The root holds the spring fixture (fixtures/spring.json: two springs) as
 // a scene alone and run, and the shipped faults example run (cords, no
 // spring: its Springs section counts 0), and the colour fixture run
-// (fixtures/colour.json, rung F.9: each kind coloured and not).
+// (fixtures/colour.json, 1.7.0: each kind coloured and not).
 import { test, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page as PwPage } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -92,7 +92,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { BINARY, OUT, REPO, slottedCrank, startServer, type Server, shoot, shippedScene } from "./support";
 import { PALETTES, colourWords, type ColourUse } from "../src/theme";
-// the kinds the column lists through another's rows (rung J.7), read from
+// the kinds the column lists through another's rows (1.9.0), read from
 // the module that lists them
 import { CARRIED, carriedBy, listedIn, sectionTitle } from "../src/components";
 import { FIBRE_DARK, FIBRE_LIGHT, fibreColour } from "../src/twist";
@@ -103,24 +103,24 @@ const SPRING = path.join(REPO, "ui", "e2e", "fixtures", "spring.json");
 const FAULTS = (): string => shippedScene("faults");
 const COLOUR = path.join(REPO, "ui", "e2e", "fixtures", "colour.json");
 const TWIST = path.join(REPO, "tests", "cases", "twist_stroke", "scene.json");
-/** Rung K.8: the ladder's bunch, three sleeves over runners. */
+/** 1.10.0: the ladder's bunch, three sleeves over runners. */
 const SLEEVE = path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json");
-/** Rung U.7: the ladder's gear train, two couplings over three gears. */
+/** 1.12.0: the ladder's gear train, two couplings over three gears. */
 const TRAIN = path.join(REPO, "tests", "cases", "coupling_train", "scene.json");
-/** Rung W.7: the ladder's four-bar, one pin closing its loop. */
+/** 1.13.0: the ladder's four-bar, one pin closing its loop. */
 const FOURBAR = path.join(REPO, "tests", "cases", "fourbar", "scene.json");
-/** Rung X.7: the ladder's lead screw and its torsion lid. */
+/** 1.14.0: the ladder's lead screw and its torsion lid. */
 const LIFT = path.join(REPO, "tests", "cases", "screw_lift", "scene.json");
 const LID = path.join(REPO, "tests", "cases", "torsion_lid", "scene.json");
-/** Rung Y.8: the ladder's latch, one contact closed from its first step. */
+/** 1.15.0: the ladder's latch, one contact closed from its first step. */
 const LATCH = path.join(REPO, "tests", "cases", "contact_latch", "scene.json");
-/** Rung Z.7: the ladder's ratchet, one law (a sawtooth of period 30
+/** 1.16.0: the ladder's ratchet, one law (a sawtooth of period 30
  *  degrees), the pawl clicking over its teeth. */
 const RATCHET = path.join(REPO, "tests", "cases", "ratchet_clicks", "scene.json");
-/** Rung AD.7: the ladder's magnet latch, one force law (a magnet) holding
+/** 1.20.0: the ladder's magnet latch, one force law (a magnet) holding
  *  a door until a rising load pulls it off. */
 const MAGNET = path.join(REPO, "tests", "cases", "magnet_latch", "scene.json");
-/** Rung AB.7: the ladder's belt_slip, two belts of two pulleys each. */
+/** 1.18.0: the ladder's belt_slip, two belts of two pulleys each. */
 const BELT = path.join(REPO, "tests", "cases", "belt_slip", "scene.json");
 
 test.describe.configure({ mode: "serial" });
@@ -128,7 +128,7 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const ids = { scene: "", run: "", faults: "", colour: "", twist: "", sleeve: "", train: "", fourbar: "", slot: "", lift: "", lid: "", latch: "", ratchet: "", belt: "", gimbal: "", conical: "", magnet: "" };
-/** Rung Y.8: the latch run's frames, as the server lists them. */
+/** 1.15.0: the latch run's frames, as the server lists them. */
 let latchFrames = 0;
 
 test.beforeAll(async () => {
@@ -136,20 +136,20 @@ test.beforeAll(async () => {
   test.skip(!process.env.CHROMIUM_PATH, "CHROMIUM_PATH unset: run inside the workspace's nix-shell");
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-components-"));
   for (const d of ["alone", "run", "faults", "colour", "twist", "sleeve", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "gimbal", "conical", "magnet"]) fs.mkdirSync(path.join(tmp, d));
-  // rung X.7: the lead screw and the lid, run (--no-check: no mesh);
-  // rung Y.8: and the latch (--no-check: its bodies carry no mesh)
+  // 1.14.0: the lead screw and the lid, run (--no-check: no mesh);
+  // 1.15.0: and the latch (--no-check: its bodies carry no mesh)
   for (const [d, from] of [
     ["lift", LIFT],
     ["lid", LID],
     ["latch", LATCH],
-    // rung Z.7: and the ratchet (--no-check: no mesh)
+    // 1.16.0: and the ratchet (--no-check: no mesh)
     ["ratchet", RATCHET],
-    // rung AB.7: and the belts (--no-check: no mesh)
+    // 1.18.0: and the belts (--no-check: no mesh)
     ["belt", BELT],
-    // rung AC.9: and the gimbal and the conical pendulum (--no-check: no mesh)
+    // 1.19.0: and the gimbal and the conical pendulum (--no-check: no mesh)
     ["gimbal", path.join(REPO, "tests", "cases", "gimbal", "scene.json")],
     ["conical", path.join(REPO, "tests", "cases", "conical_pendulum", "scene.json")],
-    // rung AD.7: and the magnet latch (--no-check: no mesh)
+    // 1.20.0: and the magnet latch (--no-check: no mesh)
     ["magnet", MAGNET],
   ] as const) {
     fs.copyFileSync(from, path.join(tmp, d, "scene.json"));
@@ -178,7 +178,7 @@ test.beforeAll(async () => {
   fs.copyFileSync(SLEEVE, path.join(tmp, "sleeve", "scene.json"));
   try {
     // --no-check: the ladder's cores carry guides and no mesh, which the
-    // start checks refuse (rung K.4, docs/examples.md)
+    // start checks refuse (1.10.0, docs/examples.md)
     execFileSync(BINARY, ["run", path.join(tmp, "sleeve", "scene.json"), "--no-check"], { stdio: "ignore" });
   } catch {
     // a run whose monitors fired exits non-zero and still writes its .isim
@@ -222,7 +222,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
 });
 
-// Rung K.8 (1.10.0): a sleeve's runners are carried by its cord too.  On
+// 1.10.0: a sleeve's runners are carried by its cord too.  On
 // the ladder's bunch, the rough sleeve's row: its detail "sleeve", its
 // title counting its runners; its box hides the whole cord, its line, its
 // tubes and its runners' collars, the other sleeves' kept; a runner under
@@ -309,7 +309,7 @@ class Page {
     p.page.on("pageerror", (e) => p.errors.push(String(e)));
     return p;
   }
-  /** The run opened, at a frame when given (rung Y.8: the latch's contact
+  /** The run opened, at a frame when given (1.15.0: the latch's contact
    *  is drawn only at a frame where it is closed). */
   async open(id: string, frame?: number): Promise<void> {
     await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}${frame === undefined ? "" : `&frame=${frame}`}`);
@@ -365,7 +365,7 @@ function kindsOf(answers: Record<string, unknown>[]): Map<string, string[]> {
 }
 
 // the section's title as the column gives it: its key's first letter raised,
-// or its own (rung AD.7: `forces`, "Force laws"; components.ts SECTION_TITLES)
+// or its own (1.20.0: `forces`, "Force laws"; components.ts SECTION_TITLES)
 const title = (kind: string): string => sectionTitle(kind);
 
 for (const which of ["scene", "run", "faults", "colour", "twist", "train", "fourbar", "slot", "lift", "lid", "latch", "ratchet", "belt", "magnet"] as const) {
@@ -373,15 +373,15 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     const id = ids[which];
     const q = `run=${encodeURIComponent(id)}`;
     const run = (await (await fetch(`${server.url}api/run?${q}`)).json()) as Record<string, unknown>;
-    // rung J.7: with the twisted segments (`twists=1`), a kind of its own
+    // 1.9.0: with the twisted segments (`twists=1`), a kind of its own
     // in the answers, carried by the cords
-    // rung U.7: and the couplings (`couplings=1`), a kind of their own
-    // rung W.7: and the pins and slots (`pins=1`), each only in a scene with one
-    // rung X.7: and the screws and joint springs, each only in a scene with one
-    // rung Y.8: and the contacts (`contacts=1`), in every answer (none or some)
-    // rung Z.7: and the laws (`laws=1`), in every answer (none or some)
-    // rung AD.7: and the force laws (`forces=1`), in every answer (none or some)
-    // rung AH.1: and the stops (`stops=1`), in every answer (none or some)
+    // 1.12.0: and the couplings (`couplings=1`), a kind of their own
+    // 1.13.0: and the pins and slots (`pins=1`), each only in a scene with one
+    // 1.14.0: and the screws and joint springs, each only in a scene with one
+    // 1.15.0: and the contacts (`contacts=1`), in every answer (none or some)
+    // 1.16.0: and the laws (`laws=1`), in every answer (none or some)
+    // 1.20.0: and the force laws (`forces=1`), in every answer (none or some)
+    // 1.23.0: and the stops (`stops=1`), in every answer (none or some)
     const nodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&twists=1&couplings=1&pins=1&screws=1&joint_springs=1&contacts=1&laws=1&forces=1&stops=1`)).json()) as Record<string, unknown>;
     const kinds = kindsOf([run, nodes]);
     expect(kinds.has("couplings"), `${which}: the answers report the couplings (none or some)`).toBe(true);
@@ -392,20 +392,20 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
     if (which === "lift") expect(kinds.get("screws"), "the lead screw, named by its body").toEqual(["Nut"]);
     if (which === "lid") expect(kinds.get("joint_springs"), "the lid's torsion spring").toEqual(JSON.parse(fs.readFileSync(LID, "utf8")).springs.map((x: { name: string }) => x.name));
     expect(kinds.has("screws"), `${which}: screws reported only in a scene with one`).toBe(which === "lift");
-    // rung Z.7: the ratchet's pawl held down by a spring on its hinge
+    // 1.16.0: the ratchet's pawl held down by a spring on its hinge
     expect(kinds.has("joint_springs"), `${which}: joint springs reported only in a scene with one`).toBe(which === "lid" || which === "ratchet");
     expect(kinds.has("twists"), `${which}: the answers report the twisted segments (none or some)`).toBe(true);
-    // rung Y.8: an empty list where the scene has no contact, so an empty
+    // 1.15.0: an empty list where the scene has no contact, so an empty
     // Contacts section (count 0) as the column draws it, checked below
     expect(kinds.has("contacts"), `${which}: the answers report the contacts (none or some)`).toBe(true);
     expect(kinds.get("contacts"), `${which}: the scene's contacts`).toEqual(which === "latch" ? JSON.parse(fs.readFileSync(LATCH, "utf8")).contacts.map((x: { name: string }) => x.name) : []);
-    // rung Z.7: likewise the laws, an empty Laws section where none
+    // 1.16.0: likewise the laws, an empty Laws section where none
     expect(kinds.has("laws"), `${which}: the answers report the laws (none or some)`).toBe(true);
     expect(kinds.get("laws"), `${which}: the scene's laws`).toEqual(which === "ratchet" ? JSON.parse(fs.readFileSync(RATCHET, "utf8")).laws.map((x: { name: string }) => x.name) : []);
-    // rung AD.7: likewise the force laws, an empty Force laws section where none
+    // 1.20.0: likewise the force laws, an empty Force laws section where none
     expect(kinds.has("forces"), `${which}: the answers report the force laws (none or some)`).toBe(true);
     expect(kinds.get("forces"), `${which}: the scene's force laws`).toEqual(which === "magnet" ? JSON.parse(fs.readFileSync(MAGNET, "utf8")).forces.map((x: { name: string }) => x.name) : []);
-    // rung AH.1: likewise the stops, an empty Stops section where none; the
+    // 1.23.0: likewise the stops, an empty Stops section where none; the
     // magnet latch's door held on its seat by one, named as the run names it
     expect(kinds.has("stops"), `${which}: the answers report the stops (none or some)`).toBe(true);
     if (which === "magnet") expect(kinds.get("stops"), "the magnet latch's stop").toEqual(JSON.parse(fs.readFileSync(MAGNET, "utf8")).stops.map((x: { body_a: string; face_a: string; body_b: string; face_b: string }) => `${x.body_a}.${x.face_a}|${x.body_b}.${x.face_b}`));
@@ -428,7 +428,7 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
         for (const el of nodes[kind] as Record<string, unknown>[]) expect(carrier.names, `${which}: ${String(el.name)} carried by the ${by} row "${String(el[field])}"`).toContain(el[field]);
         continue;
       }
-      // a kind listed in another's section (rung W.7: the slots in the
+      // a kind listed in another's section (1.13.0: the slots in the
       // Pins section): its rows after that kind's own, in order
       const into = listedIn(kind);
       if (into !== null) {
@@ -444,40 +444,40 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
       expect(s!.count, `${which}: ${kind}' count`).toBe(String(withListed.length));
       expect(s!.names, `${which}: ${kind}' rows, one an element, in order`).toEqual(withListed);
     }
-    // rung F.9: each row names its colour where it names its kind, from
+    // 1.7.0: each row names its colour where it names its kind, from
     // the server's colours (`looks=1`) and the theme's palette: a body's
     // scene colour or its kind's, a cable by tension in a run (the
     // default) or its scene colour or the route's grey alone, a spring's
     // scene colour or the theme's magenta
     const lrun = (await (await fetch(`${server.url}api/run?${q}&chain=1&looks=1`)).json()) as { kind: string; bodies: { colour: string; color: string | null }[]; cables: { color: string | null }[] };
     const lnodes = (await (await fetch(`${server.url}api/nodes?${q}&bends=1&springs=1&looks=1`)).json()) as { springs: { color: string | null }[] };
-    // rung AD.7: the force laws' kind colours (`forces=1&looks=1`)
+    // 1.20.0: the force laws' kind colours (`forces=1&looks=1`)
     const fnodes = (await (await fetch(`${server.url}api/nodes?${q}&forces=1&looks=1`)).json()) as { forces: { color: string | null }[] };
     const pal = PALETTES[(await p.ev<string>("document.documentElement.dataset.theme")) === "light" ? "light" : "dark"];
     const alone = lrun.kind !== "trajectory";
     const want: Record<string, ColourUse[]> = {
       bodyList: lrun.bodies.map((b) => (b.color ? { colour: b.color, source: "scene" } : { colour: b.colour, source: "kind" })),
       cableList: lrun.cables.map((c) => (!alone ? { colour: null, source: "tension" } : c.color ? { colour: c.color, source: "scene" } : { colour: pal.route, source: "route" })),
-      // rung X.7: a joint spring's row after the point springs', coloured
+      // 1.14.0: a joint spring's row after the point springs', coloured
       // by its moment in a run
       springList: [
         ...lnodes.springs.map((sp): ColourUse => (sp.color ? { colour: sp.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
         ...((nodes.joint_springs as { color: string | null }[]) ?? []).map((js): ColourUse => (!alone ? { colour: null, source: "moment" } : js.color ? { colour: js.color, source: "scene" } : { colour: pal.spring, source: "viewer" })),
       ],
-      // rung U.7: a coupling in the theme's brass, the viewer's
+      // 1.12.0: a coupling in the theme's brass, the viewer's
       couplingList: ((nodes.couplings as unknown[]) ?? []).map(() => ({ colour: pal.coupling, source: "viewer" })),
-      // rung W.7: a pin or slot in the theme's pin colour, the viewer's
+      // 1.13.0: a pin or slot in the theme's pin colour, the viewer's
       pinList: [...((nodes.pins as unknown[]) ?? []), ...((nodes.slots as unknown[]) ?? [])].map(() => ({ colour: pal.pin, source: "viewer" })),
-      // rung Y.8: a contact on the ramp at its normal force (it has no colour
+      // 1.15.0: a contact on the ramp at its normal force (it has no colour
       // of its own), scene or run
       contactList: ((nodes.contacts as unknown[]) ?? []).map(() => ({ colour: null, source: "normal" })),
-      // rung Z.7: a law on the ramp at its force in a run, in the theme's
+      // 1.16.0: a law on the ramp at its force in a run, in the theme's
       // coupling colour in a scene alone (it has no colour of its own)
       lawList: ((nodes.laws as unknown[]) ?? []).map((): ColourUse => (!alone ? { colour: null, source: "force" } : { colour: pal.coupling, source: "viewer" })),
-      // rung AD.7: a force law in its kind's colour, the server's (the scene
+      // 1.20.0: a force law in its kind's colour, the server's (the scene
       // gives it none), scene or run
       forceList: fnodes.forces.map((f): ColourUse => (f.color ? { colour: f.color, source: "kind" } : { colour: pal.spring, source: "viewer" })),
-      // rung AH.1: a stop on the ramp at its force in a run, the route's grey
+      // 1.23.0: a stop on the ramp at its force in a run, the route's grey
       // in a scene alone, the viewer's (it has no colour of its own)
       stopList: ((nodes.stops as unknown[]) ?? []).map((): ColourUse => (!alone ? { colour: null, source: "force" } : { colour: pal.route, source: "viewer" })),
     };
@@ -496,7 +496,7 @@ for (const which of ["scene", "run", "faults", "colour", "twist", "train", "four
   });
 }
 
-// ---- the springs' rows (rung F.5, item 3) ------------------------------------
+// ---- the springs' rows (1.7.0) ------------------------------------------
 //
 // A spring's row in the column, as a cable's: its box shows and hides the
 // drawn spring (not drawn, not picked), and the hover is tied both ways:
@@ -554,8 +554,8 @@ for (const [w, h] of [
       const before = await rgb(p, at.x, at.y);
       const plain = await rowBg(p, k);
       await p.page.hover(row(k));
-      // waited for, not slept on (attempt 1's verifier: the 360 px mark was
-      // held only by a 150 ms wait)
+      // waited for, not slept on (the 360 px mark was once held only by a
+      // 150 ms wait)
       await expect.poll(async () => (await marks(p)).marked, { message: `${name}: its row pointed at marks it` }).toBe(k);
       let m = await marks(p);
       expect(m.rows[k]).toContain("hovered");
@@ -595,7 +595,7 @@ for (const [w, h] of [
     // mark is read from the page while the pointer is on the coil: opening
     // the column again would put it under the pointer, and the browser's
     // boundary event after the layout then (rightly) takes the coil's hover
-    // away - attempt 1 read the row in that race and its screenshot showed
+    // away - a first version read the row in that race and its screenshot showed
     // the row unmarked.  The row's mark that is seen at 360 px is the one
     // above, the pointer on the row.
     if (w === 360) await p.ev(`window.__involve.togglePanel("bodies")`);
@@ -620,10 +620,9 @@ for (const [w, h] of [
   });
 }
 
-// The owner's rulings on attempt 1 (defect 3 and question 4): the run's
-// card counts the springs shown, as it counts the cables, redrawn when one
-// is hidden; and a hidden spring stays hidden across a reload, as a hidden
-// cable does (viewmemory.ts), its box unticked and nothing drawn.
+// 1.7.0: the run's card counts the springs shown, as it counts the cables,
+// redrawn when one is hidden; and a hidden spring stays hidden across a
+// reload, as a hidden cable does (viewmemory.ts), its box unticked and nothing drawn.
 test("the card counts the springs shown, and a reload keeps a spring hidden", async ({ browser }) => {
   const p = await Page.make(browser);
   await p.open(ids.run);
@@ -657,7 +656,7 @@ test("the card counts the springs shown, and a reload keeps a spring hidden", as
   await p.close();
 });
 
-// Rung J.7 (1.9.0): the twisted segment's row is its cord's.  The row says
+// 1.9.0: the twisted segment's row is its cord's.  The row says
 // it carries a twisted segment (its detail "twisted", its title the
 // segment's turns and radius), and its box hides the tube with the cord:
 // not drawn, not picked; ticked again, drawn.  At 1400 x 900 and 360 x 740,
@@ -717,7 +716,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- a belt's row (rung AB.7, 1.18.0) -----------------------------------------
+// ---- a belt's row (1.18.0) -----------------------------------------
 //
 // A belt's row is a cable's (its peer): in Cables, its detail "belt"
 // beside its peak, its title naming its pulleys and that it has no end;
@@ -772,7 +771,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the couplings' rows (rung U.7, 1.12.0) ----------------------------------
+// ---- the couplings' rows (1.12.0) ----------------------------------
 //
 // A coupling's row, as a spring's: its title says what it is; its box
 // shows and hides its drawn lines (not drawn, not picked); the pointer on
@@ -856,7 +855,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the pins' rows (rung W.7, 1.13.0) ---------------------------------------
+// ---- the pins' rows (1.13.0) ---------------------------------------
 //
 // A pin's row, as a spring's: its title says what it is; its box shows and
 // hides its drawn pin (not drawn, not picked); the pointer on a row marks
@@ -936,7 +935,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- a screw carried by its body's row, a joint spring a row in Springs (rung X.7)
+// ---- a screw carried by its body's row, a joint spring a row in Springs (1.14.0)
 
 for (const [w, h] of [
   [1400, 900],
@@ -1032,7 +1031,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the contacts' rows (rung Y.8, 1.15.0) -----------------------------------
+// ---- the contacts' rows (1.15.0) -----------------------------------
 //
 // A contact's row, as a pin's: its title says what it is; its box shows and
 // hides its drawn mark (not drawn, not picked, counted on the card); the
@@ -1128,7 +1127,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the laws' rows (rung Z.7, 1.16.0) ---------------------------------------
+// ---- the laws' rows (1.16.0) ---------------------------------------
 //
 // A law's row, as a contact's: its title says what it bounds; its box shows
 // and hides its drawn profile and point (not drawn, not picked, counted on
@@ -1220,7 +1219,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the force laws' rows (rung AD.7, 1.20.0) ---------------------------------
+// ---- the force laws' rows (1.20.0) ---------------------------------
 //
 // A force law's row, as a spring's: its title says its law and its ends;
 // its box shows and hides its drawn glyph (not drawn, not picked, counted on
@@ -1316,7 +1315,7 @@ for (const [w, h] of [
   });
 }
 
-// ---- the stops' rows (rung AH.1, 1.23.0) -------------------------------------
+// ---- the stops' rows (1.23.0) -------------------------------------
 //
 // A stop's row, as a contact's: its title says its two faces and how it is
 // drawn; its box shows and hides its blocks (not drawn, not picked, counted
@@ -1487,7 +1486,7 @@ test("a stop's blocks are placed by their bodies' poses each frame", async ({ br
   await p.close();
 });
 
-// ---- a joint's mark carried by its body's row (rung AC.9)
+// ---- a joint's mark carried by its body's row (1.19.0)
 
 for (const [w, h] of [
   [1400, 900],
@@ -1537,8 +1536,8 @@ for (const [w, h] of [
   });
 }
 
-// Rung AH.7 (1.23.0, the batch's item 4, the owner's ruling Q3 (a)): the
-// panel's choices for every kind it lists.  On the runs above, one of each
+// 1.23.0: the panel's choices for every kind it lists (a colour per row
+// for the session, and Settings' "Parts drawn" below).  On the runs above, one of each
 // kind (a body, a cable and a spring on the spring run, a belt, a coupling,
 // a pin, a slot, a joint spring, a contact at the latch's middle frame, a
 // law, a force law and a stop): each row's colour control picks a colour,
@@ -1549,14 +1548,14 @@ for (const [w, h] of [
 // picked: none carries one (the choices are never sent).  At 1400 x 900 and
 // 360 x 740 in both themes, the panel shot with the colours chosen.
 //
-// Attempt 2 (the verifier's defect 1): a carried kind (components.ts
+// A carried kind (components.ts
 // CARRIED) goes with its carrier's row, so the colour picked on the row
 // colours it too: the stroke's twisted segment (and the runners on such a
 // segment, drawn in its fibres' colour off the tube's) in its cord's colour
 // picked, the lead screw's line in its body's (jointMarkColours of the
 // body's colour, not the hex itself: it moves off its own and comes back).
-// Rung AH.9 (AH.7's verifier's note 4): the runners, which the twist
-// fixture lacks, by a test of their own below.
+// The runners, which the twist fixture lacks, by a test of their own
+// below.
 type Carried = { what: string; drawn: (p: Page) => Promise<string | null>; same: boolean };
 type ChoiceCase = { run: keyof typeof ids; frame?: () => number; parts: { list: string; section: string; name: (p: Page) => Promise<string>; drawn: (p: Page) => Promise<string | null>; carried?: Carried }[] };
 const first = (hook: string, field: string): ((p: Page) => Promise<string>) => async (p) => (await p.ev<any>(`window.__involve.${hook}()`))[field][0].name;
@@ -1594,7 +1593,7 @@ const CHOICE_CASES: ChoiceCase[] = [
   },
 ];
 /** The stroke's frame at which its twisted segment is drawn (the run's
- *  series hold its twist and length; the verifier's probe's frame). */
+ *  series hold its twist and length). */
 const TWIST_FRAME = 5;
 /** The twist run's cord as drawn, by its index among the cables. */
 async function cordDrawn(p: Page): Promise<string | null> {
@@ -1667,10 +1666,10 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Attempt 2 (the verifier's defect 1, its probe's second half): with the
-// cables coloured by the scene (Settings' "Cable colours"), the twisted
-// segment takes its cord's picked colour as under tension, and its own (the
-// cord's scene colour or the route's grey) again after the reset.
+// 1.23.0: with the cables coloured by the scene (Settings' "Cable
+// colours"), the twisted segment takes its cord's picked colour as under
+// tension, and its own (the cord's scene colour or the route's grey) again
+// after the reset.
 test("a twisted segment takes its cord's session colour with the cables coloured by the scene too", async ({ browser }) => {
   const p = await Page.make(browser);
   await p.page.addInitScript(() => localStorage.setItem("involve.settings", JSON.stringify({ cableColours: "scene" })));
@@ -1691,11 +1690,10 @@ test("a twisted segment takes its cord's session colour with the cables coloured
   await p.close();
 });
 
-// Rung AH.9 (AH.7's verifier's note 4: the runner's following of its
-// cord's session colour checked by a test, not by reading the code; the
-// twist fixture has no runner, so the ladder's sleeve bunch, three sleeves
-// over runners).  A runner is drawn in its sleeve's fibres' colour, the
-// light or the dark one, whichever stands off the tube drawn
+// 1.23.0: the runner's following of its cord's session colour checked by
+// a test, not by reading the code (the twist fixture has no runner, so the
+// ladder's sleeve bunch, three sleeves over runners).  A runner is drawn
+// in its sleeve's fibres' colour, the light or the dark one, whichever stands off the tube drawn
 // (twist.ts fibreColour): so a colour picked on its cord's row moves it
 // only where the tube's colour crosses that line.  A light colour and a
 // dark one are picked: with each, every runner of the cord is drawn in the
@@ -1738,7 +1736,7 @@ test("a sleeve's runners take their fibres' colour off their cord's session colo
   await p.close();
 });
 
-// Rung AH.7: a colour chosen is the tab's: a reload of the run keeps it (the
+// 1.23.0: a colour chosen is the tab's: a reload of the run keeps it (the
 // view's memory, session storage), another tab does not.
 test("a colour chosen for the session is kept by a reload of the run, and not by another tab", async ({ browser }) => {
   const p = await Page.make(browser);
@@ -1762,7 +1760,7 @@ test("a colour chosen for the session is kept by a reload of the run, and not by
   await q.close();
 });
 
-// Rung AH.7 (ruling Q3 (a)): Settings' "Parts drawn".  On the turning
+// 1.23.0: Settings' "Parts drawn".  On the turning
 // fixture (every display field of the turning parts) and the showing
 // fixture's latch and lid (a stop's depth, the force laws' sizes): "As the
 // rule sizes" draws each part as a scene without the fields is drawn, the

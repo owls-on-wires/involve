@@ -16,7 +16,7 @@
 // Beside it, a scene alone: the capstan's scene and mesh without a run,
 // its fixed body's `com` removed (a scene may leave a fixed body's com
 // out; the server then sends null, which the app once could not draw).
-// And an unreadable run (rung V.5): the capstan's folder with its
+// And an unreadable run (1.0.0): the capstan's folder with its
 // trajectory.npz replaced by bytes that are not a zip, which the app must
 // show as its error page - the server's 422 detail naming the file, what
 // it means, a retry - not a blank view.
@@ -266,7 +266,7 @@ test("section, opacity and hover", async ({ browser }) => {
     const n: number = (await p.state()).frames;
     await p.seek(Math.floor(n / 2));
     // the View shown for its section, then the Bodies for the opacities
-    // (rung M.1: one view in the column at a time)
+    // (1.2.0: one view in the column at a time)
     await showView(p.page, "controls");
     await p.page.selectOption("#clipMode", "contains");
     await showView(p.page, "bodies");
@@ -282,10 +282,10 @@ test("section, opacity and hover", async ({ browser }) => {
       if ((c.tension_max ?? 0) > (summary.cables[j].tension_max ?? 0)) j = k;
     });
     const m: number = summary.cables[j].points;
-    // rung L.1: what is seen is what is picked, at any opacity above 0,
-    // so a cord behind a part at 0.35 is the part's (the owner's ruling
-    // 1); the bodies are hidden by their boxes to reach the cord, as a
-    // user would.  1.7.1 named the cord through the parts at 0.35
+    // 1.8.0: what is seen is what is picked, at any opacity above 0,
+    // so a cord behind a part at 0.35 is the part's; the bodies are hidden
+    // by their boxes to reach the cord, as a user would.  1.7.1 named the
+    // cord through the parts at 0.35
     const shown = p.page.locator("#bodyList .component-item input[type=checkbox]");
     for (let i = 0; i < (await shown.count()); i++) await shown.nth(i).uncheck();
     await p.page.waitForTimeout(200);
@@ -361,8 +361,8 @@ test("frame rate", async ({ browser }) => {
     out.renderer = await p.page.evaluate(`(() => { const gl = document.querySelector('#view canvas').getContext('webgl2');
       const e = gl.getExtension('WEBGL_debug_renderer_info');
       return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })()`);
-    // the levels the menu offers (since round 3 of the closing
-    // walk-through, only those that draw differently)
+    // the levels the menu offers (since 1.1.0, only those that draw
+    // differently)
     const levels: number[] = await p.page.evaluate("[...document.querySelector('#detail').options].map((o) => Number(o.value))");
     for (const level of levels) {
       await p.page.evaluate(`window.__involve.setDetail(${level})`);

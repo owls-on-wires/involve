@@ -1,13 +1,13 @@
-// The shipped examples (1.27.0's examples/*.iscene; since rung AN.2
+// The shipped examples (1.27.0's examples/*.iscene; since 2.0.0
 // packed from their sources, support.ts `shippedScene`) in the viewer, each as a
-// scene alone and as its run (rung N.4, 1.1.0: the five smoke scenes, ten
-// openings; rung J.8, 1.9.0: and the twisted segment's two docs examples,
-// a twisted-string actuator and a sheath's stroke, fourteen; rung AH.9,
-// 1.23.0: and the mechanism from shapes alone, sixteen), each held to what
+// scene alone and as its run (1.1.0: the five smoke scenes, ten
+// openings; 1.9.0: and the twisted segment's two docs examples,
+// a twisted-string actuator and a sheath's stroke, fourteen; 1.23.0: and the
+// mechanism from shapes alone, sixteen), each held to what
 // it should show.
 //
 // The examples are the smoke tests' scenes, packed: tendon scenes with no
-// meshes, or few.  Before N.4 a scene alone listed no cords (its cords are
+// meshes, or few.  Before 1.1.0 a scene alone listed no cords (its cords are
 // under `tendons.cables`), a body with no mesh was a dot 1 % of the scene
 // (the drum example showed no drum, the capstan no post), and a run with
 // no loaded cord printed the scale's floor as its legend.  So, for each of
@@ -15,14 +15,14 @@
 //
 // - it opens with no error and a clean console;
 // - the cords the page lists, and the count in its info panel, are the
-//   scene's own (`cords`, `tendons.cables` before rung AN.6; read from the
+//   scene's own (`cords`, `tendons.cables` before 2.0.0; read from the
 //   scene `involve unpack` writes, not from the server);
 // - a scene alone draws segments for every cord it has;
 // - every wrap and drum node has something drawn at it: its body's mesh,
 //   or the shape the viewer draws from the node's geometry (glyphs.ts),
 //   at the node's radius less half the cord, and the pixels at the node
 //   on screen are not the background;
-// - every body with no mesh that gives a `shape` (rung AH.9: the shapes
+// - every body with no mesh that gives a `shape` (1.23.0: the shapes
 //   example's four) is drawn as that shape, a mesh of its triangles, and
 //   no marker; a wrap on such a body is the part itself, as on a mesh;
 // - the stop example's legend says no cord carries load, with no scale;
@@ -54,7 +54,7 @@ test.describe.configure({ mode: "serial" });
 let server: Server;
 let tmp: string;
 const scenes = new Map<string, any>();
-/** Rung AN.15: the exemplar's folder, a scene built as its parts, and its run's events (time,
+/** 2.0.0: the exemplar's folder, a scene built as its parts, and its run's events (time,
  *  kind, where, value). */
 const TRIGGER = "docs/examples/24-trigger";
 let triggerEvents: string[][] = [];
@@ -78,7 +78,7 @@ test.beforeAll(async () => {
     scenes.set(name, JSON.parse(fs.readFileSync(path.join(un, "scene.json"), "utf8")));
     fs.rmSync(un, { recursive: true, force: true });
   }
-  // rung AN.15: the exemplar (docs/examples/24-trigger), packed from its folder and run, its
+  // 2.0.0: the exemplar (docs/examples/24-trigger), packed from its folder and run, its
   // scene and its events read from the run as written
   const trig = path.join(tmp, "trigger.iscene");
   execFileSync(BINARY, ["pack", path.join(REPO, TRIGGER, "scene.json"), "-o", trig, "--name", "trigger"], { stdio: "ignore" });
@@ -115,7 +115,7 @@ class Page {
   async open(id: string): Promise<any> {
     await this.page.goto(`${server.url}?run=${encodeURIComponent(id)}`);
     // ready (meshes and glyphs in) and complete (every frame, or a scene
-    // alone, which has none to load: N.0's gallery hung waiting on one)
+    // alone, which has none to load: 1.1.0's gallery hung waiting on one)
     await this.page.waitForFunction(
       "(() => { const s = window.__involve && window.__involve.state(); return s && s.run && (s.error || (s.ready && s.complete)); })()",
       undefined,
@@ -166,13 +166,13 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
   const st = await p.page.evaluate("window.__involve.state()");
   expect(st.error, `${name} ${kind}: error`).toBeNull();
   // the cords listed are the scene's, by name and number (the Bodies view
-  // shown, rung M.1)
+  // shown, 1.2.0)
   await showView(p.page, "bodies");
   const listed = await p.page.locator("#cableList .component-item .component-name").allInnerTexts();
   expect(listed.length, `${name} ${kind}: cords listed`).toBe(cords.length);
   cords.forEach((c: any, j: number) => expect(listed[j]!.startsWith(c.name), `${name}: ${listed[j]}`).toBe(true));
   await expect(p.page.locator("#info")).toContainText(`Cables: ${cords.length}`);
-  // the file tree's open item (rung N.2; the run drop-down before it)
+  // the file tree's open item (1.1.0; the run drop-down before it)
   // gives the listing's count on hover
   const picked = await p.page.locator("#tree [role=treeitem][aria-selected=true]").getAttribute("title");
   expect(picked, `${name} ${kind}: the file tree's open item`).toMatch(new RegExp(`\\b${cords.length} cables?\\b`));
@@ -183,7 +183,7 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
   // every wrap and drum: its body's mesh, or the glyph drawn from the node
   const glyphs: any[] = await p.page.evaluate("window.__involve.glyphs()");
   const bodies: any[] = sc.bodies;
-  // rung AH.9: a body with no mesh that gives a shape is drawn as it, a
+  // 1.23.0: a body with no mesh that gives a shape is drawn as it, a
   // mesh of its triangles, and no marker (shape.ts, through viewer.setMesh)
   const meshes: any[] = await p.page.evaluate("window.__involve.meshes()");
   const markers: any[] = await p.page.evaluate("window.__involve.markers()");
@@ -216,8 +216,8 @@ async function holdTo(p: Page, name: string, kind: "scene" | "run"): Promise<voi
     expect(await p.page.locator("#legend .bar").count(), "no scale for a run with no load").toBe(0);
     expect(legend).not.toMatch(/e-\d/); // the floor (1.00e-9) is never printed
   } else {
-    // the cables' tension scale, and (rung J.7) a run with a twisted
-    // segment adds its stretch scale after it, a bar of its own (J.8: the
+    // the cables' tension scale, and (since 1.9.0) a run with a twisted
+    // segment adds its stretch scale after it, a bar of its own (the
     // twisted-string and sheath examples)
     const twisted = cords.some((c: any) => c.nodes.some((n: any) => n.twist));
     expect(await p.page.locator("#legend .bar:not(.stretch-bar)").count(), `${name}: the tension scale`).toBe(1);
@@ -295,7 +295,7 @@ test("the faults example's five set-ups, close up", async ({ browser }) => {
   // faults.iscene is five small set-ups spread over 2.5 m (one cord
   // through a wall, one that unwraps from a post, one that folds through
   // a hole, one overloaded, a slide past its stop); at the home view each
-  // is a few pixels across, so each is pictured close up for the record
+  // is a few pixels across, so each is pictured close up to be looked at
   const p = await Page.make(browser);
   try {
     const st = await p.open("0/faults.isim");
@@ -320,7 +320,7 @@ test("the faults example's five set-ups, close up", async ({ browser }) => {
   }
 });
 
-// Rung AN.15 (2.0.0, item 6): docs/examples/24-trigger, the exemplar of
+// 2.0.0: docs/examples/24-trigger, the exemplar of
 // building-scenes.md's "The scene as the parts", in the viewer as its
 // pre-pack checklist asks: every body drawn by its mesh (the receiver, the
 // hammer, the sear, the trigger, the firing pin), no stop's blocks over the

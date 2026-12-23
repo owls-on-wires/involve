@@ -1,4 +1,4 @@
-// The file tree (rung N.2, 1.1.0) end to end: the binary's server over a
+// The file tree (1.1.0) end to end: the binary's server over a
 // root the suite builds, and the app in headless Chromium.
 //
 // The root (a temporary folder; no reference set needed: everything in it
@@ -208,7 +208,7 @@ test("the tree shows the root as it is on disk, and each item opens or shows its
     const reason = listing.runs.find((r) => r.id === ID.broken)!.error!;
     expect(reason).toBeTruthy();
     expect(byId(ID.broken).title).toContain(reason);
-    // greyed: from rung N.7 by a muted colour (and struck through) rather
+    // greyed: from 1.1.0 by a muted colour (and struck through) rather
     // than a fade, so its words keep AA contrast; either way it reads
     // fainter than a readable row: its colour nearer the panel's
     const look = await p.page.evaluate(([id, ok]) => {

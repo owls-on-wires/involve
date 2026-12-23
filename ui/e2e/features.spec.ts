@@ -1,5 +1,4 @@
-// The audit's features (rung N.6, 1.1.0, part 2; the N.5 record's
-// rulings F-1 to F-5), each held to what it promises, in the app as it
+// The audit's features F-1 to F-5 (1.1.0), each held to what it promises, in the app as it
 // runs, on runs the suite makes and on the reference set:
 //
 // - F-1, a chosen body's read-out: its travel (a slide, mm from frame 0)
@@ -53,28 +52,29 @@ const R4 = "1/r4/trajectory.npz";
 const hasMk2 = fs.existsSync(path.join(SAMPLE_ROOT, "mk2_cycle", "tendon.npz"));
 const hasR4 = fs.existsSync(path.join(SAMPLE_ROOT, "r4", "trajectory.npz"));
 /** F-3's pick on r4, its median (ms), per host and per measurement
- *  (rungs AE.4 and AG.6a, issues 0005 and 0013).  The test makes two
+ *  (1.21.0 and 1.22.0, issues 0005 and 0013).  The test makes two
  *  measurements: `pickBody` at points spread over the view, and the whole
- *  pick, `pickAt`, at r4's cord points (rung L.1).  The pick runs at most
+ *  pick, `pickAt`, at r4's cord points (1.8.0).  The pick runs at most
  *  once a drawn frame, so on the development machine either median stays
- *  under a frame at 60 Hz: 16 ms, measured under it with room at AD.9's
- *  gate (9.10 ms), AC.11's (10.20 ms) and AE.0's (4.00 ms pickBody,
+ *  under a frame at 60 Hz: 16 ms, measured under it with room at 1.20.0's
+ *  gate (9.10 ms), 1.19.0's (10.20 ms) and 1.21.0's (4.00 ms pickBody,
  *  9.30 ms pickAt at the cord points), all on nixpkgs' chromium 143 with
  *  SwiftShader, so a regression there still fails.
  *
- *  History: AE.4 gave CI's runner one constant, 16.4 ms, for both
+ *  History: 1.21.0 gave CI's runner one constant, 16.4 ms, for both
  *  measurements.  That 16.4 ms was the `pickAt` median at r4's cord points
  *  measured on the Ubuntu snap's chromium in run 48186832515 (2026-12-08,
- *  issue 0005), and the same rung moved the e2e step onto Playwright's
+ *  issue 0005), and the same release moved the e2e step onto Playwright's
  *  chromium, where the pick is 1.5 times slower (24.6 / 16.4, the
  *  two `pickAt` medians); and the one constant
  *  bound two measurements whose costs differ by two (24.6 / 12.6 on
  *  Playwright's chromium).  The first full-tier
  *  run after 1.21.0 (run 48467728094) measured `pickAt` at 24.60 ms against
- *  that 24.60 ms bound and failed (issue 0013).  So from AG.6a each
+ *  that 24.60 ms bound and failed (issue 0013).  So from 1.22.0 each
  *  measurement has its own runner constant, measured in run 48467728094
  *  on Playwright's chromium, and its own bound, that measurement times
- *  RUNNER_MARGIN (support.ts, the owner's ruling of 2026-12-08, Q3),
+ *  RUNNER_MARGIN (support.ts: one margin for every runner bound, set in
+ *  1.21.0),
  *  through one `hostBound` call each.  Which bound holds is
  *  `process.env.CI`'s, printed in the test's log lines; there is no
  *  retry. */
@@ -89,8 +89,8 @@ const PICK_AT_MS_DEV = 16;
 /** The runner's F-3 `pickAt` median at r4's cord points (ms): CI run
  *  48467728094 (2026-12-10, issue 0013), on Playwright's chromium (the
  *  build @playwright/test 1.63.0 installs: revision 1243, Chromium
- *  153.0.8010.12), the median over the cord points the test takes (rung
- *  L.1's whole pick). */
+ *  153.0.8010.12), the median over the cord points the test takes
+ *  (1.8.0's whole pick). */
 const PICK_AT_MS_RUNNER_MEASURED = 24.6;
 const PICK_AT_MS_RUNNER = PICK_AT_MS_RUNNER_MEASURED * RUNNER_MARGIN;
 /** float32's relative rounding: the frames' X and angle are float32. */
@@ -237,9 +237,9 @@ function column(tendon: Npz, arr: string, list: string, name: string): Float64Ar
 
 /** A pixel on body `i` (pickBody says so) near where its centre of mass
  *  is drawn, searched outward: a part can be behind another at its com.
- *  Since rung AH.1 the pixel is also one a click there chooses the body
+ *  Since 1.23.0 the pixel is also one a click there chooses the body
  *  (pickAt's chooses): a stop's block is drawn over the bodies and picked
- *  in front of them where its edges are drawn (rung AH.6: over a body only
+ *  in front of them where its edges are drawn (1.23.0: over a body only
  *  on the line), and the counterweight's buffer stop's edges cross the
  *  car's drawn centre at 360 px (the gate's run at c11e3c0e: the tap chose
  *  stop 0, not the car). */
@@ -294,7 +294,7 @@ test("F-1: a chosen body's travel or angle, speed, drive and stop forces are the
             const e = expected(traj, body, i, f);
             expect(Math.abs(r.coordinate - e.coord), `${id} ${body.name} f${f} coordinate ${r.coordinate} vs ${e.coord}`).toBeLessThanOrEqual(e.coordTol);
             // the run's first and last frames read the solver's own rate
-            // (tendon.npz v; rung M.6, the stranger's walk 1: frame 0's
+            // (tendon.npz v; 1.2.0: frame 0's
             // one-sided difference read -5.3 mm/s for a car at rest), to
             // the float; inside, the frames' central difference as before
             const vEnd = column(tendon!, "v", "dofs", body.name)[f]! * (body.kind === "slide" ? 1000 : 180 / Math.PI);
@@ -306,7 +306,7 @@ test("F-1: a chosen body's travel or angle, speed, drive and stop forces are the
             expect(Math.abs(r.coordinate - want), `${id} ${body.name} q`).toBeLessThanOrEqual(e.coordTol + 1e-9);
             // the speed by difference against the solver's rate (reported)
             const v = column(tendon!, "v", "dofs", body.name)[f]! * (body.kind === "slide" ? 1000 : 180 / Math.PI);
-            // frames 0 and n - 1 took a one-sided difference until rung M.6
+            // frames 0 and n - 1 took a one-sided difference until 1.2.0
             // (half a step's lag, large where the run starts from rest); they
             // read v now, and are still reported apart
             const dv = Math.abs(r.speed - v) / Math.max(Math.abs(v), 1);
@@ -397,7 +397,7 @@ test("F-1 on the reference runs: mk2's drive and stops; r4's travel, and no forc
 });
 
 test("F-1 on a scene edited after its run: the joints refused cost the forces alone, the cords still laid from their turns", async ({ browser }) => {
-  // The verifier of N.6 part 2: the app asked for the turns and the joints
+  // Found in 1.1.0: the app asked for the turns and the joints
   // in one request, and the server's refusal of the joints (the file's
   // stops no longer the scene's) lost the turns too, the pulley's wrap
   // drawn as two chords.  Now the turns are asked again without them.
@@ -409,9 +409,9 @@ test("F-1 on a scene edited after its run: the joints refused cost the forces al
     const want = new Map<number, any>();
     for (const f of fs_) want.set(f, await p.ev(`window.__involve.ropesAt(${f}, false)`));
     await p.open(CW_EDITED);
-    // Since F.6 the errors also carry the springs' (null when served):
+    // Since 1.7.0 the errors also carry the springs' (null when served):
     // the joints refused, the springs are still served, their own ask
-    // untouched by the joints' refusal (F.6's FrameStore, one request).
+    // untouched by the joints' refusal (1.7.0's FrameStore, one request).
     const errs = await p.ev<any>("window.__involve.turnsErrors()");
     expect(errs).toEqual({ turns: null, joints: expect.stringContaining("not the scene's joints"), springs: null });
     expect(errs.springs, "the springs served though the joints were refused").toBeNull();
@@ -453,16 +453,16 @@ test("F-1 on a scene edited after its run: the joints refused cost the forces al
 /** The plot's values for a quantity, chosen from its menu as a person
  *  would (the select), once the series is whole: the plot's key is the
  *  one chosen and its values have a number at every frame where the
- *  files (`files`, the run's length) have one.  Rung AE.3 (issue 0005, CI
+ *  files (`files`, the run's length) have one.  1.21.0 (issue 0005, CI
  *  run 48186832515): a fixed 150 ms read the series while one chunk's
  *  tendon data was missing (`Page.open` can return before the store
- *  exists, AE.0's cause 2) and F-2 on mk2 got null for about 500 frames;
+ *  exists, 1.21.0's cause 2) and F-2 on mk2 got null for about 500 frames;
  *  the wait is on the state read, never on a time. */
 async function plotOf(p: Page, key: string, files: ArrayLike<number>): Promise<any> {
   await p.page.selectOption("#plotQuantity", key);
   const known = Array.from(files, (x) => Number.isFinite(x));
   try {
-    // a whole mk2 load takes about a second here (AE.0); the bound is the
+    // a whole mk2 load takes about a second here (1.21.0); the bound is the
     // runner's slack for a series that does come whole, not a sleep
     await p.page.waitForFunction(
       ([k, known]) => {
@@ -495,7 +495,7 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
     const { traj, tendon } = files(CW);
     const n = traj.num("t").length;
     const opts = (await p.ev<any>("window.__involve.plot()")).options.map((o: any) => o.key);
-    // rung AN.11 (attempt 4): and its load's force, from the scene's table
+    // 2.0.0: and its load's force, from the scene's table
     expect(opts).toEqual(["", "tension:0", "coordinate:1", "speed:1", "coordinate:2", "speed:2", "stop:0", "stop:1", "stop:2", "load:0"]);
     // a cord's tension: the most along it each frame, trajectory.npz's
     const T = traj.num("tension");
@@ -524,7 +524,7 @@ test("F-2: the plotted quantity is the run's files', the playhead shared, a valu
       pl = await plotOf(p, `stop:${k}`, want);
       expect(pl.values).toEqual(Array.from(want));
     }
-    // its load's force (rung AN.11, attempt 4): |F| from the scene's table
+    // its load's force (2.0.0): |F| from the scene's table
     // as the server gave it, read as the solver reads it (linear between
     // rows, held at its ends) at each frame's time, trajectory.npz's t
     const table: number[][] = (await p.ev<any>("window.__involve.loads()")).info[0].force;
@@ -601,9 +601,9 @@ test("F-2 on the reference run: a stop's force over mk2's whole cycle is tendon.
   }
 });
 
-// Rung AE.3 (issue 0005): the server busy on one chunk's tendon data, as
+// 1.21.0 (issue 0005): the server busy on one chunk's tendon data, as
 // `involve serve` answers a request past its response time (a 503), on CI's
-// slower runner.  AE.0 reproduced F-2's nulls so: the store kept the 503
+// slower runner.  F-2's nulls were reproduced so: the store kept the 503
 // as a refusal and counted the chunk loaded without its stops' forces, the
 // plot null over its frames for good.  A route answers the second chunk's
 // /api/turns (the request carrying the joints) 503 once; the store asks it
@@ -620,7 +620,7 @@ test("F-2 on the reference run, one chunk's turns answered 503 once: asked again
       if (start === 0) chunkFrames ||= Number(u.searchParams.get("count"));
       if (!busy && chunkFrames > 0 && start === chunkFrames && u.searchParams.get("joints") === "1") {
         busy = u.search;
-        return route.fulfill({ status: 503, headers: { "retry-after": "1" }, body: "the answer was not produced within its time (AE.3's route)" });
+        return route.fulfill({ status: 503, headers: { "retry-after": "1" }, body: "the answer was not produced within its time (this test's route)" });
       }
       return route.continue();
     });
@@ -651,7 +651,7 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
     await p.open(RELAY, 130);
     const bodies = await p.ev<any>("window.__involve.viewer.bodies.map((b) => b.info)");
     // the cords hidden: the drum is wound over (a cord under the pointer is
-    // named first, rung N.2), and a hidden cord is not picked
+    // named first, 1.1.0), and a hidden cord is not picked
     const cords = (await p.state()) && (await p.ev<number>("window.__involve.viewer.current.cables.length"));
     for (let j = 0; j < cords; j++) await p.ev(`window.__involve.setCableVisible(${j}, false)`);
     for (let i = 1; i < bodies.length; i++) {
@@ -660,7 +660,7 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
       await p.page.waitForFunction(`window.__involve.marks().hovered === ${i}`);
       const tip = await p.ev<any>("window.__involve.tooltip()");
       expect(tip.hidden).toBe(false);
-      // since rung F.9 its colour after its kind: the kind's, the relay giving none
+      // since 1.7.0 its colour after its kind: the kind's, the relay giving none
       expect(tip.text).toBe(`${bodies[i].name}${bodies[i].kind}${colourWords(bodyColour(bodies[i]))}`);
       const m = await p.ev<any>("window.__involve.marks()");
       m.rows.forEach((c: string, k: number) => expect(c.split(" ").includes("hovered"), `row ${k}`).toBe(k === i));
@@ -734,7 +734,7 @@ test("F-3: a body hovered is named and its row marked; a row hovered marks its b
     expect(hit, "a pixel on the post's glyph").not.toBeNull();
     await p.page.mouse.move(hit!.x, hit!.y);
     await p.page.waitForFunction(`window.__involve.marks().hovered === ${post}`);
-    // since rung F.9 its colour after its kind: the kind's, this scene giving none
+    // since 1.7.0 its colour after its kind: the kind's, this scene giving none
     expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe(`${cb[post].name}${cb[post].kind} (no mesh: drawn from the scene)${colourWords(bodyColour(cb[post]))}`);
     await p.shot("F3_capstan_hover_post");
     expect(p.errors).toEqual([]);
@@ -783,9 +783,9 @@ test("F-4: along -X, -Y, -Z: the home distance, the model in the uncovered view,
     await p.page.keyboard.press("Enter");
     await p.page.waitForTimeout(250);
     await checkView(p, 1, "Enter on along -Y");
-    // a view of the column shown and closed again: until M.1 the view was
-    // fitted again into the free part each time (U-2); now nothing but the
-    // user's view controls moves it (the owner's item 1) - the camera is
+    // a view of the column shown and closed again: until 1.2.0 the view was
+    // fitted again into the free part each time; now nothing but the
+    // user's view controls moves it - the camera is
     // where it was to the float, along -Y still, the model in the part it
     // was fitted into
     const cam0 = await p.ev<any>("window.__involve.camera()");
@@ -844,7 +844,7 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
       const gs = [s2.x - s0.x, s2.y - s0.y];
       const gd = arrowOf(t.svg, "#f0c040");
       expect(ang(gs, gd), `${btn} g`).toBeLessThan((4 * Math.PI) / 180);
-      // the triad lies in the view, not under a panel.  M.1: the view's
+      // the triad lies in the view, not under a panel.  1.2.0: the view's
       // free rectangle is now the part the camera framed (the model's
       // place), which a corner triad is meant to sit beside, not in; so
       // the triad is held inside the canvas and clear of every panel
@@ -865,7 +865,7 @@ test("F-5: the corner axes follow the camera, gravity's arrow from the scene, th
       expect(clear, `${btn}: the triad clear of every panel, inside the canvas`).toEqual([]);
     }
     await p.shot("F5_relay_viewY_triad");
-    // the grid's square: since rung M.2 the round length in millimetres (1,
+    // the grid's square: since 1.2.0 the round length in millimetres (1,
     // 2 or 5 times a power of ten) nearest a tenth of the model's largest
     // extent on a log scale (F-5's tenth, made readable), in the legend
     const t = await p.ev<any>("window.__involve.triad()");
@@ -903,14 +903,14 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     await p.open(CW, 300);
     const lay = await p.ev<any>("window.__involve.layout()");
     expect(lay.narrow).toBe(true);
-    // rung AH.6 (the owner's ruling 3 on AH.1: a part is picked where it is
-    // drawn): the counterweight's three stops are shown, their blocks drawn
-    // as edges over the car, and a tap on the car chooses the car.  AH.1's
-    // attempt 2 hid them first: their edges' pick reach covered the 24 x 23
-    // px car (of its 496 pixels a tap chose a stop at 470, the car at 11);
-    // since AH.6 an edge over a body is the pointer's only where drawn
-    // (pick.ts wireHit), and the car keeps 94 of them (AH.6's carpick.mjs)
-    // rung AN.8 (2.0.0's item 4, the owner's decision 3): the counterweight's
+    // 1.23.0 (a part is picked where it is drawn): the counterweight's
+    // three stops are shown, their blocks drawn as edges over the car, and
+    // a tap on the car chooses the car.  An earlier build hid them first:
+    // their edges' pick reach covered the 24 x 23 px car (of its 496 pixels
+    // a tap chose a stop at 470, the car at 11); since 1.23.0 an edge over a
+    // body is the pointer's only where drawn (pick.ts wireHit), and the car
+    // keeps 94 of them (measured in 1.23.0)
+    // 2.0.0: the counterweight's
     // stops are on meshed bodies, so their blocks are not drawn by default
     // (the parts show the buffer and the bracket): each listed and its row
     // shown, none drawn, and the car picked where it is drawn all the more
@@ -923,7 +923,7 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     await p.page.touchscreen.tap(car.x, car.y);
     await p.page.waitForTimeout(300);
     expect((await p.ev<any>("window.__involve.marks()")).selected).toBe(1);
-    // its colour after its kind (rung F.9): the kind's as drawn, this scene giving none
+    // its colour after its kind (1.7.0): the kind's as drawn, this scene giving none
     const carColour = (await p.ev<any>("window.__involve.colours()")).drawn.bodies[1];
     expect((await p.ev<any>("window.__involve.tooltip()")).text).toBe(`Carslide${colourWords({ colour: carColour, source: "kind" })}`);
     // narrow, the read-out alone: the run's summary leaves the panel
@@ -931,7 +931,7 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     const ro = (await p.page.locator("#readout").boundingBox())!;
     expect(ro.x >= 0 && ro.x + ro.width <= 360 && ro.y >= 0 && ro.y + ro.height <= 740, JSON.stringify(ro)).toBe(true);
     // the tap's tooltip clear of the read-out it opened, while it is shown:
-    // since the closing walk-through's round 2 (item 5) a tap on the plot
+    // since 1.1.0 a tap on the plot
     // below lets the tip go, so the same check further down finds it
     // hidden; here it is held while the tip is up
     expect((await p.ev<any>("window.__involve.tooltip()")).hidden).toBe(false);
@@ -948,13 +948,13 @@ test("the features at 360 px by touch: a tap selects, the read-out shows, the pl
     expect((await p.ev<any>("window.__involve.plot()")).text).toMatch(/frame \d+: -?[\d.]+ mm/);
     // nothing scrolls sideways
     expect(await p.ev<number>("document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(360);
-    // a tap's tooltip clear of the read-out it opened (rung N.7; N.6's
-    // second pass found it over the read-out at 390 px)
+    // a tap's tooltip clear of the read-out it opened (1.1.0, where it was
+    // found over the read-out at 390 px)
     expect(await tipOverInfo(p), "the tooltip's area over the info panel, px^2").toBe(0);
     await p.shot("narrow_360_selected_plot");
     // the views: the View shown over the 3-D view, a view taken, the model
     // fitted into what the dock over the view leaves (narrow, the column
-    // covers the whole view: the fit is for when it closes, M.1)
+    // covers the whole view: the fit is for when it closes, 1.2.0)
     await p.page.locator("#controlsToggle").tap();
     await p.page.waitForTimeout(300);
     await p.page.locator("#viewZ").tap();
@@ -991,18 +991,18 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       }
       return out.sort((a, b) => a - b);
     })()`);
-    // rung AE.4: the bound is the host's; rung AG.6a: and the
+    // 1.21.0: the bound is the host's; 1.22.0: and the
     // measurement's, pickBody's own (issue 0013)
     const pick = hostBound("F-3's pickBody median", PICK_BODY_MS_DEV, PICK_BODY_MS_RUNNER, PICK_BODY_MS_RUNNER_MEASURED);
     console.log(`F-3: pickBody on r4 (${faces} faces drawn, frame ${s.frame}): median ${ms[20]!.toFixed(2)} ms, worst ${ms[39]!.toFixed(2)} ms over 40 points; bound ${pick.bound.toFixed(2)} ms (${pick.host})`);
     // the pick runs at most once a drawn frame (queued to the next
     // animation frame): it must leave a frame's time to draw
     expect(ms[20]!).toBeLessThan(pick.bound);
-    // rung L.1: the hover and a click take one pick (main.ts pickAt), and
-    // under L.1's rule a cord meets the body the ray finds in front of it
+    // 1.8.0: the hover and a click take one pick (main.ts pickAt), and
+    // under 1.8.0's rule a cord meets the body the ray finds in front of it
     // wherever it is (pick.ts).  1.7.1's pickAt cast no ray for a cord
     // whose segment ends on no body (a wrap, a via, a span between
-    // cords), so a cord's hover cost the cord pick alone; L.1 casts it for
+    // cords), so a cord's hover cost the cord pick alone; 1.8.0 casts it for
     // every cord.  So the measure is taken at the cords' own points too,
     // with the whole pick: the median under the same frame's budget
     const cordMs = await p.ev<{ ms: number[]; points: number }>(`(() => {
@@ -1020,9 +1020,9 @@ test("F-3's pick on the largest run: its cost a pointer move, measured", async (
       return { ms: out.sort((a, b) => a - b), points: use.length };
     })()`);
     const mid = cordMs.ms[Math.floor(cordMs.ms.length / 2)]!;
-    // rung AG.6a: pickAt's own bound, its own runner measurement (issue 0013)
+    // 1.22.0: pickAt's own bound, its own runner measurement (issue 0013)
     const pickAt = hostBound("F-3's pickAt median at the cord points", PICK_AT_MS_DEV, PICK_AT_MS_RUNNER, PICK_AT_MS_RUNNER_MEASURED);
-    console.log(`F-3 (L.1): pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points; bound ${pickAt.bound.toFixed(2)} ms (${pickAt.host})`);
+    console.log(`F-3, the whole pick: pickAt at r4's cord points: median ${mid.toFixed(2)} ms, worst ${cordMs.ms[cordMs.ms.length - 1]!.toFixed(2)} ms over ${cordMs.points} points; bound ${pickAt.bound.toFixed(2)} ms (${pickAt.host})`);
     expect(cordMs.points, "cord points of r4 in the view").toBeGreaterThanOrEqual(10);
     expect(mid).toBeLessThan(pickAt.bound);
     expect(p.errors).toEqual([]);
