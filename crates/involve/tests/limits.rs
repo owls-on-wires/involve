@@ -1,4 +1,4 @@
-//! `involve limits` (1.2.0; work-list item 7): the binary's
+//! `involve limits` (1.2.0): the binary's
 //! constants as text and as one JSON document, held to the code.
 //!
 //! - The document parses, holds every section, and `--json`'s text and the
