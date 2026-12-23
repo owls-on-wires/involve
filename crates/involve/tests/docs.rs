@@ -1642,7 +1642,7 @@ fn cli_page() -> String {
     );
     let top = run(&[&"help"]);
     ok(&top, "involve help");
-    // `involve` alone: the same text on stderr, exit 64 (the fix round's F6)
+    // `involve` alone: the same text on stderr, exit 64
     let bare = run(&[]);
     assert_eq!(bare.status.code(), Some(64), "involve alone");
     assert_eq!(bare.stderr, top.stdout, "involve alone prints the overview");
@@ -2973,7 +2973,10 @@ enum Span {
 }
 
 /// The source's lines that may name the record, each with why.  An entry
-/// that covers no hit fails, so the list never goes stale.
+/// that covers no hit fails, so the list never goes stale.  Final since
+/// 2.0.2, when the whole scope was held: four exclusions (the array's
+/// length, which its type states, so the count cannot drift from the
+/// comment), and nothing else in the scope may cite the record.
 const SOURCE_EXCLUDED: [(&str, Span, &str); 4] = [
     (
         "crates/involve/tests/docs.rs",
@@ -3001,33 +3004,11 @@ const SOURCE_EXCLUDED: [(&str, Span, &str); 4] = [
     ),
 ];
 
-/// The source still to be scrubbed, a folder or a file with the rung that
-/// scrubs it; a path under two entries is the longer one's.  Its hits are
-/// printed, not failed; an entry with none prints "clean".  The rung of
-/// 2.0.2 that holds the whole scope deletes the list.
-const PENDING_SOURCE: [(&str, &str); 17] = [
-    ("crates/golden", "AP.2"),
-    ("crates/involve/tests/golden.rs", "AP.2"),
-    ("crates/involve/tests/limits.rs", "AP.2"),
-    ("crates/involve/tests/outputs.rs", "AP.2"),
-    ("tests", "AP.2"),
-    ("crates/tendon", "AP.3"),
-    ("crates/output", "AP.3"),
-    ("crates/scene", "AP.4"),
-    ("crates/geom", "AP.4"),
-    ("crates/involve/tests/ladders.rs", "AP.5"),
-    ("crates/involve", "AP.6"),
-    ("crates/viewer", "AP.7"),
-    ("crates/cli", "AP.7"),
-    ("crates/design", "AP.7"),
-    ("crates/monitors", "AP.7"),
-    ("ui/src", "AP.8"),
-    ("ui/e2e", "AP.9"),
-];
-
-/// The hits a rung could not resolve to what they stood for (path, the
-/// line's text, why), printed for the owner to rule; an entry with no hit
-/// fails.
+/// The hits that could not be resolved to what they stood for (path, the
+/// line's text, why), printed for the maintainer to rule: rewritten, or
+/// kept with its reason.  An entry with no hit fails.  Empty in 2.0.2:
+/// every hit the scope held was rewritten as what was decided, measured
+/// or found.
 const UNRESOLVED: [(&str, &str, &str); 0] = [];
 
 /// The words in `line` with their byte offsets.
@@ -3076,10 +3057,16 @@ fn batch_is_code(path: &str, line: &str) -> bool {
     })
 }
 
+/// The folder outside the repository the workshop's files were kept in, a
+/// dot and `external/`, put together here so that the scope holds the
+/// name nowhere as one literal: `git grep` for it over the source is empty
+/// (2.0.2), this scan's own pattern included.
+const OUTSIDE: &str = concat!(".", "external/");
+
 /// The development workshop's words in `line`, pushed on `hits`:
 ///
-/// - `pointer`: `.external/` (a folder outside the repository) and the
-///   word handoff;
+/// - `pointer`: [`OUTSIDE`] (a folder outside the repository), the word
+///   handoff and the words `fix round` (a review's numbered findings);
 /// - `role`: the owner, the verifier, the builder, the delegate (or their
 ///   plurals), at a word's start;
 /// - `attempt`: the word and a number;
@@ -3089,12 +3076,17 @@ fn workshop_hits(line: &str, hits: &mut Vec<(&'static str, String)>) {
     let lower = line.to_ascii_lowercase();
     let low = lower.as_bytes();
     let ends_word = |at: usize| !low.get(at).is_some_and(|b| word_byte(*b));
-    for (at, _) in lower.match_indices(".external/") {
-        hits.push(("pointer", line[at..at + ".external/".len()].to_string()));
+    for (at, _) in lower.match_indices(OUTSIDE) {
+        hits.push(("pointer", line[at..at + OUTSIDE.len()].to_string()));
     }
     for (at, w) in words_at(&lower) {
         if w == "handoff" || w == "handoffs" {
             hits.push(("pointer", line[at..at + w.len()].to_string()));
+        }
+    }
+    for (at, _) in lower.match_indices("fix round") {
+        if !word_before(low, at) && ends_word(at + "fix round".len()) {
+            hits.push(("pointer", line[at..at + "fix round".len()].to_string()));
         }
     }
     for who in ["the owner", "the verifier", "the builder", "the delegate"] {
@@ -3159,14 +3151,6 @@ fn source_hits(path: &str, line: &str) -> Vec<(&'static str, String)> {
     }
     workshop_hits(line, &mut hits);
     hits
-}
-
-/// Whether `path` is `prefix` or under it.
-fn under(path: &str, prefix: &str) -> bool {
-    path == prefix
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|r| r.starts_with('/'))
 }
 
 /// The files under `rel` (a folder of the repository), recursively, with
@@ -3242,10 +3226,12 @@ fn covered(path: &str, text: &str, span: Span) -> Vec<usize> {
 /// The source cites no development record (2.0.2): no rung's name, goal
 /// file, ruling, goal item or decision, none of the record's words, no
 /// pointer into a folder outside the repository, no role of the workshop
-/// that made it and no earlier engine by name.  Every hit is printed under
-/// its pending path; one outside [`PENDING_SOURCE`], [`SOURCE_EXCLUDED`]
-/// and [`UNRESOLVED`] fails, and so does an exclusion or an unresolved
-/// entry that covers nothing.
+/// that made it and no earlier engine by name.  The whole scope is held
+/// since 2.0.2, with no path left pending: a hit outside
+/// [`SOURCE_EXCLUDED`] and [`UNRESOLVED`] fails, and so does an exclusion
+/// or an unresolved entry that covers nothing.  The exclusions and the
+/// unresolved entries are printed, each with its reason and its hits, for
+/// the maintainer to rule.
 #[test]
 fn the_source_cites_no_record() {
     let (files, unread) = source_files();
@@ -3256,16 +3242,9 @@ fn the_source_cites_no_record() {
         "skipped {} file(s) that are not UTF-8 (meshes, archives, images, packed scenes)",
         unread.len()
     );
-    for (p, _) in PENDING_SOURCE {
-        assert!(
-            root().join(p).exists(),
-            "PENDING_SOURCE names {p}, not a path"
-        );
-    }
     let mut excluded = [0usize; SOURCE_EXCLUDED.len()];
     let mut unresolved = [0usize; UNRESOLVED.len()];
     let mut unresolved_hits = Vec::new();
-    let mut pending: Vec<Vec<String>> = vec![Vec::new(); PENDING_SOURCE.len()];
     let mut bad = Vec::new();
     for (path, text) in &files {
         let mut cover: Vec<Option<usize>> = vec![None; text.lines().count()];
@@ -3276,12 +3255,6 @@ fn the_source_cites_no_record() {
                 }
             }
         }
-        let home = PENDING_SOURCE
-            .iter()
-            .enumerate()
-            .filter(|(_, (p, _))| under(path, p))
-            .max_by_key(|(_, (p, _))| p.len())
-            .map(|(k, _)| k);
         for (n, line) in text.lines().enumerate() {
             let hits = source_hits(path, line);
             if hits.is_empty() {
@@ -3298,27 +3271,22 @@ fn the_source_cites_no_record() {
                     .position(|(p, t, _)| p == path && line.contains(t))
                 {
                     unresolved[k] += 1;
-                    unresolved_hits.push(h);
-                } else if let Some(k) = home {
-                    pending[k].push(h);
+                    unresolved_hits.push((k, h));
                 } else {
                     bad.push(h);
                 }
             }
         }
     }
-    for (k, (p, rung)) in PENDING_SOURCE.iter().enumerate() {
-        if pending[k].is_empty() {
-            println!("{p} ({rung}): clean");
-        } else {
-            println!("{p} ({rung}): {} hit(s)", pending[k].len());
-            for h in &pending[k] {
-                println!("  {h}");
-            }
-        }
+    for (k, (p, _, why)) in SOURCE_EXCLUDED.iter().enumerate() {
+        println!("excluded {p}: {} hit(s): {why}", excluded[k]);
     }
-    for h in &unresolved_hits {
-        println!("unresolved: {h}");
+    println!("unresolved: {} entr(ies)", UNRESOLVED.len());
+    for (k, (p, t, why)) in UNRESOLVED.iter().enumerate() {
+        println!("unresolved {p}: {t:?}: {why}");
+        for (_, h) in unresolved_hits.iter().filter(|(j, _)| *j == k) {
+            println!("  {h}");
+        }
     }
     assert!(
         bad.is_empty(),
@@ -3347,7 +3315,8 @@ fn the_source_cites_no_record() {
 #[test]
 fn the_source_scan_finds_what_it_looks_for() {
     let src = "crates/x/src/lib.rs";
-    let hit: [(&str, &str, &str, &str); 23] = [
+    let pointer_line = format!("in {OUTSIDE}handoff/notes.md");
+    let hit: [(&str, &str, &str, &str); 25] = [
         (src, "the batch's item 5", "word", "batch"),
         (src, "two batches of runs", "word", "batches"),
         (src, "as goal-v1.23.0's item 2 says", "goal", "goal-v1"),
@@ -3357,13 +3326,10 @@ fn the_source_scan_finds_what_it_looks_for() {
         (src, "Y.0's plan, rule 3", "name", "Y.0"),
         (src, "criterion A.6 of level 5", "name", "A.6"),
         (src, "(rung F.9)", "name", "F.9"),
-        (
-            src,
-            "in .external/handoff/notes.md",
-            "pointer",
-            ".external/",
-        ),
-        (src, "in .external/handoff/notes.md", "pointer", "handoff"),
+        (src, &pointer_line, "pointer", OUTSIDE),
+        (src, &pointer_line, "pointer", "handoff"),
+        (src, "the fix round's F11", "pointer", "fix round"),
+        (src, "The Fix Round's F6", "pointer", "Fix Round"),
         (src, "the Handoff's report", "pointer", "Handoff"),
         (src, "the owner's ruling Q2 (a)", "role", "the owner"),
         (src, "as the verifier found", "role", "the verifier"),
@@ -3404,7 +3370,7 @@ fn the_source_scan_finds_what_it_looks_for() {
             "{path}: {line:?}: wants ({cat}) {text:?}, found {got:?}"
         );
     }
-    let miss: [(&str, &str); 14] = [
+    let miss: [(&str, &str); 15] = [
         (
             src,
             "a coefficient MU.1, the steps T.1 and T.2, I.2 and O.4",
@@ -3431,6 +3397,7 @@ fn the_source_scan_finds_what_it_looks_for() {
             "python3 tools/bench.py, involve/src/lib.rs, involve-python",
         ),
         (src, "an external/ folder and a handoffish word"),
+        (src, "a prefix round, the fix rounds' count, a fix roundel"),
     ];
     for (path, line) in miss {
         let got = source_hits(path, line);
