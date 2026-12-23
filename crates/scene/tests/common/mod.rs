@@ -1,8 +1,7 @@
 //! What the scene crate's integration tests share: where the scene oracle
 //! is (`reference/oracles/scene`, through `involve-testkit`), and SHA-256
-//! (the digests the oracle records are Python's `hashlib.sha256`;
-//! `involve-testkit`'s 60-line implementation keeps the tests free of a
-//! crate for it).
+//! (the digests the oracle records are SHA-256; `involve-testkit`'s 60-line
+//! implementation keeps the tests free of a crate for it).
 
 #![allow(
     dead_code,
@@ -12,9 +11,9 @@
 use std::path::{Path, PathBuf};
 
 /// The reference set's root and the scene oracle in it
-/// (`oracles/scene`: what the Python engine's `Scene.load`, its writer and
-/// trimesh made of every scene and STL of the workspace, frozen with the
-/// sources under `oracles/sources`), or `None` in the fast tier.
+/// (`oracles/scene`: what the first engine's scene reader, its writer and
+/// its mesh loader made of every scene and STL of the workspace, frozen with
+/// the sources under `oracles/sources`), or `None` in the fast tier.
 pub fn oracle() -> Option<(PathBuf, PathBuf)> {
     let root = involve_testkit::reference("the scene oracle")?;
     let dir = root.join("oracles/scene");
@@ -57,10 +56,10 @@ fn sha256_known_answers() {
 /// (`involve_scene::legacy::written`, `legacy::version`): the tests of the
 /// format's versions 1 to 18 (each raising the version it was written at,
 /// each leaving the scenes before it byte-identical, the oracle's) hold the
-/// old writer, which `Scene::to_json` stopped being at rung AN.5 (it writes
+/// old writer, which `Scene::to_json` stopped being at 2.0.0 (it writes
 /// version 19's layout, `migrate.rs`'s tests).
 ///
-/// Rung AN.6 rewrote every scene of the repository as version 19, which
+/// 2.0.0 rewrote every scene of the repository as version 19, which
 /// the old writer does not write (`legacy::written` is `None` for it): a
 /// scene read as version 19 is held by these through the old written form
 /// it means ([`old_form`], `Scene::legacy_doc` read by the old reader),
@@ -84,12 +83,12 @@ impl OldWriter for involve_scene::Scene {
     }
 }
 
-/// The text the writer of the scene's own version writes of it (rung
-/// AN.6): `Scene::to_json` for a scene read as version 19, the old writer's
+/// The text the writer of the scene's own version writes of it (2.0.0):
+/// `Scene::to_json` for a scene read as version 19, the old writer's
 /// ([`OldWriter::old_json`]) for one read as an earlier version.  A walk's
 /// "each file in Involve's written form is written back to its own bytes"
 /// holds it: the version-19 writer on the repository's files (rewritten as
-/// version 19 at rung AN.6), the old writer on an old file (the reference
+/// version 19 at 2.0.0), the old writer on an old file (the reference
 /// set's, in the full tier).
 pub fn own_text(s: &involve_scene::Scene) -> String {
     if s.read_version == involve_scene::FORMAT_VERSION {
@@ -100,7 +99,7 @@ pub fn own_text(s: &involve_scene::Scene) -> String {
 }
 
 /// The scene the old reader reads from the old written form `s` means
-/// (rung AN.6): `s` itself when the old reader read it, and for a scene
+/// (2.0.0): `s` itself when the old reader read it, and for a scene
 /// read as version 19, `Scene::legacy_doc` (its elements back in
 /// `tendons`, the scenario's lists back in it, at the least version that
 /// holds its fields) read by `involve_scene::legacy::read`, the same path.
@@ -112,7 +111,7 @@ pub fn old_form(s: &involve_scene::Scene) -> involve_scene::Scene {
         .expect("the old form of a scene read as version 19 reads")
 }
 
-/// The old written form of a document (rung AN.6): a version-19 document
+/// The old written form of a document (2.0.0): a version-19 document
 /// read and given back as `Scene::legacy_doc` (the old layout, at the
 /// least version that holds its fields), so a test of the old reader or
 /// writer can edit it in the old layout; any other document as it is.
@@ -140,7 +139,7 @@ pub fn scene_json_corpus() -> PathBuf {
     involve_testkit::repo_root().join("fuzz/corpus/scene_json")
 }
 
-/// A refusal's field in the old layout as version 19 names it (rung AN.6):
+/// A refusal's field in the old layout as version 19 names it (2.0.0):
 /// `involve_scene::migrate`'s renames, in its order (its own is private),
 /// for matching a corpus seed written in the old layout to a case written
 /// in the new.
@@ -194,7 +193,7 @@ pub fn corpus_read() -> &'static [SeedRead] {
 /// Whether the scene reader's corpus seeds `text`: the text itself is a
 /// corpus file (named by [`corpus_name`]; `write`, from
 /// `INVOLVE_WRITE_CORPUS`, writes it when missing), or, for a version-19
-/// text made from a scene `involve migrate` rewrote at rung AN.6, `seeded`
+/// text made from a scene `involve migrate` rewrote at 2.0.0, `seeded`
 /// holds of a file of the corpus.  The corpus's seeds of those scenes are
 /// their 1.27.0 texts in the old layout (the fuzz target reads every
 /// version, so they reach the same rules through the old reader); their

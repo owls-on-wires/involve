@@ -1,10 +1,11 @@
-//! The display fields (rung AH.3, 1.23.0, goal-v1.23.0's item 2, the
-//! owner's rulings Q2, Q4, Q6 and Q7 of 2026-12-10): how a scene says a
-//! part is drawn, flat on each element, read by no solver, check or output.
+//! The display fields (1.23.0): how a scene says a part is drawn, flat on
+//! each element, read by no solver, check or output (a coupling's pitch
+//! radii may stand beside its typed ratio, drawn only; every cord may give
+//! a `width`; the screw's `diameter` sits beside its thread's `radius`).
 //!
 //! - each field is read typed into its element's `looks`, written back as
 //!   given, and raises the version written to `DISPLAY_SCENE_VERSION`
-//!   (the one after goal-v1.22.0's newest, `FORCE_SCENE_VERSION`), and the
+//!   (the one after 1.22.0's newest, `FORCE_SCENE_VERSION`), and the
 //!   written form reads back as a fixed point;
 //! - each is refused by name: past `DISPLAY_LENGTH` or `TEETH` (their
 //!   bounds' words), not a number, null, on an element of a kind that does
@@ -144,7 +145,7 @@ fn any(l: &Looks) -> bool {
 
 /// One display field given on one element: the scene (from the root), the
 /// element's path in it, where its `looks` is, the field and a value.  The
-/// path is version 19's layout (rung AN.6: every scene of the repository is
+/// path is version 19's layout (2.0.0: every scene of the repository is
 /// version 19, its elements at the top level); [`old_path`] is the same
 /// element's in the old written form.
 struct Case {
@@ -165,7 +166,7 @@ const LATCH: &str = "tests/cases/contact_latch/scene.json";
 const RACK: &str = "tests/cases/coupling_worm/scene.json";
 
 /// The path of an element of version 19's layout in the old written form
-/// (rung AN.6): a cord in `tendons.cables`, another element of the old
+/// (2.0.0): a cord in `tendons.cables`, another element of the old
 /// `tendons` section in it under its own name, a stop or a contact in the
 /// scenario.
 fn old_path(path: &[&'static str]) -> Vec<&'static str> {
@@ -216,7 +217,7 @@ const CASES: &[Case] = &[
         key: "color",
         value: "\"#aa5500\"",
     },
-    // beside the typed ratio 0.5 (the owner's ruling Q2 (a))
+    // beside the typed ratio 0.5 (the ratio rules the solver, the radii are drawn)
     Case {
         scene: TRAIN,
         path: &["couplings", "0"],
@@ -364,7 +365,7 @@ fn the_cases_name_the_nodes_they_mean() {
 /// field as given, as `DISPLAY_SCENE_VERSION` (the one after
 /// `FORCE_SCENE_VERSION`, derived from the writer's table), and the
 /// written form reads back to itself.  Without it the same scene's
-/// `looks` is empty and it is written as it was.  Rung AN.6: each scene is
+/// `looks` is empty and it is written as it was.  2.0.0: each scene is
 /// version 19, which one version is written of, so the version raised is
 /// the old writer's of the scene's old written form (`common::old_form`),
 /// the element found there at its old path ([`old_path`]); the version-19
@@ -372,7 +373,7 @@ fn the_cases_name_the_nodes_they_mean() {
 #[test]
 fn each_display_field_is_read_written_and_raises_the_version() {
     assert_eq!(DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION + 1);
-    // (the newest read the strict setting's since rung AI.3, the one after it)
+    // (the newest read the strict setting's since 1.24.0, the one after it)
     assert_eq!(
         involve_scene::READ_VERSIONS.iter().max(),
         Some(&(DISPLAY_SCENE_VERSION + 1))
@@ -452,7 +453,7 @@ fn each_display_field_is_read_written_and_raises_the_version() {
         assert_eq!(again.to_json(), w19, "{name}: a fixed point at version 19");
         assert_eq!(looks(&again, c.which), l, "{name}: read back at version 19");
     }
-    // the coupling's ratio is still the typed one beside its radii (ruling Q2 (a))
+    // the coupling's ratio is still the typed one beside its radii
     let both = with(
         &with(&doc(TRAIN), &["couplings", "0"], "pitch_radius_a", "0.02"),
         &["couplings", "0"],
@@ -529,8 +530,8 @@ fn each_display_field_is_refused_by_name() {
 /// node's `width` off a `wrap`, `length` off a `drum`, `color` on an `end`
 /// or a `via`; a joint's `diameter` off a screw; a coupling's teeth on a
 /// slide's side (a rack); a field a section does not list at all (a
-/// stop's keys are kept unread, as the Python engine kept them, so a stop
-/// is not among these).
+/// stop's keys are kept unread, as the format's first reader kept them, so
+/// a stop is not among these).
 #[test]
 fn a_display_field_on_the_wrong_element_is_refused_by_name() {
     let cord = ["cords", "1", "nodes"];
@@ -604,7 +605,7 @@ fn a_display_field_on_the_wrong_element_is_refused_by_name() {
         (&["couplings", "0"][..], "depth"),
         (&["pins", "0"][..], "color"),
         (&["forces", "0"][..], "width"),
-        // a contact's `size` is its mark's since rung AN.10: its `depth` is a stop's
+        // a contact's `size` is its mark's since 2.0.0: its `depth` is a stop's
         (&["contacts", "0"][..], "depth"),
     ] {
         let scene = match path[0] {
@@ -647,12 +648,13 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
 /// is written under the display version as a fixed point, and each one
 /// whose file is Involve's written form (the golden runs, the smoke
 /// subset) is written to its own bytes.  The digest of every written form
-/// is printed: the same before the rung and after it (AH.3's report).
-/// Rung AN.6: the repository's scenes are version 19, so the old writer is
+/// is printed: the same before the display fields and after them (1.23.0).
+/// 2.0.0: the repository's scenes are version 19, so the old writer is
 /// held on each one's old written form (`common::old_form`), and "its own
 /// bytes" is the writer of the file's own version's (`common::own_text`:
 /// `Scene::to_json` for a version-19 file); the digest is of the old
-/// writer's forms, now of the old forms, so it is not AH.3's any more.
+/// writer's forms, now of the old forms, so it is not 1.23.0's figure any
+/// more.
 #[test]
 fn looks_leave_every_scene_before_them_byte_identical() {
     let root = root();
@@ -680,7 +682,7 @@ fn looks_leave_every_scene_before_them_byte_identical() {
         let Ok(s) = Scene::parse(&text, Some(p.clone())) else {
             continue;
         };
-        // rung AH.9: a scene that gives a body's shape is after the display
+        // 1.23.0: a scene that gives a body's shape is after the display
         // fields, not before them: `shapes.rs` holds that the one committed
         // (`docs/examples/23-shapes`) is the only one, and its own round trip
         // at the display version
@@ -742,11 +744,11 @@ fn looks_leave_every_scene_before_them_byte_identical() {
     );
 }
 
-/// The pass line's grep: no solver and no output reads a display field.
+/// A grep: no solver and no output reads a display field.
 /// The tendon crate's sources (the solver, its model) and the output
 /// crate's never name `looks` or `Looks`, the one name every display field
 /// is read under ([`Looks`]); a file that did would be reading how a part
-/// is drawn.  (The design check may, a later rung's WARN; the viewer does.)
+/// is drawn.  (The design check may, for its WARNs; the viewer does.)
 #[test]
 fn looks_are_read_by_no_solver_or_output() {
     let mut files = 0;
@@ -777,11 +779,11 @@ fn looks_are_read_by_no_solver_or_output() {
     println!("{files} files under crates/tendon/src and crates/output/src name no `looks`");
 }
 
-/// The inputs rung AH.3 seeds `fuzz/corpus/scene_json` with: each case's
+/// The inputs seeding `fuzz/corpus/scene_json` (1.23.0): each case's
 /// scene with its field as given and as Involve writes it, and refused
 /// (past its bound, or not a colour, and null); and each field on an
 /// element that does not draw it.  Each is (what it is, its text, whether
-/// it is the written form).  Rung AN.6: the scenes are version 19, so each
+/// it is the written form).  2.0.0: the scenes are version 19, so each
 /// input is version 19's text, and Involve writes it as version 19
 /// (`Scene::to_json`); the corpus's seeds of them are 1.27.0's, in the old
 /// layout, as given and as the old writer wrote them (the display version).
@@ -869,7 +871,7 @@ fn case_of(what: &str) -> Option<&'static Case> {
 /// holds the target's own property here too: it reads or is refused, never
 /// panics, and a scene the rules take is written to text that reads back
 /// to itself (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
-/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  2.0.0: an input
 /// is held seeded when its text is a corpus file, or a seed reads as it
 /// does (`common::in_corpus`): one the rules take whose element gives the
 /// field as the case gives it (stating the display version, for the

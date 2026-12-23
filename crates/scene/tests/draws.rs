@@ -1,6 +1,7 @@
-//! The `draw` switch (rung AN.8, 2.0.0's item 4, the owner's decision 3):
-//! every element that draws a symbol may say whether the viewer draws it,
-//! `true` or `false`; left out, the viewer's default for its kind holds
+//! The `draw` switch (2.0.0: one set of defaults for what the viewer draws,
+//! no separate presentation mode, and a switch on each element): every
+//! element that draws a symbol may say whether the viewer draws it, `true`
+//! or `false`; left out, the viewer's default for its kind holds
 //! (`docs/viewer.md`, "What the scene controls").
 //!
 //! - each element's `draw` is read into the model as given, `None` where
@@ -85,7 +86,7 @@ fn read(d: &Json) -> Result<Scene, involve_scene::SceneError> {
 /// Each kind's `draw` as the model holds it, in one list: the cords, their
 /// wrap and drum nodes, the joint entries, the point springs, the joint
 /// springs, the couplings, the pins, the slots, the laws, the force laws,
-/// the stops, the contacts and the loads (rung AN.11).
+/// the stops, the contacts and the loads (2.0.0).
 fn draws(s: &Scene) -> Vec<(String, Option<bool>)> {
     let mut out = Vec::new();
     let t = s.tendons.as_ref().unwrap();
@@ -126,7 +127,7 @@ fn draws(s: &Scene) -> Vec<(String, Option<bool>)> {
     for x in &s.scenario.contacts {
         out.push((format!("contacts {}", x.name), x.looks.draw));
     }
-    // rung AN.11 (2.0.0's item 4): a load's arrow
+    // a load's arrow (2.0.0)
     for (i, x) in s.scenario.loads.iter().enumerate() {
         out.push((format!("loads[{i}]"), x.looks.draw));
     }
@@ -224,9 +225,9 @@ fn draw_is_refused_by_name() {
     }
 }
 
-/// A load's `color` (rung AN.11, 2.0.0's item 4): read as given (its arrow's
-/// colour), written back as given, and refused by name where it is not a
-/// `#rrggbb` colour, as every other element's `color` is.
+/// A load's `color` (2.0.0): read as given (its arrow's colour), written
+/// back as given, and refused by name where it is not a `#rrggbb` colour,
+/// as every other element's `color` is.
 #[test]
 fn a_loads_colour_is_read_and_refused_by_name() {
     let d = json::loads(&text(EVERY_DISPLAY)).unwrap();
@@ -280,15 +281,15 @@ fn scenes_under(d: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The pass line's "scenes with draw absent stay byte-identical through a
-/// read and a write": every committed version-19 scene (the golden runs,
+/// "Scenes with draw absent stay byte-identical through a read and a
+/// write": every committed version-19 scene (the golden runs,
 /// the cases, the design scenes, the fixtures, the examples, the e2e
 /// fixtures, the fuzz roots) but the one that gives `draw` on purpose
 /// reads with no `draw` set, and its written form is a fixed point; each
 /// in Involve's written form (the golden runs, the fuzz roots) is written
 /// to its own bytes.  The digest of every written form is printed: the
-/// same at the rung's start (`e2e3e54c`, the test run on that tree) and
-/// after it (the report's table).
+/// same on the tree before `draw` was added (`e2e3e54c`, the test run on
+/// that tree) and after it.
 #[test]
 fn draw_absent_leaves_every_scene_byte_identical() {
     let root = root();
@@ -315,8 +316,8 @@ fn draw_absent_leaves_every_scene_byte_identical() {
         };
         let rel = p.strip_prefix(&root).unwrap_or(&p).to_path_buf();
         // the fuzz root that gives every display field gives `draw` on purpose (the test
-        // above), and so does the e2e showing fixture's latch stop (rung AN.8): neither is in
-        // the digest, so the digest is the same on the tree before the rung
+        // above), and so does the e2e showing fixture's latch stop (2.0.0): neither is in
+        // the digest, so the digest is the same on the tree before `draw` was added
         if rel.ends_with("every_display/scene.json") {
             continue;
         }

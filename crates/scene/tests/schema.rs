@@ -1,4 +1,4 @@
-//! The scene format's JSON Schema (rung AK.8 of 1.25.0): every field's type
+//! The scene format's JSON Schema (1.25.0): every field's type
 //! words have a mapping and every limit a route; the validator reads the
 //! subset it was written for and refuses any other keyword; and every
 //! committed scene the reader takes, the schema takes (the scenes under
@@ -9,12 +9,12 @@
 //! by both the schema and the reader, are `crate::format`'s unit tests
 //! (they splice the every-field scene those tests build).
 //!
-//! Rung AN.7 regenerated the schema for version 19, the one version the
+//! 2.0.0 regenerated the schema for version 19, the one version the
 //! input commands read: a scene is held to it as it is written, and "the
 //! reader" is the input commands' (`Scene::parse_input`'s gate refusing
-//! versions 1 to 18 by name, then the reader and the input rules); through
-//! AN.6 a version-19 scene was held to the old schema through its old written
-//! form.
+//! versions 1 to 18 by name, then the reader and the input rules); before
+//! the schema was regenerated, a version-19 scene was held to the old
+//! schema through its old written form.
 
 #![allow(
     clippy::unwrap_used,
@@ -37,7 +37,7 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// `doc` read as an input command reads it (rung AN.7): a version of 1 to 18
+/// `doc` read as an input command reads it (2.0.0): a version of 1 to 18
 /// refused by name (`Scene::parse_input`'s gate), then read and held to the
 /// input rules.  (A scene of bodies alone, which the reader takes and the
 /// commands refuse, is not one the schema can tell: it is taken here.)
@@ -51,8 +51,7 @@ fn the_schema() -> Json {
 }
 
 /// Every row's type words parse, and an unknown phrase is an error that
-/// names it (the pass line's "a test fails on any `ty` phrase without a
-/// mapping").
+/// names it (so no `ty` phrase is left without a mapping).
 #[test]
 fn every_type_phrase_has_a_mapping() {
     let mut unmapped = Vec::new();
@@ -129,7 +128,7 @@ fn every_limit_has_a_route() {
             }
         }
     }
-    // (rung AN.7: the particle solver's limits, which no field of version 19 names, are not the
+    // (2.0.0: the particle solver's limits, which no field of version 19 names, are not the
     // schema's; `format::named`)
     for (n, _) in LIMITS
         .iter()
@@ -194,7 +193,7 @@ fn the_schema_is_in_the_subset_and_declares_its_dialect() {
         .get("properties")
         .and_then(|p| p.get("involve_scene"))
         .and_then(|p| p.get("enum"));
-    // the one version the input commands read (rung AN.7; through 1.27.0 every version the
+    // the one version the input commands read (2.0.0; through 1.27.0 every version the
     // reader took, and `true`, read as 1)
     assert_eq!(v, Some(&Json::Array(vec![Json::Int(FORMAT_VERSION)])));
     // validating against itself breaches only where a scene's rules do,
@@ -314,7 +313,7 @@ fn scenes(dirs: &[PathBuf]) -> Vec<PathBuf> {
 /// takes; the count of each folder's, and of the scenes the reader refuses
 /// (a ladder's waiting case, a fixture of a refusal) with the schema's
 /// verdict on them, printed.  The reader is the input commands' ([`input`],
-/// rung AN.7), so a scene of an earlier version (`tests/fixtures/format`'s
+/// 2.0.0), so a scene of an earlier version (`tests/fixtures/format`'s
 /// every-field scene, kept old on purpose) is one it refuses.
 #[test]
 fn every_committed_scene_the_reader_takes_validates() {
@@ -325,7 +324,7 @@ fn every_committed_scene_the_reader_takes_validates() {
         "tests/cases",
         "tests/design",
         "tests/golden",
-        // (rung AN.7: not `tests/fixtures/format`, whose every-field scene is kept in the old
+        // (2.0.0: not `tests/fixtures/format`, whose every-field scene is kept in the old
         // layout on purpose, the input commands refusing it; `format`'s tests read it moved into
         // version 19's)
         "crates/scene/tests/fixtures",
@@ -381,7 +380,8 @@ fn every_committed_scene_the_reader_takes_validates() {
 /// The forms a key of a docs example is set to in
 /// `no_form_the_reader_takes_in_a_docs_example_is_refused`: null, each
 /// boolean, numbers small and large, strings, lists and an object (the
-/// probe attempt 1 of rung AK.8's verifier ran in Python, here a test).
+/// probe that found the first schema refusing forms the reader takes, made
+/// a test in 1.25.0).
 fn forms() -> Vec<Json> {
     [
         "null",
@@ -448,13 +448,13 @@ fn at_mut<'a>(doc: &'a mut Json, steps: &[Step]) -> &'a mut Json {
 }
 
 /// Whatever the schema refuses the reader refuses, on every docs example
-/// with each key at every depth set to each of [`forms`] (attempt 2 of rung
-/// AK.8: attempt 1's schema refused `"design_check": 1`, null lists and
+/// with each key at every depth set to each of [`forms`] (1.25.0: the
+/// schema as first written refused `"design_check": 1`, null lists and
 /// `"involve_scene": true`, which the reader takes and `involve check`
 /// runs).  The every-field scene's probe (`crate::format`'s
 /// `the_schema_refuses_no_value_the_reader_takes`) reaches each field once;
 /// this one reaches them in the contexts the examples give, each example as
-/// written (version 19, the schema's since rung AN.7) and read as an input
+/// written (version 19, the schema's since 2.0.0) and read as an input
 /// command reads it ([`input`]).
 #[test]
 fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
@@ -510,10 +510,9 @@ fn no_form_the_reader_takes_in_a_docs_example_is_refused() {
 
 /// Every number of every guide in `tests/fixtures/format/every_field.json` (each
 /// guide field the format names has a slot there), set past `GUIDE` on
-/// either side, is refused by the schema as by the reader (rung AK.13b,
-/// AK.8's verifier's note 1: the schema held `GUIDE` on `point` alone,
-/// and an editor took a guide's `radius` of 13674.3 that the reader
-/// refuses); the fields reached are every guide field the table bounds by
+/// either side, is refused by the schema as by the reader (1.25.0: the
+/// schema once held `GUIDE` on `point` alone, and an editor took a guide's
+/// `radius` of 13674.3 that the reader refuses); the fields reached are every guide field the table bounds by
 /// `GUIDE`, and every numeric one.  `no_form_the_reader_takes_in_a_docs_example_is_refused`
 /// and the format's own probe hold that the bound refuses nothing the
 /// reader takes.

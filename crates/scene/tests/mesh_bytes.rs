@@ -1,11 +1,11 @@
-//! A scene's meshes sized before they are read (rung AL.11, 1.26.0's item
-//! 4): `Scene::mesh_bytes` counts each body's facets (a binary STL's header,
-//! an ASCII STL's `vertex` keywords over three) and multiplies them by
-//! `stl::FACET_BYTES`, so `involve run` can hold the total against
-//! `stl::MESHES_MOST` before a mesh is built.
+//! A scene's meshes sized before they are read (1.26.0, the hard cap on
+//! total mesh memory): `Scene::mesh_bytes` counts each body's facets (a
+//! binary STL's header, an ASCII STL's `vertex` keywords over three) and
+//! multiplies them by `stl::FACET_BYTES`, so `involve run` can hold the
+//! total against `stl::MESHES_MOST` before a mesh is built.
 //!
-//! - the count is the reader's on every STL in the tree, binary and ASCII
-//!   (the rung's rule D4), from the bytes and from the file alike;
+//! - the count is the reader's on every STL in the tree, binary and ASCII,
+//!   from the bytes and from the file alike;
 //! - a binary STL is counted from its header and length alone: a sparse file
 //!   of five million facets is counted without its records being read;
 //! - an ASCII STL is counted however its text falls into the reader's
@@ -214,7 +214,7 @@ fn a_scenes_meshes_are_sized_a_body_each() {
 }
 
 /// The constant is the derivation's sum (its doc comment), and the cap is
-/// the frames' default (the owner's Q2 (a): equal to it, separate from it).
+/// the frames' default (decided in 1.26.0: equal to it, separate from it).
 #[test]
 fn the_facets_bytes_and_the_cap_are_their_derivations() {
     assert_eq!(FACET_BYTES, 385 + 44);

@@ -1,6 +1,5 @@
-//! The tendon settings' `strict` (rung AI.3, 1.24.0's item 4, the
-//! decision "`strict` restores the stop"): the rigid verdict, the
-//! regularized fallback not tried.
+//! The tendon settings' `strict` (1.24.0: "`strict` restores the stop"):
+//! the rigid verdict, the regularized fallback not tried.
 //!
 //! - each form (`true`, `false`) is read typed into
 //!   `TendonSettings::strict`, written back as given, and raises the version
@@ -33,12 +32,12 @@ fn root() -> PathBuf {
     involve_testkit::repo_root()
 }
 
-/// The scene the cases put `strict` on: #21's cup (rung AI.2's `soft_cup`),
+/// The scene the cases put `strict` on: #21's cup (`soft_cup`, 1.24.0),
 /// the ladder case whose run the regularized fallback finishes, so the
 /// setting's one effect (`involve/tests/strict.rs`) is shown on it too.
 const CUP: &str = "tests/cases/soft_cup/scene.json";
 
-/// The field's path, as a refusal names it (rung AN.6: version 19's
+/// The field's path, as a refusal names it (2.0.0: version 19's
 /// `solver`, the old `tendons.settings`; the cup's file is version 19).
 const FIELD: &str = "solver.strict";
 
@@ -49,8 +48,8 @@ fn base() -> Json {
 }
 
 /// The ladder with `strict` given as `value` (JSON text) in its tendon
-/// settings (made, the ladder giving none): version 19's `solver` (rung
-/// AN.6), made after the scenario, where the writer puts it.
+/// settings (made, the ladder giving none): version 19's `solver`
+/// (2.0.0), made after the scenario, where the writer puts it.
 fn with_strict(value: &str) -> Json {
     let mut d = base();
     let Json::Object(top) = &mut d else {
@@ -93,7 +92,7 @@ const FORMS: [(&str, bool); 2] = [("true", true), ("false", false)];
 /// written as given (the settings' one key), as `STRICT_SCENE_VERSION` (the
 /// newest the reader takes, the one after the display fields'), and the
 /// written form reads back to itself.  Left out, the ladder is read as false
-/// and written as it was, under the strict version.  Rung AN.6: the cup is
+/// and written as it was, under the strict version.  2.0.0: the cup is
 /// version 19, so the version raised is the old writer's of its old
 /// written form (`common::old_form`, the setting in `tendons.settings`);
 /// the version-19 writer writes it as given in `solver`, read back to
@@ -246,10 +245,10 @@ fn no_committed_scene_gives_strict() {
     println!("{n} committed scenes, none gives strict");
 }
 
-/// The inputs this rung seeds `fuzz/corpus/scene_json` with: each form as
+/// The inputs these tests seed `fuzz/corpus/scene_json` with: each form as
 /// given and as Involve writes it, and each refusal; each (what it is, its
 /// text, the form's value if it reads, whether it is the written form).
-/// Rung AN.6: the cup is version 19, so each input is version 19's text,
+/// 2.0.0: the cup is version 19, so each input is version 19's text,
 /// and Involve writes it as version 19 (`Scene::to_json`); the corpus's
 /// seeds of them are 1.27.0's, in the old layout, as given and as the old
 /// writer wrote them (the strict version).
@@ -287,7 +286,7 @@ fn corpus_inputs() -> Vec<(String, String, Option<bool>, bool)> {
 /// target's property: it reads or is refused, never panics, and a scene the
 /// rules take is written to text that reads back to itself
 /// (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
-/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  2.0.0: an input
 /// is held seeded when its text is a corpus file, or a seed reads as it
 /// does (`common::in_corpus`): one the rules take that gives `strict` as
 /// the form (stating the strict version, for the written form), or one

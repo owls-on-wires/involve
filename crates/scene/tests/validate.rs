@@ -1,7 +1,7 @@
-//! The input rules (rung V.3, `involve_scene::validate`): every scene the
+//! The input rules (1.0.0, `involve_scene::validate`): every scene the
 //! reference set and the smoke subset hold passes them, and each rule
 //! refuses its case with a message naming the field.  The table of
-//! refusals here is the one 1.0.0's V.3 record quotes.
+//! refusals here holds the messages as the rules gave them at 1.0.0.
 
 #![allow(
     clippy::unwrap_used,
@@ -142,10 +142,10 @@ fn the_base_scene_passes() {
 }
 
 /// The table: (what is broken, the JSON text, the field named, the words
-/// the message must hold).  Each row a refusal 1.0.0's record quotes (V.3),
-/// its path in version 19's layout since rung AN.6 rewrote the base as
-/// version 19 (`cords[0]` where the record says `tendons.cables[0]`,
-/// `solver.step` for `tendons.settings.step`, `joints` at the top level).
+/// the message must hold).  Each row a refusal as 1.0.0 gave it, its path
+/// in version 19's layout since 2.0.0 rewrote the base as version 19
+/// (`cords[0]` where 1.0.0 said `tendons.cables[0]`, `solver.step` for
+/// `tendons.settings.step`, `joints` at the top level).
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -154,7 +154,7 @@ fn the_base_scene_passes() {
 fn each_value_refused_by_name() {
     let finite = "a finite number";
     let rows: &[(&[&str], &str, &str, &str)] = &[
-        // non-finite numbers, as Python's json writes them and past a double
+        // non-finite numbers, as the format's first writer wrote them, and past a double
         (&["bodies", "1", "mass"], "NaN", "bodies[1](B).mass", finite),
         (
             &["bodies", "1", "mass"],
@@ -360,7 +360,7 @@ fn the_structure_refused_by_name() {
     // an empty bodies list (no stop, cord or guide left to name one)
     let mut d = json::loads(&base()).unwrap();
     *at(&mut d, &["bodies"]) = Json::Array(Vec::new());
-    // rung AN.6: the base is version 19 now, its elements at the top level and no
+    // 2.0.0: the base is version 19 now, its elements at the top level and no
     // `solver.mode` (version 19 has one mode, and refuses the field by name).  The old layout's
     // `tendons`, drives and stops went and the mode was set to the particle solver's, which ran
     // bodies alone; version 19 refuses a scene of bodies alone as it reads (nothing to run), so
@@ -489,7 +489,7 @@ fn a_guide_number_past_its_bound_is_refused() {
     );
 }
 
-/// A body's `parent` (rung M.4b, serial joints): another body of the scene, not itself, its
+/// A body's `parent` (1.2.0, serial joints): another body of the scene, not itself, its
 /// chain ending at the world within CHAIN; refused by name otherwise.  Written only when given,
 /// so a scene without it writes the bytes it always did.
 #[test]
@@ -580,11 +580,11 @@ fn a_bodys_parent_is_another_body_and_its_chain_ends() {
     );
 }
 
-/// A slide's `mu` with no `parent` (rung M.6, walk 4's finding 1): the joint slides on the
-/// world, its `mu` acting against it, with a `drag` or without.  Fix round 3 refused the
-/// stranger's block on a 30 deg incline with no parent, but took the same joint with a drag
-/// of 1e-9 and applied its mu in full; the refusal is gone, and every form of the joint is
-/// taken (the tendon crate's calibrations read the same run with the parent and without).
+/// A slide's `mu` with no `parent` (1.2.0): the joint slides on the world, its `mu` acting
+/// against it, with a `drag` or without.  An earlier fix refused a newcomer's block on a 30 deg
+/// incline with no parent, but took the same joint with a drag of 1e-9 and applied its mu in
+/// full; the refusal is gone, and every form of the joint is taken (the tendon crate's
+/// calibrations read the same run with the parent and without).
 #[test]
 fn a_slides_mu_without_its_parent_is_taken() {
     let fixture =
@@ -617,9 +617,9 @@ fn a_slides_mu_without_its_parent_is_taken() {
     Scene::parse(&t, None).unwrap().validate().unwrap();
 }
 
-// -- the runner and the bears_on (rung K.2, 1.10.0) ----------------------------------------------
+// -- the runner and the bears_on (1.10.0) ---------------------------------------------------------
 
-/// A sleeve to break (rung K.2): twisted from an end on the fixed `Core`
+/// A sleeve to break (1.10.0): twisted from an end on the fixed `Core`
 /// over a runner on Core's cylinder guide `core` to an end on the `Tip`,
 /// the first twist bearing on the strings' via and the runner on their
 /// wrap, both on Core.  Core also has a `bore` and a `face` guide, and the
@@ -681,7 +681,7 @@ fn j(t: &str) -> Json {
     json::loads(t).unwrap()
 }
 
-/// Rung K.2: the sleeve reads, with its runner's track from its guide, its
+/// 1.10.0: the sleeve reads, with its runner's track from its guide, its
 /// twist's cylinder the guide's, and its two `bears_on`.
 #[test]
 fn the_sheath_passes_with_its_runner_read() {
@@ -717,7 +717,7 @@ fn the_sheath_passes_with_its_runner_read() {
     assert_eq!(first.unwrap().bears_on, [on("strings", 1)]);
 }
 
-/// Rung K.2's pass line: a runner whose guide is missing, not a `cylinder`
+/// 1.10.0: a runner whose guide is missing, not a `cylinder`
 /// or on another body; a runner that is not an inner node between twisted
 /// segments or between a twisted segment and an `end`; a `bears_on` naming
 /// a node that is missing or not on the same body.  Each refused by name:
@@ -992,9 +992,9 @@ fn a_runner_and_a_bears_on_are_refused_by_name() {
     refused_text(&on("null"), &format!("{runner}.bears_on"), "left out");
 }
 
-// -- the coupling (rung U.2, 1.12.0) ------------------------------------------------------------
+// -- the coupling (1.12.0) ------------------------------------------------------------------------
 
-/// Bodies to couple (rung U.2): two hinges (`Pinion`, `Gear`), a third
+/// Bodies to couple (1.12.0): two hinges (`Pinion`, `Gear`), a third
 /// (`Idler`), a slide (`Rack`), two slides (`Bar`, `Rod`), a carrier on
 /// the world with a planet on it (`Carrier`, `Planet`: a planetary train's
 /// parts), and the fixed `Frame` a cord hangs from.  One coupling, a spur
@@ -1044,7 +1044,7 @@ fn spur_with(key: &str, value: &str) -> String {
     json::dumps(&d, &DumpOptions::compact()).replace("\"\\u0001MARK\\u0001\"", value)
 }
 
-/// Rung U.2: the gears read, the spur typed with its defaults (an
+/// 1.12.0: the gears read, the spur typed with its defaults (an
 /// efficiency of 1, no backlash), and each form of the ratio the pair
 /// takes reads: a ratio or both radii on two hinges, the hinge's radius on
 /// a rack either way round, a ratio on two slides, and a chain of
@@ -1131,14 +1131,14 @@ fn the_gears_pass_with_their_couplings_read() {
     Scene::parse(&driven, None).unwrap().validate().unwrap();
 }
 
-/// Rung U.2's pass line: a coupling refused by name, each at its field's
+/// 1.12.0: a coupling refused by name, each at its field's
 /// path with the words that say why: a body with no coordinate (fixed) or
 /// not of the scene; both on one body; a cycle of couplings (and a second
 /// coupling on one pair); a ratio of zero or not finite; an efficiency
 /// outside (0, 1]; a negative backlash; a pitch radius on a pair that is
 /// not a hinge and a slide or two hinges (two slides), on a rack's slide,
 /// alone on two hinges, or beside a ratio on two slides (beside one on two
-/// hinges it is read since rung AH.3); a ratio on a hinge and a slide;
+/// hinges it is read since 1.23.0); a ratio on a hinge and a slide;
 /// both coordinates given by a drive's table; bodies on different parents
 /// (a planetary train's moving carrier); a name twice; a field the format
 /// does not list.
@@ -1283,9 +1283,9 @@ fn a_coupling_is_refused_by_name() {
         "tendons.couplings[0](mesh).pitch_radius_a",
         "both pitch radii on two hinges",
     );
-    // a radius beside a ratio on two hinges is read since rung AH.3 (1.23.0, the owner's ruling
-    // Q2 (a)), drawn and not read by the solver: the ratio stays the typed one; beside a ratio
-    // on two slides it is refused as without one
+    // a radius beside a ratio on two hinges is read since 1.23.0, drawn and not read by the
+    // solver: the ratio stays the typed one; beside a ratio on two slides it is refused as
+    // without one
     let beside = Scene::parse(&set("pitch_radius_a", "0.01"), None).unwrap();
     beside.validate().unwrap();
     let c = &beside.tendons.as_ref().unwrap().couplings[0];
@@ -1376,8 +1376,8 @@ fn written(x: f64) -> String {
     json::dumps(&Json::Float(x), &DumpOptions::compact())
 }
 
-/// Rung U.2, attempt 2 (its verifier's finding: the reader held the coupling's numbers to
-/// their form only, so a ratio of 1e-300, a coupling that holds nothing, was read): the ratio's
+/// 1.12.0 (the reader once held the coupling's numbers to their form only, so a ratio of
+/// 1e-300, a coupling that holds nothing, was read): the ratio's
 /// size held to `RATIO`, either sign; each pitch radius to `PITCH_RADIUS`; the backlash to
 /// `BACKLASH`.  Each refused at its field with the bound's words, each bound's edge read, and a
 /// ratio derived from two radii at their extremes inside `RATIO` (the bound is their quotient).
@@ -1452,7 +1452,7 @@ fn a_couplings_numbers_are_held_to_their_bounds() {
     reads(&spur_with("backlash", &written(BACKLASH.hi)));
 }
 
-// -- the pin and the slot (rung W.2, 1.13.0) ----------------------------------------------------
+// -- the pin and the slot (1.13.0) ----------------------------------------------------------------
 
 /// A linkage to refuse pins and slots on: a crank and a rocker on the world
 /// whose links meet at the pose (the world's [0.03, 0, 0.04]) under one pin,
@@ -1500,7 +1500,7 @@ fn named_gap(msg: &str) -> f64 {
     msg[at..].split(" m").next().unwrap().parse().unwrap()
 }
 
-/// Rung W.2: the linkage reads, its pin and its slot typed as written (each
+/// 1.13.0: the linkage reads, its pin and its slot typed as written (each
 /// point and direction in its body's frame); a body with a coordinate up
 /// its chain (the tab, fixed on the crank) is a loop's body; and a pin
 /// drawn on a turned body (the rocker turned a quarter about y, its point
@@ -1586,7 +1586,7 @@ fn the_linkage_passes_with_its_loops_read() {
     assert!((named_gap(&msg) - off).abs() <= 1e-15, "{msg}");
 }
 
-/// Rung W.2's pass line: a pin or a slot refused by name, each at its
+/// 1.13.0: a pin or a slot refused by name, each at its
 /// field's path with the words that say why: a body missing (not of the
 /// scene, or not given); a body with no joint coordinate on its chain to
 /// the world (fixed on the world, or fixed on a fixed body); the two bodies
@@ -1783,7 +1783,7 @@ fn a_pin_or_a_slot_is_refused_by_name() {
     );
 }
 
-/// Rung W.2, attempt 2: the fuzz seed `tests/fixtures/loop_scene.json`
+/// 1.13.0: the fuzz seed `tests/fixtures/loop_scene.json`
 /// (`fuzz/src/lib.rs`'s `seeds()`, the `scene_mutate` target's) reads and
 /// passes the rules, and holds `PINS`' bound of loops exactly. The corpus
 /// inputs that choose it reach each loop refusal through one or two edits,
@@ -1806,7 +1806,7 @@ fn the_loop_fuzz_seed_passes_at_the_loops_bound() {
         (bound, false),
         "the seed's pins and slots"
     );
-    // a fixed body on the world, for the no-chain refusal's edit.  Rung AN.6: `involve migrate`
+    // a fixed body on the world, for the no-chain refusal's edit.  2.0.0: `involve migrate`
     // dropped the seed's stay (a cord from Frame to Frame) and with it Frame, a bare fixed body
     // only the stay named; Frame is put back in the fixture as `bodies[0]`, its index before, in
     // the writer's form (the fuzz root's doc says "with a fixed body beside them", and the
@@ -1818,7 +1818,7 @@ fn the_loop_fuzz_seed_passes_at_the_loops_bound() {
     );
 }
 
-// -- the screw and the joint spring (rung X.2, 1.14.0) ------------------------------------------
+// -- the screw and the joint spring (1.14.0) ------------------------------------------------------
 
 /// A lead screw's nut on the world with its thread's entry (every field
 /// given), a lid on a hinge, a carriage on a slide, and four springs: one
@@ -1865,7 +1865,7 @@ fn screw_set(path: &[&str], key: &str, value: &str) -> String {
     leadscrew(|d| *at(d, &under(path, &[key])) = j(value))
 }
 
-/// Rung X.2: the lead screw reads, the nut's pitch and hand on its body,
+/// 1.14.0: the lead screw reads, the nut's pitch and hand on its body,
 /// its thread's mean radius and flank angle on its entry, and the three
 /// joint springs typed in their own array, each with its place in the
 /// list, the spring between two points in `springs` alone.
@@ -1965,7 +1965,7 @@ fn the_screw_and_the_joint_springs_pass_read_typed() {
     );
 }
 
-/// Rung X.2: each misuse of the screw refused by name at its field: a
+/// 1.14.0: each misuse of the screw refused by name at its field: a
 /// pitch zero, negative, not finite or missing; a hand missing or not
 /// right or left; a pitch or a hand on another kind; a thread's `mu`
 /// without its mean radius (absent or 0); a flank angle on a joint that is
@@ -2049,7 +2049,7 @@ fn a_screw_is_refused_by_name() {
     );
 }
 
-/// Rung X.2: each misuse of the joint spring refused by name at its field:
+/// 1.14.0: each misuse of the joint spring refused by name at its field:
 /// a joint that is no body, a fixed one or null; a point field, a rest
 /// length or a point spring's travel beside `joint`; a stiffness below 0,
 /// or 0 with no damping; `preload` and `rest` together; either on a pure
@@ -2175,7 +2175,7 @@ fn a_joint_spring_is_refused_by_name() {
     );
 }
 
-/// Rung X.2: the screw's and the joint spring's numbers held to their
+/// 1.14.0: the screw's and the joint spring's numbers held to their
 /// bounds, each refused past it at its field and read at its edge: the
 /// pitch [`SCREW_PITCH`], the flank angle [`FLANK_ANGLE`], a joint spring's
 /// stiffness, damping and preload, and its `rest` and `max_deflection` in
@@ -2275,7 +2275,7 @@ fn the_screws_and_the_joint_springs_numbers_are_held_to_their_bounds() {
     reads(&screw_set(&carriage, "max_deflection", &written(LENGTH.hi)));
 }
 
-/// Rung Y.2 (1.15.0): a scene with each of the four contact pairs, gravity
+/// 1.15.0: a scene with each of the four contact pairs, gravity
 /// off: a lever's tip (a cylinder) on a block's top (a face), a pin (a
 /// cylinder) in a bore with a clearance of 0.5 mm, a plunger's nose (an
 /// edge, a torus) on a frame's face, and the plunger's end face's point on
@@ -2342,7 +2342,7 @@ fn touch_set(i: usize, key: &'static str, value: &'static str) -> String {
     touch(move |d| *at(d, &under(&contact(i), &[key])) = j(value))
 }
 
-/// Rung Y.2: the four pairs read, each contact typed as written, its pair
+/// 1.15.0: the four pairs read, each contact typed as written, its pair
 /// found from its guides' kinds and its coefficient its own or, left out,
 /// the friction table's for its bodies' materials (0 with none: the nose
 /// on the frame, whose two bodies are "default").
@@ -2391,7 +2391,7 @@ fn the_four_pairs_pass_with_their_contacts_read() {
     Scene::parse(&turned, None).unwrap().validate().unwrap();
 }
 
-/// Rung Y.2's pass line: a contact refused by name, each at its field's
+/// 1.15.0: a contact refused by name, each at its field's
 /// path with the words that say why: a pair not in the four (a face's
 /// point and an edge in a bore); two guides on one body; a guide missing
 /// (not on its body, or a name two patches share) or not the kind its side
@@ -2597,7 +2597,7 @@ fn a_contact_is_refused_by_name() {
     );
 }
 
-// -- the laws between two joints (rung Z.2, 1.16.0) --------------------------------------------
+// -- the laws between two joints (1.16.0) ---------------------------------------------------------
 
 /// A motor-turned cam lifting a slide follower and, on a wheel beside it,
 /// a pawl over a ratchet's tooth: every law field given between the two
@@ -2647,7 +2647,7 @@ fn cams_set(i: usize, key: &'static str, value: &'static str) -> String {
     cams(move |d| *at(d, &under(&law_at(i), &[key])) = j(value))
 }
 
-/// Rung Z.2: the two laws read, each typed as written (the cam's spline
+/// 1.16.0: the two laws read, each typed as written (the cam's spline
 /// and point, the tooth's period, its straight reading and its mu), its
 /// friction its own or, left out, the table's at its point (the cam's
 /// steel on brass) and none without one.
@@ -2737,7 +2737,7 @@ fn the_cam_and_the_ratchet_pass_with_their_laws_read() {
     Scene::parse(&shifted, None).unwrap().validate().unwrap();
 }
 
-/// Rung Z.2's pass line: a law refused by name, each at its field's path
+/// 1.16.0: a law refused by name, each at its field's path
 /// with the words that say why: fewer than two rows; `q_a` not strictly
 /// increasing; a period that is not the span; unequal ends under a period;
 /// a fixed body; a and b the same body; both coordinates given by drives;
@@ -2951,7 +2951,7 @@ fn a_law_is_refused_by_name() {
     );
 }
 
-/// Rung Z.2: a law's numbers held to their bounds (rule 3), each named at
+/// 1.16.0: a law's numbers held to their bounds (rule 3), each named at
 /// its field: the rows to `LAW_ROWS` (its upper edge read, one past it
 /// refused), each `q_a` by `body_a`'s joint (`ANGLE` on the cam's hinge,
 /// `LENGTH` on a slide) and each `f` by `body_b`'s, the `point` to `LENGTH`
@@ -3031,9 +3031,9 @@ fn f64_to_usize(x: f64) -> usize {
         .unwrap()
 }
 
-// -- a joint's pin (rung AA.2, 1.17.0) ------------------------------------------------------------
+// -- a joint's pin (1.17.0) -----------------------------------------------------------------------
 
-/// A two-link printed arm to break (rung AA.2): `Shoulder`, a hinge on the
+/// A two-link printed arm to break (1.17.0): `Shoulder`, a hinge on the
 /// world, its entry giving a `pin_radius` and a `pin` of the same radius
 /// with all four fields; `Elbow`, a hinge carried by the shoulder, its
 /// `pin` alone; a `Carriage` on a slide with a `pin` (a slide's normal
@@ -3088,7 +3088,7 @@ fn arm_set(i: usize, key: &[&'static str], value: &str) -> String {
     arm(move |d| *at(d, &path) = v)
 }
 
-/// Rung AA.2: the arm reads and passes the rules, each joint's pin typed as
+/// 1.17.0: the arm reads and passes the rules, each joint's pin typed as
 /// written (the shoulder's four fields and its pin radius, the elbow's
 /// defaulted safety factor, the carriage's radius alone), each hinge's
 /// friction radius its `pin_radius` or its pin's.
@@ -3151,7 +3151,7 @@ fn the_pinned_arm_passes_with_its_pins_read() {
     Scene::parse(&t, None).unwrap().validate().unwrap();
 }
 
-/// Rung AA.2's pass line: a joint's pin refused by name, each at its
+/// 1.17.0: a joint's pin refused by name, each at its
 /// field's path with the words that say why: a pin radius at or below 0
 /// (`pin_radius` and the pin's `radius`), a `break_load` at or below 0, a
 /// `safety_factor` below 1, a pin on a body with no joint (a `fixed` body,
@@ -3250,7 +3250,7 @@ fn a_joint_pin_is_refused_by_name() {
         "tendons.joints[1](Elbow).pin.radius",
         "a number",
     );
-    // a field the pin does not list: pin_friction's (rung Q.7) mu inside the pin
+    // a field the pin does not list: pin_friction's (1.11.0) mu inside the pin
     let msg = refused_text(
         &arm_set(2, &["pin", "mu"], "0.3"),
         "tendons.joints[2](Carriage).pin.mu",
@@ -3281,7 +3281,7 @@ fn a_joint_pin_is_refused_by_name() {
     );
 }
 
-/// Rule 3 for a joint's pin (rung AA.2): each radius held to `RADIUS`, the
+/// Rule 3 for a joint's pin (1.17.0): each radius held to `RADIUS`, the
 /// `break_load` to `BREAK_LOAD` and the `safety_factor` to `SAFETY_FACTOR`, at
 /// the edge taken and past it refused.
 #[test]
@@ -3351,14 +3351,14 @@ fn a_joint_pins_numbers_are_held_to_their_bounds() {
     );
 }
 
-// -- a belt (rung AB.2, 1.18.0) -------------------------------------------------------------------
+// -- a belt (1.18.0) ------------------------------------------------------------------------------
 
-/// A belt to break (rung AB.2): `belt`, a closed cord round a toothed wrap
+/// A belt to break (1.18.0): `belt`, a closed cord round a toothed wrap
 /// on the hinge `Small`, a via on the frame and a plain wrap on the hinge
 /// `Large`, laid at a pretension; and `cord`, an open cord from an end over
 /// a wrap given `teeth: false` and a via to a drum on `Large`, for the
 /// refusals of `teeth` on an end, a via and a drum to name.  The file is
-/// one of `fuzz/src/lib.rs`'s `scene_mutate` seeds too (rung AB.2), so an
+/// one of `fuzz/src/lib.rs`'s `scene_mutate` seeds too (1.18.0), so an
 /// edit reaches the belt's reader from a scene that passes it.
 const BELT: &str = include_str!("fixtures/belt_scene.json");
 
@@ -3383,7 +3383,7 @@ fn belt_set(c: usize, key: &[&'static str], value: &str) -> String {
     belt(move |d| *at(d, &path) = v)
 }
 
-/// Rung AB.2: the belt reads and passes the rules, typed as written (the
+/// 1.18.0: the belt reads and passes the rules, typed as written (the
 /// belt closed, its first wrap toothed; the open cord open, its wrap's
 /// `teeth: false` read as given, every other node untoothed); a closed
 /// cord laid at `"slack": 0`, at a pretension of 0, and at a pretension
@@ -3421,7 +3421,7 @@ fn the_belt_passes_with_its_fields_read() {
     passes(&belt_set(1, &["closed"], "false"));
 }
 
-/// Rung AB.2's pass line: a closed cord refused by name, each at its
+/// 1.18.0: a closed cord refused by name, each at its
 /// field's path with the words that say why: with an `end` node, with a
 /// `drum`, with fewer than two nodes, with neither `pretension` nor
 /// `slack` in the document (null is neither), and with a twist, a runner or
@@ -3580,11 +3580,11 @@ fn a_closed_cord_is_refused_by_name() {
     );
 }
 
-// -- the joints of more than one coordinate (rung AC.2, 1.19.0) ---------------------------------
+// -- the joints of more than one coordinate (1.19.0) ----------------------------------------------
 
 /// A universal on the world under two angle tables, a ball on it, a
 /// cylindrical shaft driven along its travel, a hinged lid beside them, and
-/// a free part on a cord: every kind and field of rung AC.2, as given.
+/// a free part on a cord: every kind and field of 1.19.0, as given.
 const JOINTS: &str = include_str!("fixtures/joints_scene.json");
 
 /// The bodies' paths in [`JOINTS`]: the universal, the ball, the shaft,
@@ -3602,7 +3602,7 @@ fn joints(edit: impl FnOnce(&mut Json)) -> String {
     json::dumps(&d, &DumpOptions::compact())
 }
 
-/// [`JOINTS`]'s old written form (rung AN.6: the fixture is version 19
+/// [`JOINTS`]'s old written form (2.0.0: the fixture is version 19
 /// since `involve migrate` rewrote it, and version 19 has one mode and no
 /// particle field, refusing `density` and `solver.mode` by name as it
 /// reads), edited by `edit`, as text: what the old reader read of the
@@ -3621,7 +3621,7 @@ fn joints_set(path: &[&str], key: &str, value: &str) -> String {
     joints(|d| *at(d, &under(path, &[key])) = j(value))
 }
 
-/// Rung AC.2: the scene reads, each kind typed with its fields and its
+/// 1.19.0: the scene reads, each kind typed with its fields and its
 /// coordinates, each drive with the coordinate it names; written, it is
 /// the joint's version and reads back as itself.
 #[test]
@@ -3681,7 +3681,7 @@ fn the_joints_of_more_than_one_coordinate_pass_read_typed() {
     s.validate().unwrap();
 }
 
-/// Rung AC.2: each misuse of a joint of more than one coordinate refused by
+/// 1.19.0: each misuse of a joint of more than one coordinate refused by
 /// name at its field: a missing field (a ball's or a universal's `point`, a
 /// universal's `axis_a` or `axis_b`, a cylindrical joint's `axis`); a
 /// universal's axes not across each other; a drive's `on` missing on a
@@ -3822,7 +3822,7 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
             &format!("a {kind} body turns with it"),
         );
         // a mass from a density is no mass given (the old reader's rule: version 19 refuses the
-        // `density` itself as the particle solver's, so the old form is broken, rung AN.6)
+        // `density` itself as the particle solver's, so the old form is broken, 2.0.0)
         refused_text(
             &old_joints(|d| {
                 without(at(d, &path), "mass");
@@ -3881,7 +3881,7 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
     }
     // a ball, a cylindrical joint and a universal in a scene with no tendons section (the
     // particle solver's free body reads there as it did): the old reader's rule, on the old
-    // form (rung AN.6: version 19 has no such scene, one mode and no `solver.mode`)
+    // form (2.0.0: version 19 has no such scene, one mode and no `solver.mode`)
     for (path, name, kind) in [
         (CROSS, "Cross", "universal"),
         (SOCKET, "Socket", "ball"),
@@ -3949,7 +3949,7 @@ fn each_joint_of_more_than_one_coordinate_is_read_and_refused_by_name() {
     );
 }
 
-/// Rung AC.4 (1.19.0, the owner's ruling 1 of 2026-12-07): a ball's
+/// 1.19.0 (the conical pendulum case's ball needed it): a ball's
 /// `tendons.joints[].damping`, its viscous damping on its turn, is read on
 /// the ball and typed as written; on every other kind (the universal, the
 /// cylindrical shaft, the hinge, the free part) it is refused by name at
@@ -4007,7 +4007,7 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
     }
 }
 
-/// Rung AC.2 (attempt 3, the verifier's defect 1): the particle solver's
+/// 1.19.0 (the new kinds' reader first refused it): the particle solver's
 /// `free` body reads as 1.18.0 read it.  In a scene with no `tendons`
 /// section a free body with a `parent`, a velocity drive or an angle drive
 /// is read and valid, and written below the joints' version; the free
@@ -4016,7 +4016,7 @@ fn a_balls_damping_is_read_and_refused_on_any_other_kind_by_name() {
 #[test]
 fn the_particle_solvers_free_body_reads_as_it_did() {
     // JOINTS made a particle scene: no tendons, the dynamic mode, every body but the free part
-    // fixed with its joint's fields taken out, no drive.  Rung AN.6: on JOINTS' old form, read
+    // fixed with its joint's fields taken out, no drive.  2.0.0: on JOINTS' old form, read
     // by the old reader (version 19 has no particle solver, so no such scene), which is what
     // this test holds: the scenes 1.18.0 read still read as it read them
     let particle = |edit: &dyn Fn(&mut Json)| {
@@ -4066,7 +4066,7 @@ fn the_particle_solvers_free_body_reads_as_it_did() {
     }
 }
 
-/// Rung AC.2: a joint's `point` is held to `LENGTH`, its `axis_a` and
+/// 1.19.0: a joint's `point` is held to `LENGTH`, its `axis_a` and
 /// `axis_b` to `DIRECTION`, as a body's other points and axes are.
 #[test]
 fn the_joints_numbers_are_held_to_their_bounds() {
@@ -4084,7 +4084,7 @@ fn the_joints_numbers_are_held_to_their_bounds() {
     }
 }
 
-/// The force laws' scene (rung AD.2, 1.20.0): a magnet by its closed form
+/// The force laws' scene (1.20.0): a magnet by its closed form
 /// and one by a table, a damper to the world, a bumper at a rest length and
 /// one at a preload, each kind's every field given once (also a fuzz seed,
 /// `fuzz/src/lib.rs`'s `seeds`).
@@ -4114,7 +4114,7 @@ fn forces_without(i: usize, key: &'static str) -> String {
     forces(move |d| without(at(d, &force_at(i)), key))
 }
 
-/// Rung AD.2: the five force laws read, each typed as written: the closed
+/// 1.20.0: the five force laws read, each typed as written: the closed
 /// magnet's F0 and g0, the table's rows, the damper's coefficient on the
 /// world, the bumper's stiffness, damping and rest length, and the other's
 /// preload with its damping left out (0); a bumper with neither `preload`
@@ -4206,7 +4206,7 @@ fn the_force_laws_pass_read_typed() {
     .unwrap();
 }
 
-/// Rung AD.2's pass line: a force law refused by name, each at its field's
+/// 1.20.0: a force law refused by name, each at its field's
 /// path with the words that say why: a magnet with `F0` and `table` both,
 /// or with neither; a table whose gaps do not increase from 0 (its first
 /// gap not 0, a gap twice, a gap falling), whose forces rise or are
@@ -4441,7 +4441,7 @@ fn a_force_law_is_refused_by_name() {
     );
 }
 
-/// Rung AD.2: the force laws' numbers held to their bounds, each refused at
+/// 1.20.0: the force laws' numbers held to their bounds, each refused at
 /// its field with the bound's words and each bound's edge read: a magnet's
 /// `F0` and its table's forces `MAGNET_FORCE`, its `g0` `MAGNET_GAP`, its
 /// table's rows `FORCE_TABLE_ROWS` and gaps `LENGTH`; a damper's and a
@@ -4561,7 +4561,7 @@ fn the_force_laws_numbers_are_held_to_their_bounds() {
     );
 }
 
-// -- the real spring's drawn form (rung AN.9, 2.0.0's item 4) ---------------------------------
+// -- the real spring's drawn form (2.0.0) ---------------------------------------------------------
 
 /// The springs' places in [`LEADSCREW`]: the spring between two points, the
 /// torsion spring on the lid and the pure damper on the carriage.
@@ -4585,7 +4585,7 @@ type FormCase<'a> = (
     Option<involve_scene::tendons::SpringForm>,
 );
 
-/// Rung AN.9: every form reads where it is drawn, its sizes kept as given
+/// 2.0.0: every form reads where it is drawn, its sizes kept as given
 /// and written back as given; a scene that gives none reads with none.
 #[test]
 #[expect(
@@ -4697,7 +4697,7 @@ fn each_springs_form_reads_where_it_is_drawn() {
     );
 }
 
-/// Rung AN.9: each misuse of a spring's form refused by name at its field:
+/// 2.0.0: each misuse of a spring's form refused by name at its field:
 /// a form not one of the four; a spiral between two points; a form other
 /// than `strut` on a pure damper; `length` where nothing drawn reads it (a
 /// helical coil or a leaf between two points, a spiral); `width` off a leaf;

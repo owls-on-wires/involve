@@ -1,17 +1,19 @@
-//! Rung R.1's pass criterion against the Python reference (phase R,
-//! 0.2.0, the port's history): every scene in the workspace of the time loads, and
-//! written back it is byte-identical to Python's writer; every scene Python
-//! refuses is refused, naming the field Python's refusal names; every
-//! distinct STL loads into the very arrays trimesh gives the engine.
+//! The scene oracle: every scene in the oracle's workspace loads, and
+//! written back it is byte-identical to the oracle's written form; every
+//! scene the oracle refuses is refused, naming the field the oracle's
+//! refusal names; every distinct STL loads into the very arrays the oracle
+//! holds for it (the vertex and face counts and their digests).
 //!
-//! The oracle is what Python made of each file (`reference/oracles/scene`,
-//! frozen; its `index.orig.json` names the tool, commit and date), and its
-//! sources were frozen with it under `reference/oracles/sources` and the
-//! reference set's own runs (rung V.0: the index's paths are relative to
-//! `reference/`).  The test refuses an oracle that does not describe its
-//! sources (a size or mtime changed and the bytes with it, a scene under
-//! the roots the oracle does not list) rather than pass on other answers.
-//! Without the reference set (the fast tier) it is skipped.
+//! Provenance: the oracle (`reference/oracles/scene`, frozen) was made by
+//! the first engine on 2026-11-10, from its reader and writer and its STL
+//! loader run over every file; its `index.orig.json` names the tool,
+//! commit and date.  The sources were frozen with it under
+//! `reference/oracles/sources` and the reference set's own runs (since
+//! 1.0.0 the index's paths are relative to `reference/`).  The test refuses
+//! an oracle that does not describe its sources (a size or mtime changed
+//! and the bytes with it, a scene under the roots the oracle does not list)
+//! rather than pass on other answers.  Without the reference set (the fast
+//! tier) it is skipped.
 
 #![allow(
     clippy::unwrap_used,
@@ -65,9 +67,9 @@ fn n(v: &Json, k: &str) -> u64 {
 }
 
 /// The oracle was made from this very file: same size and mtime, or, when
-/// the mtime moved, the same bytes (sha256).  A Python test that re-runs a
-/// scene builder rewrites the same scene with a new mtime; that is not a
-/// stale oracle, a re-export with other content is.
+/// the mtime moved, the same bytes (sha256).  A scene builder run again
+/// rewrites the same scene with a new mtime; that is not a stale oracle, a
+/// re-export with other content is.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a test's counts, indices and rounded values, well inside each type's range"
@@ -122,8 +124,9 @@ fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The field a Python refusal names, from its message: the Rust refusal
-/// must name it too.
+/// The field an oracle refusal names, from its message (the oracle keeps
+/// the first engine's error kind and words): Involve's refusal must name it
+/// too.
 fn python_field(kind: &str, msg: &str) -> String {
     if kind == "TypeError" {
         if let Some(i) = msg.find("unexpected keyword argument '") {
@@ -157,7 +160,7 @@ fn python_field(kind: &str, msg: &str) -> String {
     if msg.starts_with("tendon ") {
         return "tendons".to_string();
     }
-    panic!("a Python refusal this test has no field for: {kind}: {msg} (add it to python_field)")
+    panic!("an oracle refusal this test has no field for: {kind}: {msg} (add it to python_field)")
 }
 
 #[test]
@@ -224,29 +227,29 @@ fn every_scene_as_python_reads_and_writes_it() {
                         .unwrap_or(text.len().min(want.len()));
                     let lo = at.saturating_sub(80);
                     failures.push(format!(
-                        "{src}: written differently from Python at byte {at}:\n  rust:   {:?}\n  python: {:?}",
+                        "{src}: written differently from the oracle at byte {at}:\n  involve: {:?}\n  oracle:  {:?}",
                         &text[lo..(at + 80).min(text.len())],
                         &want[lo..(at + 80).min(want.len())]
                     ));
                     continue;
                 }
-                // what Python wrote reads back to itself (the written form is a fixed point)
+                // the oracle's written form reads back to itself (a fixed point)
                 match Scene::parse(&want, Some(PathBuf::from(src))) {
                     Ok(again) if again.old_json() == want => {}
                     Ok(_) => failures.push(format!(
-                        "{src}: Python's written form does not write back to itself"
+                        "{src}: the oracle's written form does not write back to itself"
                     )),
                     Err(e) => {
-                        failures.push(format!("{src}: Python's written form is refused: {e}"));
+                        failures.push(format!("{src}: the oracle's written form is refused: {e}"));
                     }
                 }
                 same += 1;
             }
             (Some(Json::Str(_)), Err(e)) => {
-                failures.push(format!("{src}: Python loads it, Rust refuses: {e}"));
+                failures.push(format!("{src}: the oracle loads it, Involve refuses: {e}"));
             }
             (_, Ok(_)) => failures.push(format!(
-                "{src}: Python refuses it ({}), Rust loads it",
+                "{src}: the oracle refuses it ({}), Involve loads it",
                 r.get("error").unwrap().brief()
             )),
             (_, Err(e)) => {
@@ -254,24 +257,24 @@ fn every_scene_as_python_reads_and_writes_it() {
                 let field = python_field(s(er, "type"), s(er, "message"));
                 if !e.field.contains(&field) {
                     failures.push(format!(
-                        "{src}: Python refuses {field} ({}), Rust refuses another field: {e}",
+                        "{src}: the oracle refuses {field} ({}), Involve refuses another field: {e}",
                         s(er, "message")
                     ));
                 }
-                println!("refused as Python refuses it: {e}");
+                println!("refused as the oracle refuses it: {e}");
                 refused += 1;
             }
         }
     }
     println!(
-        "{} scenes: {same} written byte-identical to Python's writer ({:.1} MB), {refused} refused as Python refuses them, in {:.2} s",
+        "{} scenes: {same} written byte-identical to the oracle ({:.1} MB), {refused} refused as the oracle refuses them, in {:.2} s",
         rows.len(),
         bytes as f64 / 1e6,
         t0.elapsed().as_secs_f64()
     );
     assert!(
         failures.is_empty(),
-        "{} scene(s) differ from Python:\n{}",
+        "{} scene(s) differ from the oracle:\n{}",
         failures.len(),
         failures.join("\n")
     );
@@ -339,18 +342,21 @@ fn every_mesh_as_trimesh_loads_it() {
             s(r, "faces_sha256").to_string(),
         );
         if got != want {
-            failures.push(format!("{}: rust {got:?}, trimesh {want:?}", src.display()));
+            failures.push(format!(
+                "{}: involve {got:?}, oracle {want:?}",
+                src.display()
+            ));
         }
     }
     println!(
-        "{} distinct STLs ({:.0} MB, {faces} faces) loaded into trimesh's very arrays in {:.1} s",
+        "{} distinct STLs ({:.0} MB, {faces} faces) loaded into the oracle's very arrays in {:.1} s",
         rows.len(),
         bytes as f64 / 1e6,
         t0.elapsed().as_secs_f64()
     );
     assert!(
         failures.is_empty(),
-        "{} mesh(es) differ from trimesh:\n{}",
+        "{} mesh(es) differ from the oracle:\n{}",
         failures.len(),
         failures.join("\n")
     );

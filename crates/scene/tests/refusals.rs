@@ -1,21 +1,22 @@
-//! The scene reader's refusals an agent reads (rung AK.9, 1.25.0, item 8:
-//! the refusal audit).  Every `SceneError` names its field's path and an
-//! adjustment, appended as `; adjust: ...` after `found` with the
-//! `path: expected X; found Y` prefix byte-identical (the owner's Q8).
+//! The scene reader's refusals an agent reads (1.25.0, the refusal
+//! audit).  Every `SceneError` names its field's path and an adjustment,
+//! appended as `; adjust: ...` after `found` with the `path: expected X;
+//! found Y` prefix byte-identical (one line for an agent, and the tests
+//! that compare the prefix still hold).
 //!
 //! `format.rs`'s `every_refusal_names_its_field_and_an_adjustment` holds
 //! that for each refusal the every-field scene's mutations reach (a bound,
 //! a type, a field left out, a field the format does not have).  The audit
-//! (rung AK.9's table of every site, in its record, rebuilt from the source) found the
-//! rules that neither those mutations nor any file of the scene reader's
-//! fuzz corpus reached: a rim's surface, a helix's crest, a runner's guide
+//! (a table of every refusal site, built from the source) found the rules
+//! that neither those mutations nor any file of the scene reader's fuzz
+//! corpus reached: a rim's surface, a helix's crest, a runner's guide
 //! of the wrong type, a `bears_on` on an end or at a negative node, a cord
 //! both slack and pretensioned, a spring's, a coupling's and a force law's
 //! own rules, the names that must be unique, the parent chains that must
 //! end.  Each is one edit of a committed scene here, refused at its field
 //! with its own words and an adjustment, and each is in
 //! `fuzz/corpus/scene_json`, so the fuzzer starts from every refusal
-//! (`INVOLVE_WRITE_CORPUS=1` writes a missing one).  Since rung AN.6 the
+//! (`INVOLVE_WRITE_CORPUS=1` writes a missing one).  Since 2.0.0 the
 //! committed scenes but `every_field.json` are version 19 (`involve
 //! migrate` rewrote them), each case's edits in the new layout; the corpus
 //! keeps their 1.27.0 seeds in the old layout, which the fuzz root reads
@@ -54,8 +55,7 @@ struct Case {
 
 const EVERY: &str = "tests/fixtures/format/every_field.json";
 /// A ladder case's scene, `tests/cases/<case>/scene.json`: the one place
-/// this file names the cases' folder (AN.1's verifier's minor note 5, fixed
-/// at rung AN.2).
+/// this file names the cases' folder.
 macro_rules! case_scene {
     ($case:literal) => {
         concat!("tests/cases/", $case, "/scene.json")
@@ -250,10 +250,10 @@ const CASES: &[Case] = &[
         edits: &[("forces/0/stiffness", None)],
         expected: "a bumper's stiffness > 0 (N/m)",
     },
-    // rung AN.4 (2.0.0's item 3): a scene with no cable reads (`a_cordless_scene_reads_and_is_in_the_
-    // corpus`); until then this case, `tendons.cables` emptied on COUPLING, was refused "a tendons
+    // since 2.0.0 a scene with no cable reads (`a_cordless_scene_reads_and_is_in_the_corpus`);
+    // until then this case, `tendons.cables` emptied on COUPLING, was refused "a tendons
     // section with at least one cable".  What is refused now is bodies alone: the lid's stay and
-    // its spring taken off, nothing driving it.  Rung AN.6: `involve migrate` dropped the lid's
+    // its spring taken off, nothing driving it.  2.0.0: `involve migrate` dropped the lid's
     // stay (a cord on the frame and its anchor, both fixed to the world) and the two bodies with
     // it, so the version-19 scene's spring is the one element to take off
     Case {
@@ -348,7 +348,7 @@ fn text(c: &Case) -> String {
 
 /// Each case is refused at a field by its rule's own words, with an
 /// adjustment appended after the unchanged prefix, and its scene is in the
-/// scene reader's fuzz corpus: the case's text itself, or (rung AN.6, a
+/// scene reader's fuzz corpus: the case's text itself, or (2.0.0, a
 /// base rewritten as version 19) a seed refused at the same field, named
 /// in the new layout, by the same rule ([`in_corpus`]).
 #[test]
@@ -358,7 +358,7 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
     let mut by_rule = 0;
     for c in CASES {
         let t = text(c);
-        // read as an input command reads it (rung AN.7: bodies alone are read, and `run`, `check`
+        // read as an input command reads it (2.0.0: bodies alone are read, and `run`, `check`
         // and `pack` refuse them, `Scene::parse_input`); a base of an earlier version as the
         // reader of a run's scene reads it
         let current = json::loads(&t).is_ok_and(|d| involve_scene::migrate::is_current(&d));
@@ -403,13 +403,13 @@ fn each_rule_no_mutation_reaches_is_refused_with_an_adjustment_and_in_the_corpus
     );
 }
 
-/// Rung AN.4 (2.0.0's item 3): a scene with no cord reads.  The ladder's
+/// A scene with no cord reads (2.0.0).  The ladder's
 /// two cordless cases (`tests/cases/cordless_*`: an arm on its angle table
 /// with `tendons.cables` empty, a spring pendulum with it left out) and the
 /// coupling case this file once refused with its cables emptied, as text,
 /// each read and valid with no cord, and each a seed of the scene reader's
 /// fuzz corpus (`INVOLVE_WRITE_CORPUS=1` writes a missing one), so the
-/// fuzzer starts from a cordless scene.  Rung AN.6: the three are version
+/// fuzzer starts from a cordless scene.  2.0.0: the three are version
 /// 19 now (`involve migrate` rewrote the cases, and dropped the coupling
 /// case's stay, its frame and its anchor, so the case itself has no cord);
 /// the corpus's seeds are their 1.27.0 texts, found by what they read as
@@ -487,12 +487,11 @@ fn a_scene_file_that_does_not_read_is_refused_with_an_adjustment() {
     }
 }
 
-/// Rung AK.10 (AK.9's verifier's notes 5 and 6): three adjustments that,
-/// followed, led to another refusal or to nothing.  A cord's `EA` of -5 was
-/// told "set `EA` above 0", which the bound then refused at 1e-4: its
-/// adjustment is now the bound's two ends, "set `EA` between 1e-3 and 1e9
-/// N" (rung AK.13b), the sign flip named.  A node's `body` in
-/// a scene with no bodies offered "the scene's bodies: none": it now says
+/// Three adjustments that, followed, led to another refusal or to nothing
+/// (found in 1.25.0).  A cord's `EA` of -5 was told "set `EA` above 0",
+/// which the bound then refused at 1e-4: its adjustment is now the bound's
+/// two ends, "set `EA` between 1e-3 and 1e9 N", the sign flip named.  A
+/// node's `body` in a scene with no bodies offered "the scene's bodies: none": it now says
 /// to add one first.  A bound whose unit carries a qualifier read "lower it
 /// to 1000 m (each component) or less": the qualifier follows the bound's
 /// words now.
@@ -517,7 +516,7 @@ fn an_adjustment_followed_leads_to_a_scene_that_reads() {
     let a = r#"{"name": "A", "kind": "fixed"}"#;
     let e = refusal(&cord("-5", a));
     assert_eq!(e.field, "tendons.cables[0](c).EA", "{e}");
-    // the bound's two ends (rung AK.13b): "set `EA` between 1e-3 and 1e9 N", derived
+    // the bound's two ends: "set `EA` between 1e-3 and 1e9 N", derived
     let ea = involve_scene::validate::EA;
     assert!(
         e.adjust

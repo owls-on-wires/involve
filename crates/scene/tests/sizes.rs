@@ -1,7 +1,7 @@
-//! Sizes from the scene (rung AN.10, 2.0.0's item 4), in version 19's
-//! layout: a slot's drawn `length`, a contact's and a law's mark `size`, a
-//! damper's barrel `length`, and a coupling's `kind`, its gears' plane (`z`
-//! or `point`) and a rack's or a worm's `length`.
+//! Sizes from the scene (2.0.0), in version 19's layout: a slot's drawn
+//! `length`, a contact's and a law's mark `size`, a damper's barrel
+//! `length`, and a coupling's `kind`, its gears' plane (`z` or `point`) and
+//! a rack's or a worm's `length`.
 //!
 //! - each field reads where it is drawn, as given, and is written back as
 //!   given (the version-19 writer keeps the document);
@@ -23,7 +23,7 @@ use involve_scene::json::{self, DumpOptions, Json};
 use involve_scene::tendons::{CouplingKind, CouplingPlace, Looks};
 use involve_scene::{FORMAT_VERSION, Scene};
 
-/// A version-19 scene with no cord and one element of each kind this rung
+/// A version-19 scene with no cord and one element of each kind this file
 /// sizes: a gear pair (`mesh`, the pinion to the wheel), a worm on the
 /// wheel (`worm`, its axis across the wheel's), a rack on the pinion
 /// (`rack`), a slot (the rack's origin on the wheel's line), a law (the

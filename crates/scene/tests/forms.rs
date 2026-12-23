@@ -1,6 +1,6 @@
-//! The real spring's drawn form (rung AN.9, 2.0.0's item 4): a spring's
-//! `form` (`helical`, `spiral`, `leaf`, `strut`) and the sizes only a form
-//! reads (`length`, `width`, `rod`), in version 19's layout.
+//! The real spring's drawn form (2.0.0): a spring's `form` (`helical`,
+//! `spiral`, `leaf`, `strut`) and the sizes only a form reads (`length`,
+//! `width`, `rod`), in version 19's layout.
 //!
 //! - each form reads where it is drawn, as given, and is written back as
 //!   given (the version-19 writer keeps the document);

@@ -1,5 +1,5 @@
-//! Rung AN.5 (2.0.0's item 2): the scene format's version 19 beside the
-//! old, and `involve migrate`'s migration.
+//! The scene format's version 19 (2.0.0) beside the old, and `involve
+//! migrate`'s migration.
 //!
 //! Every scene of the repository that the old reader takes is migrated
 //! (`involve_scene::migrate`), the version-19 text read again, and the model
@@ -9,7 +9,7 @@
 //! and its `mode`), and a stay with the `Anchor` only it named, which the
 //! record names.  Migrating twice is migrating once, to the byte.
 //!
-//! Rung AN.6 rewrote every scene of the repository as version 19 (`involve
+//! 2.0.0 rewrote every scene of the repository as version 19 (`involve
 //! migrate`, the stays and their bare anchors dropped), and kept a few in
 //! the old layout on purpose.  The old corpus these tests migrate is
 //! therefore the files still in an old version (`fuzz/corpus/migrate`'s
@@ -39,9 +39,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The folders whose scenes are migrated (AN.6's list: the docs examples,
-/// the cases, the golden, design and fixture scenes, the crates' test
-/// scenes, the fuzz scenes and the e2e fixtures).
+/// The folders whose scenes are migrated (the docs examples, the cases,
+/// the golden, design and fixture scenes, the crates' test scenes, the
+/// fuzz scenes and the e2e fixtures).
 const FOLDERS: [&str; 6] = [
     "docs/examples",
     "tests",
@@ -71,8 +71,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `fuzz/corpus/migrate`: the `migrate` fuzz target's seeds, a scene of
-/// each old version 1 to 18 as 1.27.0's repository held it (rung AN.5),
-/// kept in the old layout by rung AN.6.
+/// each old version 1 to 18 as 1.27.0's repository held it, kept in the
+/// old layout when 2.0.0 rewrote the rest.
 fn migrate_corpus() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(root().join("fuzz/corpus/migrate"))
         .unwrap()
@@ -84,7 +84,7 @@ fn migrate_corpus() -> Vec<PathBuf> {
 }
 
 /// Every old-layout scene the tests migrate: (its path from the root, its
-/// document, the old reader's scene).  Rung AN.6: a file of an old version
+/// document, the old reader's scene).  2.0.0: a file of an old version
 /// the old reader takes (the kept-old files and the fuzz corpus's seeds)
 /// as it is, and each version-19 file as the old written form it means
 /// (`Scene::legacy_doc`, shown as the file's path with ` (old form)`): the
@@ -126,7 +126,7 @@ fn scenes() -> &'static [(String, Json, Scene)] {
             old += 1;
         }
         println!("{old} files of an old version, {current} version-19 files' old forms");
-        // the repository's scenes, one form or the other: 1.27.0's 327 and more (rung AN.6
+        // the repository's scenes, one form or the other: 1.27.0's 327 and more (2.0.0
         // kept the count's bound, every scene being here in one form)
         assert!(out.len() > 300, "{} scenes found", out.len());
         assert!(old > 0 && current > 0, "{old} old, {current} version 19");
@@ -488,7 +488,7 @@ fn migrating_twice_is_migrating_once_to_the_byte() {
         );
         assert_eq!(t.new.version(), FORMAT_VERSION);
         assert!(once.starts_with(&format!("{{\n \"involve_scene\": {FORMAT_VERSION},")));
-        // rung AN.6: a version-19 file's old form migrates back to the file, to the byte (the
+        // 2.0.0: a version-19 file's old form migrates back to the file, to the byte (the
         // file is what `involve migrate` wrote of its old text, and the old form is that text's
         // written form less the stays it dropped); a file written with a stay kept (the fuzz
         // root's display scene, which `Scene::to_json` wrote with every element kept, and the
@@ -599,7 +599,7 @@ fn every_field_migrates_naming_each_particle_field_and_the_differing_step_settin
     assert!(!m.text().contains("density") && !m.text().contains("\"mode\""));
 }
 
-/// `docs/examples/17-latch` as 1.27.0 held it, version 11 (rung AN.6:
+/// `docs/examples/17-latch` as 1.27.0 held it, version 11 (2.0.0:
 /// the file is version 19 now, its stay and `Anchor` dropped): the
 /// `migrate` fuzz corpus's seed of it, found as the one seed whose
 /// migration is the file's version-19 text to the byte, so the seed is
@@ -720,8 +720,9 @@ fn field_mut<'a>(d: &'a mut Json, key: &str) -> &'a mut Json {
     }
 }
 
-/// A fixed body a moving parent carries moves with it (rung AN.5, attempt
-/// 2, its verifier's defect 1): `docs/examples/19-arm`'s `Load` rides on
+/// A fixed body a moving parent carries moves with it (2.0.0: a first
+/// migration took one for a body on the world and dropped it, mass and
+/// all, with the cord pulling it): `docs/examples/19-arm`'s `Load` rides on
 /// the forearm, so a cord from the frame to it pulls the arm and is no
 /// stay, and the load (with its mass) stays.  A fixed body on a fixed
 /// parent on the world is on the world: a cord to it is a stay.  A bare
@@ -729,7 +730,7 @@ fn field_mut<'a>(d: &'a mut Json, key: &str) -> &'a mut Json {
 #[test]
 fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
     let f = root().join("docs/examples/19-arm/scene.json");
-    // rung AN.6: the file is version 19, its stay (frame to post) and the two bare fixed bodies
+    // 2.0.0: the file is version 19, its stay (frame to post) and the two bare fixed bodies
     // only the stay named dropped by `involve migrate`; the scene as 1.27.0 held it is the old
     // form of the file (`legacy_doc`) with `Frame` and `Post` back at the head of `bodies` and
     // the stay back in `tendons.cables`, each as 1.27.0's file gave it, and the cord this test
@@ -770,7 +771,7 @@ fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
     ));
     let m = migrate(&d).unwrap();
     print!("{}", m.report());
-    // the cords and bodies dropped whole (rung AN.6: the old form is the written form, which
+    // the cords and bodies dropped whole (2.0.0: the old form is the written form, which
     // gives every body's particle fields, so the record names `Load`'s among the dropped
     // fields; a body or cord dropped is named alone, `tendons.cables[i](name)`, `bodies[i](name)`)
     let fields: Vec<&str> = m
@@ -839,15 +840,14 @@ fn a_cord_to_a_body_a_moving_parent_carries_is_no_stay() {
     assert!(dropped(r#"{"name": "Anchor", "kind": "fixed", "parent": "Arm"}"#).is_empty());
 }
 
-/// A `density` beside a mesh with no mass (rung AN.5, attempt 2, its
-/// verifier's question 2): on a body not fixed to the world the run
-/// refused the scene ("give the body its mass"), so the migration refuses
-/// it with the same field rather than write a scene that runs the part
-/// weighing nothing; on a body fixed to the world the run read it as
-/// nothing, and the record says so.
+/// A `density` beside a mesh with no mass (2.0.0): on a body not fixed to
+/// the world the run refused the scene ("give the body its mass"), so the
+/// migration refuses it with the same field rather than write a scene that
+/// runs the part weighing nothing; on a body fixed to the world the run
+/// read it as nothing, and the record says so.
 #[test]
 fn a_density_the_run_refused_is_refused_and_one_it_ignored_is_named() {
-    // rung AN.6: the example's old text (its file is version 19, which refuses a density by name
+    // 2.0.0: the example's old text (its file is version 19, which refuses a density by name
     // before any migration), so the old run's rule is what is held
     let t = latch_old_text();
     assert_eq!(t.matches(r#""bodies": ["#).count(), 1);
@@ -891,7 +891,7 @@ fn a_density_the_run_refused_is_refused_and_one_it_ignored_is_named() {
 /// An old `solver.step` where `tendons.settings` gave none: the run read
 /// the step's default, which the scene crate does not compute, so the
 /// record names the value under "differed" without saying it differed
-/// (AN.5 attempt 1's verifier's note 6).
+/// (it once did, even of a value equal to the default).
 #[test]
 fn a_step_setting_tendons_settings_left_out_is_named_without_a_comparison() {
     let d = json::loads(
@@ -1026,7 +1026,7 @@ fn version_19_refuses_the_old_layout_by_name_and_names_its_own_paths() {
         "involve_scene",
         "19",
     );
-    // a version 1 to 18 scene still reads in this rung (AN.6 refuses it at the input commands)
+    // a version 1 to 18 scene still reads here (the input commands refuse it, since 2.0.0)
     let old = Scene::parse(
         r#"{"involve_scene": 18, "bodies": [{"name": "B"}], "drives": [{"body": "B", "type": "velocity", "velocity": 0}], "solver": {"mode": "tendon"}, "tendons": {}}"#,
         None,
@@ -1045,8 +1045,8 @@ fn corpus_name(text: &str) -> String {
     h.hex()[..40].to_string()
 }
 
-/// The `migrate` fuzz target's seeds (rung AN.5): a scene of each old
-/// version, 1 to 18, each one the old reader reads.  At rung AN.5 a version
+/// The `migrate` fuzz target's seeds (2.0.0): a scene of each old
+/// version, 1 to 18, each one the old reader reads.  At 2.0.0 a version
 /// some scene of the repository stated was seeded with the first such
 /// scene (by path), a version none stated (18, the strict setting's, given
 /// only in memory by `strict.rs`) with `every_field.json`, every field of
@@ -1054,8 +1054,8 @@ fn corpus_name(text: &str) -> String {
 /// particle field and the differing step settings) and `17-latch` (a stay
 /// and its `Anchor`, the first scene stating 11, so one seed for both).
 ///
-/// Rung AN.6 rewrote the repository's scenes as version 19, so the seeds
-/// can no longer be made from them: the corpus is kept as AN.5 wrote it,
+/// 2.0.0 rewrote the repository's scenes as version 19, so the seeds
+/// can no longer be made from them: the corpus is kept as 2.0.0 wrote it,
 /// in the old layout, and this holds what it is.  Each seed is named for
 /// its text (`corpus_name`) and read by the old reader; besides
 /// `every_field.json`'s own text, each old version is stated by exactly one

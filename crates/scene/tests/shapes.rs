@@ -1,7 +1,6 @@
-//! A body's `shape` (rung AH.8, 1.23.0, goal-v1.23.0's item 5, the owner's
-//! rulings Q4 (a) and Q5 (a) of 2026-12-10): the box or cylinder the viewer
-//! draws a body as where it has no mesh, in the body's frame, optionally
-//! offset.
+//! A body's `shape` (1.23.0): the box or cylinder (no sphere yet) the
+//! viewer draws a body as where it has no mesh, in the body's frame,
+//! optionally offset, its lengths held to the display fields' one bound.
 //!
 //! - each form is read typed into the body's `shape`, written back as
 //!   given, and raises the version written to `DISPLAY_SCENE_VERSION` (the
@@ -12,14 +11,13 @@
 //!   `DISPLAY_LENGTH`, an offset past `LENGTH` or `QUATERNION`;
 //! - no committed `*.json` scene gives one (ground rule 2: `looks.rs` holds
 //!   their written forms byte for byte) but `docs/examples/23-shapes`
-//!   (rung AH.9, the owner's grant of 2026-12-12: a mechanism from shapes
-//!   alone), held by its own round trip at the display version, and no
-//!   file under
-//!   `crates/tendon/src`, `crates/output/src` or `crates/monitors/src` (the
-//!   start checks) names its types;
-//! - every display fixture under `tests/design/display` (AH.4's and this
-//!   rung's) is Involve's written form: read and written back to its own
-//!   bytes (AH.4's verifier's note 6);
+//!   (1.23.0: a mechanism from shapes alone), held by its own round trip
+//!   at the display version, and no file under `crates/tendon/src`,
+//!   `crates/output/src` or `crates/monitors/src` (the start checks) names
+//!   its types;
+//! - every display fixture under `tests/design/display` (the display
+//!   fields' and the shape's) is Involve's written form: read and written
+//!   back to its own bytes;
 //! - the scene reader's fuzz corpus holds each form and each refusal.
 
 #![allow(
@@ -38,7 +36,7 @@ use involve_scene::json::{self, DumpOptions, Json};
 use involve_scene::validate::{DISPLAY_LENGTH, LENGTH, QUATERNION};
 use involve_scene::{DISPLAY_SCENE_VERSION, FORCE_SCENE_VERSION, SHAPE_TYPES, Scene, Solid};
 
-/// The one committed scene that gives a shape (rung AH.9): the docs
+/// The one committed scene that gives a shape (1.23.0): the docs
 /// example of a mechanism from shapes alone, no mesh file, which
 /// `docs/building-scenes.md` quotes and `docs_examples.rs` runs.
 const SHAPES_EXAMPLE: &str = "docs/examples/23-shapes/scene.json";
@@ -382,14 +380,13 @@ fn scenes_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// No committed `*.json` scene gives a shape but [`SHAPES_EXAMPLE`] (rung
-/// AH.9), held by its own round trip below (so `looks.rs`'s ground-rule-2
-/// guard, which holds the others' written forms under the display version
-/// and the golden and smoke ones to their own bytes, covers the shape too), and
-/// no file of the solver's, the outputs' or the start checks' crates names
-/// the shape's types or its field (the start checks since attempt 2, its
-/// verifier's note 4): what reads it is the viewer (its transport) and the
-/// design check's WARN.
+/// No committed `*.json` scene gives a shape but [`SHAPES_EXAMPLE`]
+/// (1.23.0), held by its own round trip below (so `looks.rs`'s
+/// ground-rule-2 guard, which holds the others' written forms under the
+/// display version and the golden and smoke ones to their own bytes, covers
+/// the shape too), and no file of the solver's, the outputs' or the start
+/// checks' crates names the shape's types or its field: what reads it is
+/// the viewer (its transport) and the design check's WARN.
 #[test]
 fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
     let root = root();
@@ -456,7 +453,7 @@ fn no_committed_scene_gives_a_shape_and_no_solver_names_one() {
 /// own round trip (as `looks.rs` holds every other): every body is drawn
 /// from a shape and none names a mesh (the example's point: no mesh file),
 /// the scene validates, its written form is at the display version and a
-/// fixed point, and each body's shape reads back as given.  Rung AN.6: the
+/// fixed point, and each body's shape reads back as given.  2.0.0: the
 /// file is version 19 (`involve migrate` rewrote it), written back to its
 /// own bytes by `Scene::to_json`; the display version is the old writer's
 /// of its old written form (`common::old_form`).
@@ -488,7 +485,7 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
     assert_eq!(
         version(&text),
         Some(Json::Int(involve_scene::FORMAT_VERSION)),
-        "{SHAPES_EXAMPLE}: says version 19 (rung AN.6; 1.27.0's said the display version)"
+        "{SHAPES_EXAMPLE}: says version 19 (since 2.0.0; 1.27.0's said the display version)"
     );
     assert_eq!(
         s.to_json(),
@@ -507,14 +504,14 @@ fn the_committed_shapes_example_is_written_at_the_display_version() {
     );
 }
 
-/// The display fixtures (`tests/design/display/*/scene.display`, AH.4's
-/// five pairs and this rung's shape pair), the only committed scenes that
-/// give display fields and so outside `looks.rs`'s `*.json` walk: each is
-/// read, written and compared byte for byte with its file, which is
-/// Involve's written form (ground rule 5), a fixed point (AH.4's verifier's
-/// note 6).  Since rung AN.6 the files are version 19, `involve migrate`'s
-/// form of them (the rewrite's second pass); the old writer is held on each
-/// one's old form (`old_json`) at the display version, still a fixed point.
+/// The display fixtures (`tests/design/display/*/scene.display`, the
+/// display fields' five pairs and the shape's pair), the only committed
+/// scenes that give display fields and so outside `looks.rs`'s `*.json`
+/// walk: each is read, written and compared byte for byte with its file,
+/// which is Involve's written form (ground rule 5), a fixed point.  Since
+/// 2.0.0 the files are version 19, `involve migrate`'s form of them (the
+/// rewrite's second pass); the old writer is held on each one's old form
+/// (`old_json`) at the display version, still a fixed point.
 /// `INVOLVE_WRITE_FIXTURES=1` rewrites them in the written form.
 #[test]
 fn the_display_fixtures_are_the_writers_bytes() {
@@ -563,9 +560,9 @@ fn the_display_fixtures_are_the_writers_bytes() {
     println!("{n} display fixtures read and written to their own bytes");
 }
 
-/// The inputs this rung seeds `fuzz/corpus/scene_json` with: each form as
+/// The inputs these tests seed `fuzz/corpus/scene_json` with: each form as
 /// given and as Involve writes it, and each refusal; each (what it is, its
-/// text, whether it is the written form).  Rung AN.6: the lid's ladder is
+/// text, whether it is the written form).  2.0.0: the lid's ladder is
 /// version 19, so each input is version 19's text, and Involve writes it
 /// as version 19 (`Scene::to_json`); the corpus's seeds of them are
 /// 1.27.0's, in the old layout, as given and as the old writer wrote them
@@ -597,7 +594,7 @@ fn corpus_inputs() -> Vec<(String, String, bool)> {
 /// target's property: it reads or is refused, never panics, and a scene the
 /// rules take is written to text that reads back to itself
 /// (`fuzz/fuzz_targets/scene_json.rs`, `Scene::to_json`).
-/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  Rung AN.6: an input
+/// `INVOLVE_WRITE_CORPUS=1` writes the missing ones.  2.0.0: an input
 /// is held seeded when its text is a corpus file, or a seed reads as it
 /// does (`common::in_corpus`): one the rules take whose lid has the same
 /// shape (stating the display version, for the written form), or one
