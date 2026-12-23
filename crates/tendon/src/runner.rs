@@ -1,17 +1,16 @@
-//! The runner (rung K.3, goal-v1.10.0's item 1; K.0's derivation under
-//! the owner's ruling (d) of 2026-12-01): a cord's inner node that is a
-//! material point of a sleeve lying on a `cylinder` guide of its body.  The
-//! fabric does not run through it, so it has no capstan row and its
+//! The runner (1.10.0): a cord's inner node that is a material point of a
+//! sleeve lying on a `cylinder` guide of its body.  The fabric does not run
+//! through it, so it has no capstan row and its
 //! material coordinate is the lay's (the solver holds its slot of `s`);
 //! its unknowns are `z`, its place along the guide's axis from the guide's
 //! point (the guide's frame, m), and `psi`, its turn about the axis since
 //! the lay (rad).
 //!
 //! A cord with a runner is a **sleeve**: every one of its segments is
-//! twisted (the reader's rule, rung K.2), each a helix on the guide's
+//! twisted (the reader's rule, 1.10.0), each a helix on the guide's
 //! cylinder between two nodes, an `end` (its tie point on its body) or a
 //! runner (its point on the surface at `z` and its laid angle plus `psi`).
-//! Segment j, from node j to node j + 1, has (K.0 §2, 1.9.0's law):
+//! Segment j, from node j to node j + 1, has (1.9.0's law):
 //!
 //! ```text
 //! S_j   = u . (X_{j+1} - X_j)                       its reach along the axis
@@ -22,7 +21,7 @@
 //! a node's turn the shares of the hinges about u on its body's chain since
 //! the lay (an end's; a runner's guide body's) plus a runner's `psi`.  Its
 //! pull along the axis is `T S / P`, its torque `T r^2 phi / P` and its
-//! pressure on the core `T r phi^2 / P` (K.0 §4: by curvature, `T
+//! pressure on the core `T r phi^2 / P` (by curvature, `T
 //! sin^2(alpha) / r` over the fibre's length, and by virtual work, `T
 //! dP/dr`), half of it to each of its nodes.  So at runner k, between
 //! segments k - 1 and k:
@@ -119,7 +118,7 @@ impl SegEval {
     }
     /// Half the turn the fibre makes in the surface's normal plane, `r
     /// phi^2 / (2 P)` (rad): the pressure a unit tension puts on each of
-    /// its nodes (K.0 §4).
+    /// its nodes.
     #[must_use]
     pub fn th(&self, r: f64) -> f64 {
         if self.p > 0.0 {
@@ -259,7 +258,7 @@ impl SleeveEval {
     /// segment's length the helix's, its row of `g` its dP/dq, its span
     /// between its nodes' places, its pull along the axis
     /// ([`involve_geom::route::CableGeometry::pull`]), each runner's turn
-    /// its two half-segments' (K.0 §4's `theta_k`), and the polyline the
+    /// its two half-segments' (`theta_k`), and the polyline the
     /// helices in the pieces `pieces` fixed at the lay.
     pub fn apply(&self, cg: &mut involve_geom::route::CableGeometry, pieces: &[usize]) {
         let nq = cg.nq;
@@ -480,11 +479,11 @@ pub fn forces(
     out
 }
 
-/// Segment j's whole pressure on the core, `N = T r phi^2 / P` (K.0 §4: by
+/// Segment j's whole pressure on the core, `N = T r phi^2 / P` (by
 /// curvature, `T sin^2(alpha) / r` over the fibre's length P; twice the
 /// `T th` each of its nodes carries in [`forces`]), with its gradient over
 /// the unknowns: what a sleeve's segment that declares a `bears_on` adds
-/// to that node's holding bound (rung K.4, item 3).  The derivatives are
+/// to that node's holding bound (1.10.0).  The derivatives are
 /// [`forces`]' for `T th`, doubled: dT = kk dP + dT/ds ds, dP = c dS + d
 /// dphi, d(r phi^2 / P)/dS = -r phi^2 S / P^3, d(r phi^2 / P)/dphi = r phi
 /// (2 S^2 + r^2 phi^2) / P^3.

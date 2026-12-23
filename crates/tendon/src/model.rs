@@ -1,10 +1,10 @@
-//! The tendon mode's model of a scene: `TendonSolver.__init__` and
-//! `_compile` / `_lay` of the Python engine's `involve/tendon.py`.
+//! The tendon mode's model of a scene: the scene checked, compiled and
+//! laid once before the first step.
 //!
 //! Bodies on tier-1 joints, one coordinate each (a slide's travel along its
 //! axis in m, a hinge's angle about its axis through its position in rad,
-//! right-handed; q = 0 is the scene's pose), each on the world or (rung
-//! M.4b, serial joints) on a parent body that carries it, its coordinate
+//! right-handed; q = 0 is the scene's pose), each on the world or (since
+//! 1.2.0, serial joints) on a parent body that carries it, its coordinate
 //! then relative to the parent ([`Model::tree`]).  A moving body's generalized
 //! mass is its mass on a slide and its inertia about the axis through its
 //! position on a hinge (the parallel-axis term from its centre of mass).
@@ -13,27 +13,26 @@
 //! is Coulomb against the joint's reaction across its axis, mu the joint's
 //! own or the friction table's of the body's material and its parent's
 //! (with no parent the joint slides on the world, its own mu against it;
-//! rung M.6).  Cables are
+//! 1.2.0).  Cables are
 //! routes of nodes ([`involve_geom::route`]); each segment has its own rest
-//! length, laid at t = 0 from the route's own length at its pretension
-//! (`_lay`).
+//! length, laid at t = 0 from the route's own length at its pretension.
 //!
-//! Rung R.4 adds the rest of the drives and joint effects (the Python engine's
-//! rungs 5.1 and 5.2, before phase R): the `motor` (its torque-speed line, the driver's
-//! `torque_limit`, a `duty` table), the no-back (`true`: held both ways
-//! while the duty is 0; `+1` / `-1`: held only against turning the other
-//! way), `duty_cap` (the duty's magnitude capped by the joint's own angle,
-//! the second column while the duty is positive, the third while
-//! negative), an `angle` table handed to its joint's motor after its last
-//! time ([`Model::released`]), a joint's `drag` (a constant Coulomb bound:
-//! N on a slide, N m on a hinge) and a hinge's thrust bearing (`mu` x
-//! `radius` x the axial pull, lagged a step: `THRUST_LAG`).
+//! 0.2.0 adds the rest of the drives and joint effects: the `motor` (its
+//! torque-speed line, the driver's `torque_limit`, a `duty` table), the
+//! no-back (`true`: held both ways while the duty is 0; `+1` / `-1`: held
+//! only against turning the other way), `duty_cap` (the duty's magnitude
+//! capped by the joint's own angle, the second column while the duty is
+//! positive, the third while negative), an `angle` table handed to its
+//! joint's motor after its last time ([`Model::released`]), a joint's
+//! `drag` (a constant Coulomb bound: N on a slide, N m on a hinge) and a
+//! hinge's thrust bearing (`mu` x `radius` x the axial pull, lagged a step:
+//! `THRUST_LAG`).
 //!
 //! Still refused, with a message naming why: a mass taken from a mesh's
 //! volume and its density (trimesh's mass properties).  No scene of the
-//! reference set (T1, T2, L5) uses it, so no rung of phase R needs it;
-//! `involve check` refuses it as `involve run` does (rung S.3, 1.3.0's
-//! item 4).
+//! reference set (T1, T2, L5) uses it, so 0.2.0 did not need it;
+//! `involve check` refuses it as `involve run` does (since 1.3.0; it
+//! passed before).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -70,14 +69,14 @@ pub struct Body {
     /// Centre of mass, body frame.
     pub com: V3,
     /// Inertia about the centre of mass, body frame (zero when the scene
-    /// gives none): a chained body's angular momentum (rung M.4b).
+    /// gives none): a chained body's angular momentum (1.2.0).
     pub inertia: M3,
     /// Generalized mass: the mass (slide), the inertia about the axis
     /// (hinge), 0 (fixed).
     pub gmass: f64,
     /// Its material (the friction table's).
     pub material: String,
-    /// Its mesh's path, if it has one (the route monitor's, rung R.5).
+    /// Its mesh's path, if it has one (the route monitor's, 0.2.0).
     pub mesh: Option<PathBuf>,
 }
 
@@ -95,7 +94,7 @@ impl Body {
     }
 
     /// A screw's turn per metre of its travel (rad/m, s 2 pi / p, signed by
-    /// its hand; rung X.3), None for every other joint: a motor's torque on
+    /// its hand; 1.14.0), None for every other joint: a motor's torque on
     /// it is this times the torque on its travel, its rate of turn this
     /// times its coordinate's rate.
     #[must_use]
@@ -110,7 +109,7 @@ impl Body {
 /// A prescribed coordinate: `angle`'s table or `velocity`'s rate.
 #[derive(Clone, Debug)]
 pub enum Prescribed {
-    /// q(t) by `np.interp` over the table (clamped at its ends).
+    /// q(t) linear between the table's rows ([`crate::interp`], clamped at its ends).
     Table {
         /// The times (s).
         t: Vec<f64>,
@@ -133,7 +132,7 @@ impl Prescribed {
 }
 
 /// An element the joints' reactions leave out ([`Model::reaction_omits`],
-/// rung AA.3), with the bodies it acts between (rung AJ.3, GitHub #16).
+/// 1.17.0), with the bodies it acts between (1.23.1, GitHub #16).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Omit {
     /// Its name as tendon.npz's `meta.reaction_omits` writes it:
@@ -148,7 +147,7 @@ pub struct Omit {
     pub bodies: Vec<usize>,
 }
 
-/// A joint's friction row (`TendonSolver.fric`'s entry): a slide on its
+/// A joint's friction row: a slide on its
 /// parent (or the world), mu against its reaction across the axis.
 #[derive(Clone, Debug)]
 pub struct Fric {
@@ -160,28 +159,27 @@ pub struct Fric {
     pub mu: f64,
     /// A constant Coulomb bound: N on a slide (the fit's own friction,
     /// acting on the body against its motion over its parent and back on
-    /// the parent), N m on a hinge (rung 5.2).
+    /// the parent), N m on a hinge.
     pub drag: f64,
     /// A hinge thrust bearing's radius (m; 0 on a slide): its bound is
     /// `mu` x this x the axial pull of the last committed step
-    /// (`THRUST_LAG`).  A screw's thread's mean radius (rung X.3).
+    /// (`THRUST_LAG`).  A screw's thread's mean radius (1.14.0).
     pub radius: f64,
-    /// A screw's thread (rung X.3), None on a slide or a hinge: its row is
+    /// A screw's thread (1.14.0), None on a slide or a hinge: its row is
     /// the slide's on the screw's travel, with `mu` the effective
     /// coefficient and its bound from [`Thread::normal`].
     pub thread: Option<Thread>,
     /// A hinge's pin radius (m; 0 without one, and on a slide): its radial
-    /// term `mu` x this x the reaction across its axis (rung AA.4, 1.17.0;
+    /// term `mu` x this x the reaction across its axis (1.17.0;
     /// a `pin_radius`, else the `pin`'s `radius`).
     pub pin_radius: f64,
     /// The bound's normal force is the joint's reaction of the last
-    /// accepted step (rung AA.4, the owner's ruling 2 (a);
-    /// [`crate::Solver::pin_normal`]): a `mu` on a joint in a chain, or on
-    /// a hinge on the world with a pin radius (ruling 6 (a)).  False for
+    /// accepted step (1.17.0; [`crate::Solver::pin_normal`]): a `mu` on a
+    /// joint in a chain, or on a hinge on the world with a pin radius.  False for
     /// every row before 1.17.0, whose normal force is as it was.
     pub reacts: bool,
     /// The row's coordinate within its body's joint, `0 .. n`, for a joint of more than one
-    /// coordinate (rung AC.6, 1.19.0's friction on these joints): a cylindrical's turn (0, a
+    /// coordinate (1.19.0's friction on these joints): a cylindrical's turn (0, a
     /// hinge's row) or travel (1, a slide's), a universal's axis `a` or `b`, a ball's `rx`,
     /// `ry` or `rz`, each its own row on that coordinate's rate.  None for every row of a
     /// body of one coordinate, which is on [`Body::dof`] as before.
@@ -190,7 +188,7 @@ pub struct Fric {
 
 impl Fric {
     /// Whether the row's bound is a slide's, `drag + mu radial` (N): a slide's row, and a
-    /// cylindrical joint's on its travel (rung AC.6); every other row's is a hinge's,
+    /// cylindrical joint's on its travel (1.19.0); every other row's is a hinge's,
     /// `drag + mu (pin_radius radial + radius axial)` (N m).
     #[must_use]
     pub fn slides(&self, b: &Body) -> bool {
@@ -200,7 +198,7 @@ impl Fric {
         }
     }
 
-    /// The row's column in q: its coordinate's index (rung AC.6), [`Body::dof`] on a body of
+    /// The row's column in q: its coordinate's index (1.19.0), [`Body::dof`] on a body of
     /// one coordinate (0 on a body without one, as the step read it before).
     #[must_use]
     pub fn col(&self, b: &Body) -> usize {
@@ -211,10 +209,9 @@ impl Fric {
     }
 }
 
-/// A screw's thread as its friction row reads it (rung X.3, 1.14.0's item
-/// 1; X.0-derive section d): a square thread of lead p on the mean radius
-/// r, the lead angle lambda = atan(p / (2 pi r)), the effective coefficient
-/// `mu_eff` = mu / cos(`alpha_n`) (ruling 2 (a)), the body's mass m and its
+/// A screw's thread as its friction row reads it (1.14.0): a square thread of lead p on the
+/// mean radius r, the lead angle lambda = atan(p / (2 pi r)), the effective coefficient
+/// `mu_eff` = mu / cos(`alpha_n`) (`alpha_n` its `flank_angle`), the body's mass m and its
 /// inertia I about the axis.  Unrolled at r, the thread's normal force with
 /// the screw's axial acceleration a, the axial force `F_z` on the body (its
 /// cords', weight's and loads') and the generalised force Q on its travel
@@ -273,9 +270,8 @@ impl Thread {
     }
 }
 
-/// A motor drive on a hinge (`scene.Drive` of type `motor`, as `_q_ext`
-/// reads it): the torque-speed line `tau = stall u - stall / w0 v`, u the
-/// duty, clipped to the driver's `torque_limit`.
+/// A motor drive on a hinge (a drive of type `motor`): the torque-speed line
+/// `tau = stall u - stall / w0 v`, u the duty, clipped to the driver's `torque_limit`.
 #[derive(Clone, Debug)]
 pub struct Motor {
     /// The stall torque (N m).
@@ -283,26 +279,26 @@ pub struct Motor {
     /// The no-load speed (rad/s).
     pub w0: f64,
     /// The duty table (times, duties), None (or an empty table) for a
-    /// duty of 1 throughout (`_duty`'s `if not d.duty`).
+    /// duty of 1 throughout.
     pub duty: Option<(Vec<f64>, Vec<f64>)>,
     /// |torque| <= this (N m), if given.
     pub torque_limit: Option<f64>,
-    /// Its current line, if it declares one (`drives[].current`; rung S.3,
-    /// 1.3.0's item 6): the no-load and stall currents (A), for
+    /// Its current line, if it declares one (`drives[].current`; 1.3.0):
+    /// the no-load and stall currents (A), for
     /// [`Motor::current`], and the limit the `motor_current` monitor judges.
     pub current: Option<involve_scene::MotorCurrent>,
     /// How long it stays stalled before the `motor_stall` monitor fires
-    /// (s), if it is judged (`drives[].stall_window`; rung S.3).
+    /// (s), if it is judged (`drives[].stall_window`; 1.3.0).
     pub stall_window: Option<f64>,
     /// Stalled: slower than this share of the no-load speed times |duty|
-    /// (`drives[].stall_fraction`; rung S.3).
+    /// (`drives[].stall_fraction`; 1.3.0).
     pub stall_fraction: f64,
 }
 
 impl Motor {
     /// Its current (A) at the applied torque `tau` (N m) and the duty
     /// table's `duty`, on its current line (the particle solver's
-    /// `motor_current`, rung P.5; the tendon mode's since rung S.3): `i0 +
+    /// `motor_current`, 1.3.1; the tendon mode's since 1.3.0): `i0 +
     /// (i_stall - i0) |tau| / stall`, the no-load current `i0` only while
     /// the duty is not 0 (the motor's own losses are drawn only while it is
     /// driven; at duty 0 its line's slope is the shorted winding braking,
@@ -314,7 +310,7 @@ impl Motor {
         Some(idle + (c.i_stall - c.i0) * tau.abs() / self.stall)
     }
 
-    /// The duty table's value at t (`_duty`): its sign the way it drives,
+    /// The duty table's value at t: its sign the way it drives,
     /// 0 off - the no-back's hold.
     #[must_use]
     pub fn duty(&self, t: f64) -> f64 {
@@ -325,7 +321,7 @@ impl Motor {
     }
 }
 
-/// A joint's duty cap by its angle (`duty_cap`, rung 5.2): the table's
+/// A joint's duty cap by its angle (`duty_cap`): the table's
 /// angles and the caps while the duty is positive (out) and negative (in).
 #[derive(Clone, Debug)]
 pub struct DutyCap {
@@ -337,7 +333,7 @@ pub struct DutyCap {
     pub inw: Vec<f64>,
 }
 
-/// A joint stop: two face guides on two bodies (`TendonSolver.stops`).
+/// A joint stop: two face guides on two bodies.
 #[derive(Clone, Debug)]
 pub struct Stop {
     /// Face a's body.
@@ -354,11 +350,10 @@ pub struct Stop {
     pub name: String,
 }
 
-/// A contact between two declared patches (rung Y.3, 1.15.0; Y.0's
-/// derivation, section 5): a's convex patch and b's surface, each in its
+/// A contact between two declared patches (1.15.0): a's convex patch and b's surface, each in its
 /// body's frame, carried into the world at each evaluation and met in
 /// closed form ([`involve_geom::contact::gap`]).  Its normal row is the
-/// stop's; its two friction rows (rung Y.4; Y.0's section 6) the slide's
+/// stop's; its two friction rows the slide's
 /// clip at `mu` times its normal force, in a frame fixed in body a
 /// ([`Contact::e`]).
 #[derive(Clone, Debug)]
@@ -377,8 +372,8 @@ pub struct Contact {
     /// table's for the two bodies' materials, else 0
     /// (`involve_scene::Scene::contact_mu`).
     pub mu: f64,
-    /// The friction frame's direction fixed in body a, its frame (rung Y.4;
-    /// Y.0's section 6, the owner's ruling 4 (a)), then its fallback: a
+    /// The friction frame's direction fixed in body a, its frame (1.15.0:
+    /// two rows in a frame of a's, the anisotropy a known limit), then its fallback: a
     /// cylinder's or an edge's axis, then the body's x; a face's point, its
     /// face's `u` (an annulus's angle 0), then the face's normal.  The first
     /// tangent is the first made normal to the contact's normal, the
@@ -387,7 +382,7 @@ pub struct Contact {
     pub e: [V3; 2],
 }
 
-/// One compiled cable (`_compile`'s dict and what `_lay` adds).
+/// One compiled cable, and what its lay adds.
 #[derive(Clone, Debug)]
 pub struct Cable {
     /// The cable's name.
@@ -399,14 +394,14 @@ pub struct Cable {
     /// Each node's capstan mu (a via's or wrap's from the friction table;
     /// 0 at the ends).
     pub mu: Vec<f64>,
-    /// Each node's `teeth` (rung AB.4, 1.18.0, ruling 3 (a): a wrap's alone,
-    /// false elsewhere): a toothed node holds its material coordinate in
+    /// Each node's `teeth` (1.18.0: a wrap's alone, false
+    /// elsewhere): a toothed node holds its material coordinate in
     /// every pass, the cord a material point of its pulley.
     pub teeth: Vec<bool>,
-    /// The number of segments, nodes - 1 (a closed cord's, rung AB.3:
+    /// The number of segments, nodes - 1 (a closed cord's, 1.18.0:
     /// nodes, its last segment from its last node back to its first).
     pub k: usize,
-    /// Whether the route is closed on itself (rung AB.3, 1.18.0: a belt,
+    /// Whether the route is closed on itself (1.18.0: a belt,
     /// `closed: true`): every node is inner, segment j runs from node j to
     /// node `(j + 1) % n`, its geometry is
     /// [`involve_geom::route::closed_cable_geometry`]'s.
@@ -440,23 +435,23 @@ pub struct Cable {
     pub s_lay: Vec<f64>,
     /// The strains at the lay.
     pub eps0: Vec<f64>,
-    /// Each segment's nodes both on bodies fixed in the world (rung S.3),
+    /// Each segment's nodes both on bodies fixed in the world (1.3.0),
     /// so it shortens only by cord running through its nodes (but for a
     /// wrap's share of its arc, which turns with the cord beyond it).  The
     /// node rule's input (`solver::hold_row`).
     pub fixed_span: Vec<bool>,
-    /// Its twisted segment (rung J.3, 1.9.0), segment 0 of a route of two
+    /// Its twisted segment (1.9.0), segment 0 of a route of two
     /// `end` nodes; None for every other cable (a sleeve's segments are its
     /// [`Cable::sleeve`]'s, so that what reads this field reads 1.9.0's
     /// segment alone).
     pub twist: Option<SegTwist>,
-    /// Its sleeve (rung K.3, 1.10.0): a route with runners, every segment
+    /// Its sleeve (1.10.0): a route with runners, every segment
     /// twisted on the runners' guide ([`crate::runner`]); None for every
     /// other cable.
     pub sleeve: Option<crate::runner::Sleeve>,
 }
 
-/// A cord's twisted segment (rung J.3, 1.9.0; [`involve_geom::twist`]): its
+/// A cord's twisted segment (1.9.0; [`involve_geom::twist`]): its
 /// nodes and lay, the surface its fibre lies on, the pieces its polyline
 /// is drawn in over the run, and the stretch the design check allows.
 #[derive(Clone, Debug)]
@@ -470,13 +465,13 @@ pub struct SegTwist {
     /// run's point count is the lay's): [`involve_geom::twist::TwistEval::pieces`]
     /// there.  The route check samples each frame's own helix instead.
     pub pieces: usize,
-    /// The largest stretch the design check allows (rung J.4), if given.
+    /// The largest stretch the design check allows (1.9.0), if given.
     pub max_stretch: Option<f64>,
 }
 
-/// What presses on another cord's node (rung K.4, goal-v1.10.0's item 3):
-/// a twisted segment's whole pressure on its core, `T r phi^2 / P` (K.0
-/// §4), or a runner's normal force `N_k`, the half-segments' beside it.
+/// What presses on another cord's node (1.10.0):
+/// a twisted segment's whole pressure on its core, `T r phi^2 / P`, or a runner's normal force
+/// `N_k`, the half-segments' beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bearer {
     /// A cord's 1.9.0 twisted segment, its segment 0 ([`Cable::twist`]).
@@ -501,7 +496,7 @@ pub enum Bearer {
     },
 }
 
-/// A `bears_on` of the scene's, resolved (rung K.4, item 3; K.0 §7.3): the
+/// A `bears_on` of the scene's, resolved (1.10.0): the
 /// pressure of `by` bears on node `node` of cable `cable` (a `via` or a
 /// `wrap` on the bearer's body, the reader's rule), whose capstan row then
 /// holds while `T_high <= e^(mu theta) T_low + mu N`, mu its own (the
@@ -518,7 +513,7 @@ pub struct Bearing {
 }
 
 /// Every `bears_on` of the scene's cords, resolved by name to the model's
-/// indices (rung K.4): a twist's `bears_on` on a 1.9.0 twisted segment or
+/// indices (1.10.0): a twist's `bears_on` on a 1.9.0 twisted segment or
 /// a sleeve's segment, a runner's on the runner.  The reader has checked
 /// what each names (another cord's via or wrap on the same body, once a
 /// list: `bears_on_resolved`); a name the model cannot find, or a node not
@@ -591,7 +586,7 @@ fn bearings(
     Ok(out)
 }
 
-/// A runner of the model (rung K.3): its cable and node, and mu between
+/// A runner of the model (1.10.0): its cable and node, and mu between
 /// the cord's material and the runner's (the friction table's).  Its
 /// unknowns are the runner block's `2 i` (z) and `2 i + 1` (psi), i its
 /// index in [`Model::runners`].
@@ -605,7 +600,7 @@ pub struct RunnerRef {
     pub mu: f64,
 }
 
-/// A cable's sleeve from its runners (rung K.3, [`crate::runner`]): every
+/// A cable's sleeve from its runners (1.10.0, [`crate::runner`]): every
 /// runner on one `cylinder` guide of one body, every segment twisted, an
 /// `end`'s own twist cylinder the guide's, every hinge on a node's chain
 /// about the guide's axis, every runner laid on its track.  Each misuse is
@@ -629,7 +624,7 @@ fn sleeve_of(
     rz0: &mut Vec<f64>,
 ) -> Result<crate::runner::Sleeve, Error> {
     use involve_geom::twist::{Cylinder, TWIST_PARALLEL, off_axis, shares};
-    // node k's path as the reader writes it (rung AK.10): `cords[0](rope).nodes[2](Core)`
+    // node k's path as the reader writes it (1.25.0): `cords[0](rope).nodes[2](Core)`
     let node = |k: usize| {
         crate::at::element("cords", ci, &c.name)
             .key("nodes")
@@ -682,7 +677,7 @@ fn sleeve_of(
             ),
         )
     })?;
-    // every coordinate, a joint of more than one's each (rung AC.4)
+    // every coordinate, a joint of more than one's each (1.19.0)
     let nq = tree.frames().iter().map(|f| f.joint.n()).sum();
     let poses = tree.at(&vec![0.0; nq]).poses;
     let u = poses[gb].dir(surface.axis);
@@ -821,7 +816,7 @@ fn sleeve_of(
     })
 }
 
-/// One compiled coupling (rung U.3, 1.12.0's item 1; `involve_scene::tendons::TendonCoupling`):
+/// One compiled coupling (1.12.0; `involve_scene::tendons::TendonCoupling`):
 /// a ratio between body a's and body b's joint coordinates, `q_b - rho q_a -
 /// lay = d` with d held within `[-beta, beta]` by a multiplier, the
 /// force or torque on b (the reaction `-rho` times it on a).  The step's
@@ -839,13 +834,13 @@ pub struct Coupling {
     /// pitch radii and the pose (the model's `coupling_ratio`).
     pub rho: f64,
     /// Half the backlash (rad, or m on a slide b): the band's half width,
-    /// centred at the lay (the owner's ruling 3 (a)).
+    /// centred at the lay (1.12.0).
     pub beta: f64,
     /// `q_b - rho q_a` at the lay, the band's centre (set by the solver at
     /// t = 0, from each given coordinate's table there).
     pub lay: f64,
-    /// The loss's bound per transmitted force, c = 1 / eta - 1 (rung U.4,
-    /// U.0's section 5): 0 for an ideal mesh (no loss row), else the step's
+    /// The loss's bound per transmitted force, c = 1 / eta - 1 (1.12.0): 0
+    /// for an ideal mesh (no loss row), else the step's
     /// loss row bounds its friction by c |rho lc| on a's coordinate.
     pub loss: f64,
 }
@@ -855,8 +850,8 @@ pub struct Coupling {
 /// reading, below): `hinge` the pinion's frame, `slide` the rack's, `r`
 /// the pinion's pitch radius.  The pose's misfit, for the caller's refusal
 /// by name, when the rack's axis is not across the pinion's or its pitch
-/// line does not lie `r` from the pinion's axis within `MESH_FIT` (rung
-/// U.3, either end of the coupling the pinion).
+/// line does not lie `r` from the pinion's axis within `MESH_FIT`
+/// (1.12.0, either end of the coupling the pinion).
 fn rack(hinge: &Frame, slide: &Frame, r: f64) -> Result<f64, String> {
     use involve_geom::consts::MESH_FIT;
     use involve_geom::num::{cross, norm};
@@ -879,7 +874,7 @@ fn rack(hinge: &Frame, slide: &Frame, r: f64) -> Result<f64, String> {
 }
 
 /// A coupling's rho from the scene's ratio or pitch radii and the pose
-/// (rung U.3; U.0's section 8, the owner's ruling 2 (a)): a `ratio` as
+/// (1.12.0: the ratio derived from the radii where `ratio` is left out): a `ratio` as
 /// written; two hinges on parallel axes, `-(r_a / r_b) sign(u_a . u_b)`
 /// meshing outside each other at a centre distance `r_a + r_b`, `+(r_a /
 /// r_b) sign(u_a . u_b)` inside at `|r_b - r_a|`; a hinge a and a slide b
@@ -902,7 +897,7 @@ fn coupling_ratio(
     use involve_geom::consts::MESH_FIT;
     use involve_geom::num::{norm, scale};
     use involve_scene::tendons::CouplingRatio;
-    // the field refused is the pitch radius the pose does not fit (rung AK.10), `pitch_radius_a`
+    // the field refused is the pitch radius the pose does not fit (1.25.0), `pitch_radius_a`
     // where both are given; the adjustment the pose's or the radius's, or a `ratio` instead
     let field = match c.ratio {
         CouplingRatio::Radii {
@@ -929,9 +924,9 @@ fn coupling_ratio(
     let fits = |x: f64, r: f64| (x - r).abs() <= MESH_FIT * r;
     match c.ratio {
         CouplingRatio::Given(r) => Ok(r),
-        // a rack either way round (U.2's reader takes both, `pitch_radius_a`
-        // on a hinge a or `pitch_radius_b` on a hinge b; attempt 1's
-        // verifier found the slide-first form refused here): the slide's
+        // a rack either way round (1.12.0's reader takes both, `pitch_radius_a`
+        // on a hinge a or `pitch_radius_b` on a hinge b; the slide-first form
+        // was once found refused here): the slide's
         // metres a radian of the hinge is the same s r from the same pose,
         // so a hinge a gives rho = s r_a (m / rad) and a hinge b its inverse
         // 1 / (s r_b) (rad / m), the one mechanism written from either end
@@ -974,10 +969,10 @@ fn coupling_ratio(
     }
 }
 
-/// The scene's couplings compiled (rung U.3).  The step's row holds the
-/// ratio and the band (U.3's item 1), and since rung U.4 a coupling of
-/// efficiency eta < 1 runs with its loss row (`Coupling::loss`, c = 1 / eta
-/// - 1; [`crate::solver`]'s module doc), where U.3 refused it by name.
+/// The scene's couplings compiled (1.12.0).  The step's row holds the
+/// ratio and the band, and a coupling of efficiency eta < 1 runs with its
+/// loss row (`Coupling::loss`, c = 1 / eta - 1; [`crate::solver`]'s module
+/// doc), refused by name until the step had that row.
 fn couplings(
     td: &involve_scene::tendons::Tendons,
     bodies: &[Body],
@@ -1040,12 +1035,12 @@ fn couplings(
         .collect()
 }
 
-/// A spring on a body's joint (rung X.4, 1.14.0's item 2; the scene's
+/// A spring on a body's joint (1.14.0; the scene's
 /// [`involve_scene::tendons::TendonJointSpring`]): on the body's own
 /// coordinate q (rad on a hinge or a driven hinge, m on a slide or a screw,
 /// relative to its parent in a chain, which is what the coordinate is), its
 /// moment or force is `M = k (q - q0) + c dq/dt`, positive wound past its rest
-/// toward +q, and the joint feels -M (X.0-derive section e; `MuJoCo`'s joint
+/// toward +q, and the joint feels -M (`MuJoCo`'s joint
 /// `stiffness`, `springref` and `damping`).  `dq/dt` is the coordinate's change
 /// over the step, as the point spring's length's is ([`crate::solver`]'s
 /// evaluation), so its stiffness at the step is k + c / h; its stored energy
@@ -1068,12 +1063,12 @@ pub struct JointSpring {
     /// spring's force at the lay is its preload); 0 on a pure damper (k = 0),
     /// where it is never read.
     pub q0: f64,
-    /// A screw's (rung X.3): its force is along the axis, so the thread's
-    /// normal force takes it as an axial force (X.0-derive section e).
+    /// A screw's (1.14.0): its force is along the axis, so the thread's
+    /// normal force takes it as an axial force.
     pub axial: bool,
 }
 
-/// The joint springs of the scene (rung X.4), in the order `Tendons` holds
+/// The joint springs of the scene (1.14.0), in the order `Tendons` holds
 /// them: each one's body by index and its rest resolved.  The reader has
 /// held its body to one with a joint coordinate, so a missing coordinate is
 /// refused here by name, never met.
@@ -1120,14 +1115,13 @@ fn joint_springs(
         .collect()
 }
 
-/// A screw's friction row from its `joints[]` entry (rung X.3,
-/// 1.14.0's item 1), or None where it has neither a mu nor a drag: its `mu`
-/// (given, or the friction table's between the screw and the fixed body
-/// its entry names as its nut) over cos(`flank_angle`) (ruling 2 (a)), on
+/// A screw's friction row from its `joints[]` entry (1.14.0), or None where it has neither a mu
+/// nor a drag: its `mu` (given, or the friction table's between the screw and the fixed body
+/// its entry names as its nut) over cos(`flank_angle`), on
 /// the thread's mean `radius` (required with a mu, as the reader requires
 /// it), and its `drag` a constant bound in N on the travel, as a slide's.
 /// Refused by name: a nut that moves (the row reads the screw's own rate),
-/// and a thread outside its Painleve bound (X.0-derive section d.5): with
+/// and a thread outside its Painleve bound: with
 /// rho = I / (m r^2) the slip is unique only while `mu_eff` tan(lambda) |1 -
 /// rho| < tan(lambda)^2 + rho; outside it (a self-locking screw with too
 /// little inertia about its axis) the box has two slips and the step's
@@ -1232,9 +1226,9 @@ fn axial_inertia(frame: &Frame, mass: f64, com: V3, inertia: &M3) -> f64 {
     dot(ia, a) + mass * (dot(d, d) - dot(a, d) * dot(a, d))
 }
 
-/// A joint of more than one coordinate's frame with its point and its second axis (rung AC.4;
-/// AC.0-derive section 4): a ball's and a universal's `point` (a ball's at its `position`
-/// where the scene gives none, as a hinge turns about its position), a free body's centre of
+/// A joint of more than one coordinate's frame with its point and its second axis (1.19.0):
+/// a ball's and a universal's `point` (a ball's at its `position` where the scene gives
+/// none, as a hinge turns about its position), a free body's centre of
 /// mass at the scene's pose, `position + R0 com` (its travel is its centre of mass's, so its
 /// 6 x 6 block is `diag(m I, Iw)`), and a universal's `axis_b`.  Every other kind's frame as
 /// it was made (a cylindrical's point is its position, on its axis).
@@ -1270,7 +1264,7 @@ fn spatial_frame(i: usize, frame: Frame, b: &involve_scene::Body, com: V3) -> Re
     })
 }
 
-/// A body's own inertia about each of its coordinates at the scene's pose (rung AC.4): for a
+/// A body's own inertia about each of its coordinates at the scene's pose (1.19.0): for a
 /// joint of more than one coordinate, coordinate k's `mass |col_k(c)|^2 + spin_k . Iw spin_k`,
 /// `col_k` and `spin_k` its columns ([`involve_geom::chain::Kin::coord_col`] and `coord_spin`)
 /// on the world at q = 0, c its centre of mass and `Iw` its inertia in the world: the diagonal
@@ -1301,7 +1295,7 @@ fn own_masses(b: &Body) -> Vec<f64> {
 }
 
 /// The refusal of a `joints[]` entry's `damping` (entry `ji`, value c) on body b, which
-/// is not a ball (rung AC.4; a model built other than by the reader, which refuses it first).
+/// is not a ball (1.19.0; a model built other than by the reader, which refuses it first).
 fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
     crate::refuse(
         crate::at::element("joints", ji, &b.name).key("damping"),
@@ -1314,8 +1308,7 @@ fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
 
 /// A joint of more than one coordinate's friction rows from its `joints[]` entry `j`
 /// (entry `ji`) on body b, `parent` its `bodies[].parent` and `named` the entry's `parent`
-/// (rung AC.6, 1.19.0's friction on these joints; the owner's ruling 2 (a), AC.0's derivation
-/// section 9): one row on each coordinate the joint's friction bears on, each reading the
+/// (1.19.0): one row on each coordinate the joint's friction bears on, each reading the
 /// joint's reaction of the last accepted step ([`Fric::reacts`]), as a chained hinge's or
 /// slide's has since 1.17.0 (such a body is in a chain, `Tree::in_chain`, and its model
 /// reacting):
@@ -1323,7 +1316,7 @@ fn not_a_balls_damping(ji: usize, b: &Body, c: f64) -> Error {
 /// - a ball: a row on each of `rx`, `ry`, `rz` (its angular velocity in its parent's frame),
 ///   each bounded by `drag + mu pin_radius |F|`, F its reaction force, all of which bears
 ///   (a ball has no free direction of force): the moment bound on its reaction, in the box
-///   law the contacts took (Y.0's ruling 4 (a)), which overstates the disc's by up to
+///   law the contacts took (1.15.0), which overstates the disc's by up to
 ///   sqrt(3) on a turn diagonal to the rows; its `mu` needs its `pin_radius` (its ball's
 ///   radius), and a `radius` (a thrust bearing's) is refused, a ball having no axis;
 /// - a cylindrical joint: the slide's row on its travel, `mu` times the reaction across its
@@ -1413,7 +1406,7 @@ fn multi_fric(
 }
 
 /// The refusal of field `field` of `joints[ji]` on body b, a joint of more than one
-/// coordinate (rung AC.6, [`multi_fric`]'s words): what was `expected`, and the body's kind.
+/// coordinate (1.19.0, [`multi_fric`]'s words): what was `expected`, and the body's kind.
 fn multi_refusal(ji: usize, b: &Body, field: &str, expected: &str, adjust: &str) -> Error {
     crate::refuse(
         crate::at::element("joints", ji, &b.name).key(field),
@@ -1423,7 +1416,7 @@ fn multi_refusal(ji: usize, b: &Body, field: &str, expected: &str, adjust: &str)
     )
 }
 
-/// The fields a joint of more than one coordinate's entry may not give (rung AC.6,
+/// The fields a joint of more than one coordinate's entry may not give (1.19.0,
 /// [`multi_fric`]'s list): any friction field on a free body; a `flank_angle`, a `noback`, a
 /// `duty_cap` or a `pin` on a ball, a cylindrical joint or a universal; a ball's `radius`; a
 /// cylindrical's `drag`; a drag below 0 (the reader's refusal, held for a model built some
@@ -1506,7 +1499,7 @@ fn multi_fric_fields(
 }
 
 /// The first field of a `joints[]` entry that a joint of more than one coordinate
-/// would read as friction or a joint law (rung AC.4): `mu`, `drag`, `radius`, `flank_angle`,
+/// would read as friction or a joint law (1.19.0): `mu`, `drag`, `radius`, `flank_angle`,
 /// `noback`, `duty_cap`, `pin_radius`, `pin`; None for an entry that gives none of them.
 fn multi_friction_field(j: &involve_scene::tendons::TendonJoint) -> Option<&'static str> {
     [
@@ -1524,7 +1517,7 @@ fn multi_friction_field(j: &involve_scene::tendons::TendonJoint) -> Option<&'sta
     .map(|(f, _)| f)
 }
 
-/// A screw's joint from its body (rung X.3): its turn per metre of
+/// A screw's joint from its body (1.14.0): its turn per metre of
 /// travel, s 2 pi / p.  The reader requires a screw's `pitch` (> 0, finite)
 /// and `hand`; a scene built otherwise is refused here by the field's name
 /// rather than run with a guessed thread.
@@ -1546,9 +1539,9 @@ fn screw_joint(i: usize, b: &involve_scene::Body) -> Result<Joint, Error> {
     )))
 }
 
-/// An angle range's frame and extent (`guides._frame` and `guides._span`):
-/// the unit axis, angle 0 along `reference` made perpendicular to it (else
-/// the default, `pose::perp`, the rule `guides.default_ref` has), and the
+/// An angle range's frame and extent: the unit axis, angle 0 along
+/// `reference` made perpendicular to it (else the default, `pose::perp`,
+/// the guides' default reference), and the
 /// range's width at most a turn.
 fn arc_of(
     at: &Path,
@@ -1577,15 +1570,12 @@ fn arc_of(
     ))
 }
 
-/// The scene's laws compiled for the step (rung Z.3, 1.16.0; goal-v1.16.0's
-/// item 1): each its two bodies' coordinates and its table
-/// ([`crate::law::Law`]), the spline's moments solved once.  Rung Z.2 refused
-/// every law here until the step had its rows; rung Z.3 refused friction
-/// at a law (its `mu`, or the friction table's at its `point`:
-/// `Scene::law_mu`) by name at its `.mu` until the step had the friction
-/// row, which rung Z.4 adds: each law now carries its `mu` and `point`.
+/// The scene's laws compiled for the step (1.16.0): each its two bodies'
+/// coordinates and its table ([`crate::law::Law`]), the spline's moments
+/// solved once, and its friction (its `mu`, or the friction table's at its
+/// `point`: `Scene::law_mu`): each law carries its `mu` and `point`.
 ///
-/// Rung Z.4's start check (Z.0 section 4): a law with friction needs a
+/// The start check (1.16.0): a law with friction needs a
 /// contact normal at its point, which exists only where b's motion there,
 /// `e = dp/dq_b`, and a's material motion there, u, are not parallel (`|e x
 /// u|` the denominator of `kappa`, the normal force per unit of the law's
@@ -1596,7 +1586,7 @@ fn arc_of(
 /// reader's refusals take.
 #[expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols (Z.0-derive section 4): a, b, p, x, e, u"
+    reason = "the derivation's symbols: a, b, p, x, e, u"
 )]
 fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
     let Some(td) = sc.tendons.as_ref() else {
@@ -1637,7 +1627,7 @@ fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
             if let (Some(p), true) = (law.point, law.mu > 0.0) {
                 let (ba, bb) = (&bodies[law.bodies.0], &bodies[law.bodies.1]);
                 // the scene's pose: each frame at q = 0, the point carried by b's
-                // every coordinate's, a joint of more than one's each (rung AC.4)
+                // every coordinate's, a joint of more than one's each (1.19.0)
                 let nq = bodies.iter().map(|b| b.frame.coords.end).max().unwrap_or(0);
                 let x = bb.frame.pose(&vec![0.0; nq]).point(p);
                 let (e, u) = (bb.frame.jac_col(x), ba.frame.jac_col(x));
@@ -1662,7 +1652,7 @@ fn laws(sc: &Scene, bodies: &[Body]) -> Result<Vec<crate::law::Law>, Error> {
 }
 
 /// The least `|e x u| / (|e| |u|)` a law with friction may have at its
-/// point at the scene's pose (rung Z.4): the sine of the angle between
+/// point at the scene's pose (1.16.0): the sine of the angle between
 /// b's motion there and a's.  At 1e-6 the normal force per unit of the
 /// law's multiplier, `kappa = |f' e - u| / |e x u|`, is already 1e6 times
 /// the table's: a contact whose friction bound would be that large has no
@@ -1674,8 +1664,7 @@ pub const LAW_NORMAL_LEAST: f64 = 1e-6;
 /// the names, the kinds, the bore's full turn and parallel axes and its
 /// clearance (`involve_scene::validate`); a guide that is still not one
 /// of the pair's (a scene built in code) is refused by name here.  Its
-/// friction coefficient is the contact's, else the table's (rung Y.4: Y.3
-/// refused any above 0 until the friction rows were in the step), and its
+/// friction coefficient is the contact's, else the table's (1.15.0), and its
 /// friction frame's body-a directions ([`Contact::e`]).
 #[expect(
     clippy::many_single_char_names,
@@ -1723,12 +1712,12 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
             ),
         ));
     };
-    // each guide's path as the reader writes it (rung AK.10)
+    // each guide's path as the reader writes it (1.25.0)
     let (at_a, at_b) = (
         crate::at::guide(sc, a, &c.guide_a),
         crate::at::guide(sc, b, &c.guide_b),
     );
-    // the friction coefficient (rung Y.4): the contact's own, else the table's for the two
+    // the friction coefficient (1.15.0): the contact's own, else the table's for the two
     // bodies' materials, else 0 (the reader has bounded it)
     let mu = sc.contact_mu(c);
     let x_axis = [1.0, 0.0, 0.0];
@@ -1913,14 +1902,14 @@ fn contact_of(sc: &Scene, i: usize, bi: &HashMap<&str, usize>) -> Result<Contact
 }
 
 /// A cylinder in a bore keeps its axis along the bore's however the two
-/// bodies move (rung Y.3, attempt 3; its verifier's defect 1 of attempt 2).
-/// The bore's gap (Y.0 §5.3, `involve_geom::contact`'s `in_bore`) reads
+/// bodies move (1.15.0).
+/// The bore's gap (`involve_geom::contact`'s `in_bore`) reads
 /// the axes' offset alone and holds only while they stay parallel; the
 /// reader checks them parallel at the scene's pose (`AXES_PARALLEL`), but
 /// a hinge (or a screw, which turns as it travels) on either body's chain
 /// about another axis would tilt the pin as it turns, and the gap would
 /// read the offset of two crossing axes while the pin's rim went through
-/// the wall: Y.0's edge in a bore, not one of the four pairs.  So every
+/// the wall: an edge in a bore, not one of the four pairs.  So every
 /// turning joint on both chains must turn about the pin's own line, within
 /// `TWIST_PARALLEL` (1e-6 rad, a scene's seven digits on two axes written
 /// the same, as the twisted segment's hinges are held), or the contact is
@@ -1969,11 +1958,11 @@ fn pin_stays_parallel(i: usize, c: &Contact, bodies: &[Body], tree: &Tree) -> Re
     Ok(())
 }
 
-/// A cable's twisted segment from its first node's `twist` (rung J.3): the
+/// A cable's twisted segment from its first node's `twist` (1.9.0): the
 /// surface from its `point`, `axis` and `radius`, n0 from its `turns`, and
 /// each node's chain's hinges with their share of the turn about the axis
 /// in the world.  A hinge on either chain about another axis is refused by
-/// name (the owner's ruling 1 of 2026-11-25): its turn would carry the
+/// name (decided in 1.9.0): its turn would carry the
 /// twist's axis round, and the angle would depend on the path taken.
 fn twisted(
     ci: usize,
@@ -1983,7 +1972,7 @@ fn twisted(
     bodies: &[Body],
     tree: &Tree,
 ) -> Result<SegTwist, Error> {
-    // the first node's twist, as the reader writes its path (rung AK.10)
+    // the first node's twist, as the reader writes its path (1.25.0)
     let node = |k: usize| {
         crate::at::element("cords", ci, &c.name)
             .key("nodes")
@@ -2047,7 +2036,7 @@ fn twisted(
 
 impl Cable {
     /// Each node with an unknown material coordinate, in the order of
-    /// `sidx` (rung AB.4, 1.18.0; AB.0-derive's section 5): (node k, the
+    /// `sidx` (1.18.0): (node k, the
     /// segment before it, the segment after it, its slot in `sidx`).  An
     /// open cord's inner nodes 1..K, `(k, k - 1, k, k - 1)`, the integers
     /// and the order every node loop read before; a closed cord's every
@@ -2075,7 +2064,7 @@ impl Cable {
     }
 }
 
-/// One compiled spring (rung E.2, 1.6.0; `involve_scene::tendons::TendonSpring`):
+/// One compiled spring (1.6.0; `involve_scene::tendons::TendonSpring`):
 /// a linear spring with a damper between a point of body `a` and a point of
 /// body `b`, or the world's point `pb` when there is no `b`.  Its force
 /// along the line between them is `P = k (L - L0) + c dL/dt`, positive
@@ -2086,7 +2075,7 @@ impl Cable {
 pub struct Spring {
     /// The scene's name.
     pub name: String,
-    /// Its path in the scene as the reader writes it, `springs[i](name)` (rung AK.10: the
+    /// Its path in the scene as the reader writes it, `springs[i](name)` (1.25.0: the
     /// lay's refusals name it).
     pub at: String,
     /// The first end's body (its index).
@@ -2106,22 +2095,22 @@ pub struct Spring {
     /// The rest length L0 (m), set at the lay.
     pub l0: f64,
     /// Its travel's shortest and longest lengths (m), as the scene gives
-    /// them (rung E.3): judged by the design check and the run's
+    /// them (1.6.0): judged by the design check and the run's
     /// `spring_travel` monitor, never by the step.
     pub travel: (Option<f64>, Option<f64>),
 }
 
 /// A magnet's pull against its gap g = L, the distance between its two
-/// points (rung AD.3, 1.20.0; the owner's rulings 2 (a) and 4 (a);
-/// AD.0-derive's section 3.1): its force F(g) >= 0 (a pull, the spring's
-/// sign: positive draws the two points together), its slope dF/dg, and its
-/// potential U(g) with dU/dg = F, so the energy record's `elastic` holds
-/// the magnet's energy as a state function (ruling 5 (a)).
+/// points (1.20.0: a closed form, or a table whose last force is 0): its
+/// force F(g) >= 0 (a pull, the spring's sign: positive draws the two
+/// points together), its slope dF/dg, and its potential U(g) with dU/dg =
+/// F, so the energy record's `elastic` holds the magnet's energy as a
+/// state function.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Magnet {
     /// F = F0 (g0 / (g0 + g))^2, U = F0 g0 g / (g0 + g): a pot magnet's
     /// datasheet fit, F0 the pull at no gap and g0 the gap at which it falls
-    /// to a quarter (AD.0's reading R1).
+    /// to a quarter (F0 is F(0), not the pull at g0; 1.20.0).
     Closed {
         /// F(0) (N).
         f0: f64,
@@ -2134,7 +2123,7 @@ pub enum Magnet {
     /// summed piece by piece as the trapezoid each straight piece is
     /// exactly: `u[i + 1] = u[i] + (g[i+1] - g[i]) (F[i] + F[i+1]) / 2`.
     Table {
-        /// The rows, as the scene gives them (validated: AD.2).
+        /// The rows, as the scene gives them (validated: 1.20.0).
         rows: Vec<[f64; 2]>,
         /// The potential at each row's gap (J).
         u: Vec<f64>,
@@ -2165,7 +2154,7 @@ impl Magnet {
         }
     }
 
-    /// Its pull at no gap, F(0) (N): `magnet_release`'s scale (ruling 6 (a)).
+    /// Its pull at no gap, F(0) (N): `magnet_release`'s scale (it fires at half of it).
     #[must_use]
     pub fn f0(&self) -> f64 {
         match self {
@@ -2206,21 +2195,19 @@ impl Magnet {
     }
 }
 
-/// A force law's law in the step (rung AD.3, 1.20.0; the bumper rung
-/// AD.4's): each kind's law of the line's length L and its rate.
+/// A force law's law in the step (1.20.0): each kind's law of the line's length L and its rate.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PairLaw {
     /// A magnet: P = F(L), a pull ([`Magnet`]).
     Magnet(Magnet),
-    /// A dashpot: P = c dL/dt (AD.0-derive's section 3.2), c (N s/m) > 0,
-    /// no stiffness (ruling 3 (a)).
+    /// A dashpot: P = c dL/dt, c (N s/m) > 0, no stiffness (a kind of its
+    /// own, not a spring's damper).
     Damper {
         /// Its coefficient c (N s/m).
         c: f64,
     },
-    /// A bumper (rung AD.4; AD.0-derive's section 3.3): the spring's law k
-    /// (L - L0) + c dL/dt gated on compression, L < L0, and clamped at 0 so
-    /// it never pulls (the owner's ruling 7 (a)), 0 at L >= L0.  One-sided
+    /// A bumper (1.20.0): the spring's law k (L - L0) + c dL/dt gated on
+    /// compression, L < L0, and clamped at 0 so it never pulls, 0 at L >= L0.  One-sided
     /// in force, not a constraint: no multiplier.
     Bumper {
         /// Its stiffness k (N/m), > 0.
@@ -2235,7 +2222,7 @@ pub enum PairLaw {
     },
 }
 
-/// One compiled force law (rung AD.3, 1.20.0; `involve_scene::tendons::TendonForce`):
+/// One compiled force law (1.20.0; `involve_scene::tendons::TendonForce`):
 /// a force along the line between a point of body `a` and a point of body
 /// `b` (or the world's point `pb` without one), as a [`Spring`]'s is, its
 /// value P a law of the line's length L and its rate, P > 0 a pull.
@@ -2243,7 +2230,7 @@ pub enum PairLaw {
 pub struct PairForce {
     /// The scene's name.
     pub name: String,
-    /// Its path in the scene as the reader writes it, `forces[i](name)` (rung AK.10: the
+    /// Its path in the scene as the reader writes it, `forces[i](name)` (1.25.0: the
     /// lay's refusals name it).
     pub at: String,
     /// The first end's body (its index).
@@ -2258,16 +2245,16 @@ pub struct PairForce {
     pub law: PairLaw,
 }
 
-/// The scene's model, as `TendonSolver.__init__` builds it before the lay.
+/// The scene's model, as built before the lay.
 #[derive(Clone, Debug)]
 pub struct Model {
     /// Every body of the scene, in its order.
     pub bodies: Vec<Body>,
-    /// Their frames and parents (the geometry's input; rung M.4b's serial
+    /// Their frames and parents (the geometry's input; 1.2.0's serial
     /// joints), in the same order.
     pub tree: Tree,
     /// Each coordinate's body, in coordinate order: a moving body's index once for each of its
-    /// joint's coordinates (rung AC.4: a ball's three times, contiguous from its `dof`; a
+    /// joint's coordinates (1.19.0: a ball's three times, contiguous from its `dof`; a
     /// body of one coordinate once, as before).
     pub dofs: Vec<usize>,
     /// The generalized masses, one a coordinate: a body's own, about its
@@ -2275,13 +2262,13 @@ pub struct Model {
     /// a stop's or a friction row's compliance is set by; its momentum
     /// row reads the chain's, [`Model::coupled`]).
     pub m: Vec<f64>,
-    /// Whether each coordinate's body is in a chain (rung M.4b): its
+    /// Whether each coordinate's body is in a chain (1.2.0): its
     /// momentum row is the chain's (`Solver`'s Kane rows), not `m dv / h`.
     pub coupled: Vec<bool>,
-    /// Each ball's viscous damping on its turn relative to its parent (rung AC.4): its turn's
+    /// Each ball's viscous damping on its turn relative to its parent (1.19.0): its turn's
     /// first coordinate and c (N m s/rad), a torque `-c w`, from its `joints[]`
-    /// entry's `damping` (Q.7's proposal, the conical pendulum's; read since the owner's
-    /// ruling 1 of 2026-12-07).  Empty for a scene without one, whose step is as before.
+    /// entry's `damping` (the conical pendulum's, proposed in 1.11.0; read since 1.19.0).
+    /// Empty for a scene without one, whose step is as before.
     pub turn_damping: Vec<(usize, f64)>,
     /// Gravity (m/s^2, world).
     pub g: V3,
@@ -2294,7 +2281,7 @@ pub struct Model {
     /// Each coordinate's motor, if any.
     pub motor: Vec<Option<Motor>>,
     /// Each coordinate's no-back, if any: 0 holds both ways while the
-    /// motor's duty is 0; +1 / -1 (rung 5.2, one-way) the way the joint
+    /// motor's duty is 0; +1 / -1 (one-way) the way the joint
     /// may still turn then.
     pub noback: Vec<Option<i8>>,
     /// Each coordinate's duty cap by angle, if any.
@@ -2303,50 +2290,50 @@ pub struct Model {
     pub fric: Vec<Fric>,
     /// The stops.
     pub stops: Vec<Stop>,
-    /// The contacts (rung Y.3), in the scene's order: each one unknown of
+    /// The contacts (1.15.0), in the scene's order: each one unknown of
     /// the step's contact block, after the loop block; empty for a scene
     /// without one, whose step is as before.
     pub contacts: Vec<Contact>,
     /// The cables.
     pub cables: Vec<Cable>,
-    /// The springs (rung E.2), in the scene's order.
+    /// The springs (1.6.0), in the scene's order.
     pub springs: Vec<Spring>,
-    /// The force laws (rung AD.3, 1.20.0: the magnets and dampers), in the
+    /// The force laws (1.20.0: the magnets and dampers), in the
     /// scene's order: empty for a scene without one, whose step is as
     /// before.
     pub forces: Vec<PairForce>,
-    /// The springs on a joint (rung X.4), in the scene's order: empty for
+    /// The springs on a joint (1.14.0), in the scene's order: empty for
     /// a scene without one, whose step is as before.
     pub joint_springs: Vec<JointSpring>,
-    /// The couplings (rung U.3), in the scene's order: each one unknown of
+    /// The couplings (1.12.0), in the scene's order: each one unknown of
     /// the step's coupling block, after the runner block; empty for a
     /// scene without one, whose step is as before.
     pub couplings: Vec<Coupling>,
-    /// The laws between two joint coordinates (rung Z.3), in the scene's
+    /// The laws between two joint coordinates (1.16.0), in the scene's
     /// order: each two unknowns of the step's law block, the last block,
     /// after the contacts'; empty for a scene without one, whose step is as
     /// before.
     pub laws: Vec<crate::law::Law>,
-    /// The pins and slots (rung W.3, goal-v1.13.0's item 1), pins first,
+    /// The pins and slots (1.13.0), pins first,
     /// each in the scene's order: a pin two unknowns of the step's loop
     /// block, a slot one, after the loss block; empty for a scene without
     /// one, whose step is as before ([`crate::loops`]).
     pub loops: Vec<crate::loops::Loop>,
-    /// The couplings with a loss (rung U.4: c > 0, an efficiency under 1),
+    /// The couplings with a loss (1.12.0: c > 0, an efficiency under 1),
     /// their indices in `couplings`, in order: each one unknown of the
     /// step's loss block, after the coupling block; empty where every mesh
-    /// is ideal, whose step is U.3's to the bit.
+    /// is ideal, whose step is 1.12.0's to the bit.
     pub lossy: Vec<usize>,
     /// The number of inner nodes (the material coordinates the step solves).
     pub ns: usize,
-    /// The runners (rung K.3), cable after cable: each has two unknowns of
+    /// The runners (1.10.0), cable after cable: each has two unknowns of
     /// the step's runner block, its z and its psi; empty for a scene
     /// without one, whose step is as before.
     pub runners: Vec<RunnerRef>,
     /// The runner block at the lay: each runner's laid z (its point
     /// projected on its guide's axis) and psi 0.
     pub rz0: Vec<f64>,
-    /// The `bears_on` of the scene's cords, resolved (rung K.4): each
+    /// The `bears_on` of the scene's cords, resolved (1.10.0): each
     /// adds its bearer's pressure to a node's holding bound; empty for a
     /// scene without one, whose step is as before.
     pub bears: Vec<Bearing>,
@@ -2359,7 +2346,7 @@ pub struct Model {
     pub newton_tol: f64,
     /// Newton iterations before a step is halved.
     pub newton_max: usize,
-    /// The rigid verdict (rung AI.3, `solver.strict`): the
+    /// The rigid verdict (1.24.0, `solver.strict`): the
     /// regularized fallback is not tried, and a step whose rigid solve and
     /// rescue fail at the halving's floor stops the run, the message naming
     /// the setting and the fallback.  False (the default) where the scene
@@ -2367,14 +2354,13 @@ pub struct Model {
     pub strict: bool,
     /// The scene's file, as given (tendon.npz's meta).
     pub scene_path: Option<String>,
-    /// Whether each body's `joints[]` entry declares a pin (rung
-    /// AA.3, 1.17.0: a `pin_radius` or a `pin`, read since rung AA.2), by
-    /// body index: with a chain, what makes a run compute and write its
-    /// joints' reactions ([`Model::reacting`], the owner's ruling 5 (a)).
+    /// Whether each body's `joints[]` entry declares a pin (1.17.0: a
+    /// `pin_radius` or a `pin`), by body index: with a chain, what makes a
+    /// run compute and write its joints' reactions ([`Model::reacting`]).
     pub pinned: Vec<bool>,
 }
 
-/// An external load as arrays (`TendonSolver._load`'s table).
+/// An external load as arrays: its force table.
 #[derive(Clone, Debug)]
 pub struct LoadTable {
     /// The loaded body.
@@ -2388,18 +2374,18 @@ pub struct LoadTable {
 }
 
 impl LoadTable {
-    /// The force at time t (`_load`).
+    /// The force at time t.
     #[must_use]
     pub fn at(&self, t: f64) -> V3 {
         std::array::from_fn(|k| crate::interp::interp(t, &self.t, &self.f[k]))
     }
 }
 
-/// `v` made unit, or the field at `at` refused (rung AK.10: its path and an adjustment; before,
+/// `v` made unit, or the field at `at` refused (1.25.0: its path and an adjustment; before,
 /// "a zero direction" alone).  A `reference` or a face's `u` is made perpendicular to its axis
 /// or normal first, so one along it is zero here too, and the words say so.
-/// Stop `i` of `sc` refused: its two faces do not face each other at the scene's pose (rung
-/// AF.7's words, rung AK.10's path and adjustment), the one refusal the model and the start
+/// Stop `i` of `sc` refused: its two faces do not face each other at the scene's pose (the
+/// words of 1.21.1, the path and adjustment of 1.25.0), the one refusal the model and the start
 /// check (`involve_monitors::check::stops_opposed`, which meets it first) both make.
 #[must_use]
 pub fn stop_not_opposed(sc: &Scene, i: usize) -> involve_scene::SceneError {
@@ -2454,18 +2440,18 @@ fn unit_or(v: V3, at: &Path) -> Result<V3, Error> {
 }
 
 impl Model {
-    /// The model of `sc` (`TendonSolver.__init__` up to the lay), at the
+    /// The model of `sc` (everything up to the lay), at the
     /// step `step` if given (else the scene's settings, else `STEP`).
     ///
     /// # Errors
     ///
     /// A scene the tendon model cannot be built from (the error names the cable, node or body);
-    /// a closed cord's lay's own refusals (rung AB.3: a tilted pulley, a crossed belt, a
+    /// a closed cord's lay's own refusals (1.18.0: a tilted pulley, a crossed belt, a
     /// pretension per segment not one a segment), each by name.
-    /// Since rung AB.4 (1.18.0) a closed cord and a toothed wrap are built and stepped.
+    /// Since 1.18.0 a closed cord and a toothed wrap are built and stepped.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
-        reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+        reason = "a negated comparison fails NaN too, so a NaN value is refused"
     )]
     #[expect(
         clippy::many_single_char_names,
@@ -2473,7 +2459,7 @@ impl Model {
     )]
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure in the order of the original it ports; split, its parts would pass most of its locals between them"
+        reason = "one procedure in the order the scene's parts are compiled; split, its parts would pass most of its locals between them"
     )]
     #[expect(
         clippy::cast_sign_loss,
@@ -2485,9 +2471,9 @@ impl Model {
     )]
     pub fn new(sc: &Scene, step: Option<f64>) -> Result<Model, Error> {
         let td = sc.tendons.as_ref().ok_or_else(|| {
-            // every scene of version 19 has the model's lists (its `cords` may be empty, rung
-            // AN.4); a scene of the particle solver's, a version before 19 read for a run's
-            // record (`Scene::load`), has none (rung AN.7: said in version 19's words)
+            // every scene of version 19 has the model's lists (its `cords` may be empty,
+            // 2.0.0); a scene of the particle solver's, a version before 19 read for a run's
+            // record (`Scene::load`), has none (2.0.0: said in version 19's words)
             crate::refuse(
                 Path::root().key("cords"),
                 "nothing: the scene is one of the particle solver's (a version before 19)",
@@ -2521,10 +2507,10 @@ impl Model {
                 Kind::Slide => Joint::Slide,
                 Kind::Hinge | Kind::Driven => Joint::Hinge,
                 Kind::Fixed => Joint::Fixed,
-                // its travel the coordinate, its turn following by its pitch and hand (rung X.3)
+                // its travel the coordinate, its turn following by its pitch and hand (1.14.0)
                 Kind::Screw => screw_joint(i, b)?,
-                // the joints of more than one coordinate (rung AC.4, 1.19.0's item 1: refused
-                // by kind from rung AC.2 until the step had their coordinates)
+                // the joints of more than one coordinate (1.19.0: refused by kind
+                // until the step had their coordinates)
                 Kind::Cylindrical => Joint::Cylindrical,
                 Kind::Universal => Joint::Universal,
                 Kind::Ball => Joint::Ball,
@@ -2535,7 +2521,7 @@ impl Model {
             } else {
                 Some(dofs.len())
             };
-            // a universal's axis is its `axis_a` (rung AC.4); every other kind's its `axis`
+            // a universal's axis is its `axis_a` (1.19.0); every other kind's its `axis`
             let axis = if joint == Joint::Universal {
                 b.axis_a
             } else {
@@ -2555,14 +2541,14 @@ impl Model {
                 )
             })?;
             if b.mass.is_none() && b.density.is_some() && b.mesh.is_some() {
-                // the words say what a maker can do, not where the engine came from (1.2.1,
-                // D.3's oddity 2, reworded in D.4).  `involve check` refuses it with these words
-                // too (rung S.3, 1.3.0's item 4: it passed it before).  Not computed from the
+                // the words say what a maker can do, not where the engine came from
+                // (reworded in 1.2.1).  `involve check` refuses it with these words too
+                // (since 1.3.0; it passed it before).  Not computed from the
                 // mesh: the particle solver took it from trimesh's mass properties, which this
                 // program has never had, and a mesh's volume is a mass only where the mesh is
                 // closed and drawn in metres; one drawn in millimetres is 1e9 times off, which a
                 // mass given by hand is not, and which `involve check --design`'s density finding
-                // is there to catch.  A Scene error since rung S.4 (S.3's verifier's fault 5: it
+                // is there to catch.  A Scene error since 1.3.0 (before, it
                 // printed "NotPorted:", a word of the program's history), and worded by the
                 // body's kind: a moving body needs its mass (and its com and inertia if it
                 // turns); a fixed body that a parent carries weighs on it, so needs its mass
@@ -2595,30 +2581,29 @@ impl Model {
             let mass = b.mass.unwrap_or(0.0);
             let com = b.com.unwrap_or([0.0; 3]);
             let inertia: M3 = b.inertia.unwrap_or([[0.0; 3]; 3]);
-            // a joint of more than one coordinate's point and second axis (rung AC.4; AC.3's
-            // verifier's note 4: `Frame::new` puts the point at the position)
+            // a joint of more than one coordinate's point and second axis (1.19.0:
+            // `Frame::new` alone puts the point at the position)
             let frame = spatial_frame(i, frame, b, com)?;
             let gmass = match joint {
                 Joint::Hinge => axial_inertia(&frame, mass, com, &inertia),
-                // the turn's kinetic energy on the travel's rate (rung X.3, X.0-derive section
-                // d.2): the centre of mass's along-axis and across-axis velocities are
-                // orthogonal, so KE = (m + I k^2) v^2 / 2, k the turn per metre
+                // the turn's kinetic energy on the travel's rate (1.14.0): the centre of mass's
+                // along-axis and across-axis velocities are orthogonal, so
+                // KE = (m + I k^2) v^2 / 2, k the turn per metre
                 Joint::Screw(k) => {
                     mass + axial_inertia(&frame, mass, com, &inertia) * k.get() * k.get()
                 }
                 Joint::Slide => mass,
                 Joint::Fixed => 0.0,
-                // their n x n blocks are the chain inertia's, not a diagonal mass (rung AC.3, the
-                // owner's ruling of 2026-12-07: one arm, no existing arm changed, so not merged
-                // into the fixed body's); each coordinate's own scale is `Model::m`'s
-                // (`own_masses`, rung AC.4)
+                // their n x n blocks are the chain inertia's, not a diagonal mass (1.19.0: an
+                // arm of their own, so that no existing arm changed, not merged into the fixed
+                // body's); each coordinate's own scale is `Model::m`'s (`own_masses`)
                 #[expect(
                     clippy::match_same_arms,
                     reason = "a fixed body's 0 and these kinds' 0 are two reasons, kept apart"
                 )]
                 Joint::Cylindrical | Joint::Universal | Joint::Ball | Joint::Free => 0.0,
             };
-            // one entry a coordinate (rung AC.4): a body of n coordinates n times, its columns
+            // one entry a coordinate (1.19.0): a body of n coordinates n times, its columns
             // contiguous from its `dof`; a body of one once, as before
             if dof.is_some() {
                 for _ in 0..joint.n() {
@@ -2655,7 +2640,7 @@ impl Model {
                 )
             })
         };
-        // serial joints (rung M.4b): each body's parent, the world when it names none
+        // serial joints (1.2.0): each body's parent, the world when it names none
         let parent: Vec<Option<usize>> = sc
             .bodies
             .iter()
@@ -2671,7 +2656,7 @@ impl Model {
                      body of it on the world)",
                 )
             })?;
-        // A screw in a chain (rung X.3, X.0's question c): its thread's normal force reads the
+        // A screw in a chain (1.14.0): its thread's normal force reads the
         // forces on the screw alone, which a parent's motion or a child's inertia would carry
         // past it (as a slide's mu in a chain is refused below), and the trajectory's turn reads
         // its own coordinate.  Refused by name, the body on or under it named.
@@ -2701,7 +2686,7 @@ impl Model {
         }
         let nq = dofs.len();
         // a body of one coordinate's generalized mass as before; a joint of more than one
-        // coordinate's own inertia about each of its coordinates (rung AC.4, `own_masses`)
+        // coordinate's own inertia about each of its coordinates (1.19.0, `own_masses`)
         let own: Vec<Vec<f64>> = bodies.iter().map(own_masses).collect();
         let m: Vec<f64> = dofs
             .iter()
@@ -2719,7 +2704,7 @@ impl Model {
         let mut pres: Vec<Option<Prescribed>> = vec![None; nq];
         let mut pres_end: Vec<Option<f64>> = vec![None; nq];
         let mut motor: Vec<Option<Motor>> = vec![None; nq];
-        // the bodies a drive may name: one with a joint (rung AK.10's adjustments offer them)
+        // the bodies a drive may name: one with a joint (1.25.0's adjustments offer them)
         let jointed = || {
             crate::at::names(
                 bodies
@@ -2755,7 +2740,7 @@ impl Model {
                     ),
                 ));
             };
-            // the coordinate a drive's `on` names (rung AC.4: a cylindrical's `turn` or `travel`,
+            // the coordinate a drive's `on` names (1.19.0: a cylindrical's `turn` or `travel`,
             // a universal's `a` or `b`; the reader has checked the name against the kind's), its
             // offset from the body's first; no `on` drives the body's one coordinate
             let i = match &d.on {
@@ -2774,8 +2759,8 @@ impl Model {
             };
             match d.kind {
                 DriveKind::Angle => {
-                    // the table as arrays once (rung T.1: scene.piecewise converted the list on every
-                    // call); np.interp is the same linear interpolation, clamped at the ends
+                    // the table as arrays once, not converted again at every call; read by
+                    // linear interpolation, clamped at the ends
                     let tab = d.angle.as_ref().ok_or_else(|| {
                         crate::refuse(
                             at.key("angle"),
@@ -2810,9 +2795,9 @@ impl Model {
                     pres[i] = Some(Prescribed::Velocity(v));
                 }
                 DriveKind::Motor => {
-                    // a screw counts as a hinge for the motor's line (the owner's ruling 4 (a) of
-                    // 2026-11-30, rung X.3): its torque turns the screw, its speed the rate of turn.
-                    // On a joint of more than one coordinate (rung AC.5) refused by name, the
+                    // a screw counts as a hinge for the motor's line (decided in 1.14.0): its
+                    // torque turns the screw, its speed the rate of turn. On a joint of more
+                    // than one coordinate (1.19.0) refused by name, the
                     // coordinate named: its torque would be a turn's on a coordinate whose
                     // current, duty and outputs read a body's one turn (`Solver::motor_torque`
                     // and the trajectory's `motor_torque` are a body's)
@@ -2859,7 +2844,7 @@ impl Model {
                             },
                         ));
                     }
-                    // float(d.stall_torque), float(d.noload_speed) in _q_ext: Python stops there
+                    // a motor needs its stall torque and no-load speed: the first engine stopped
                     // at the lay's evaluation on a missing one; refused here, before any step
                     let (Some(stall), Some(w0)) = (d.stall_torque, d.noload_speed) else {
                         let key = if d.stall_torque.is_none() {
@@ -2900,7 +2885,7 @@ impl Model {
                 }
             }
         }
-        // each coordinate (rung AC.4: `i` is a body of one coordinate's `dof`, as it was read
+        // each coordinate (1.19.0: `i` is a body of one coordinate's `dof`, as it was read
         // before, and each of a joint of more than one's; `m[i]` its `gmass` or its own scale)
         for (i, &bi_) in dofs.iter().enumerate() {
             let b = &bodies[bi_];
@@ -2934,14 +2919,14 @@ impl Model {
         let mut fric = Vec::new();
         let mut noback: Vec<Option<i8>> = vec![None; nq];
         let mut duty_cap: Vec<Option<DutyCap>> = vec![None; nq];
-        // a ball's damping on its turn (rung AC.4, the owner's ruling 1 of 2026-12-07): the
-        // reader reads `joints[].damping` on a ball alone
+        // a ball's damping on its turn (1.19.0): the reader reads `joints[].damping` on a ball
+        // alone
         let mut turn_damping = Vec::new();
         for (ji, j) in td.joints.iter().enumerate() {
             let b = &bodies[body(&j.body)?];
             let at = crate::at::element("joints", ji, &j.body);
-            // a joint of more than one coordinate's friction (rung AC.6, goal-v1.19.0's
-            // friction on these joints; AC.4 refused it by name until the step had it): a row on
+            // a joint of more than one coordinate's friction (1.19.0; refused by name
+            // until the step had it): a row on
             // each coordinate it bears on, its normal force the joint's reaction (`multi_fric`)
             if b.frame.joint.n() > 1 {
                 let named = j.parent.as_deref().map(&body).transpose()?;
@@ -2949,8 +2934,7 @@ impl Model {
                 if let Some(c) = j.damping {
                     // the reader refuses it on any kind but a ball, whose turn it damps; a
                     // model built some other way is refused here rather than run undamped or
-                    // damped against the world (a free body's turn; AC.4's verifier's minor note
-                    // 9, rung AC.5)
+                    // damped against the world (a free body's turn; 1.19.0)
                     match (b.frame.joint, b.frame.turn_coords()) {
                         (Joint::Ball, Some(turn)) => turn_damping.push((turn.start, c)),
                         _ => return Err(not_a_balls_damping(ji, b, c)),
@@ -2959,18 +2943,18 @@ impl Model {
                 continue;
             }
             // a body of one coordinate's damping: the reader refuses it, and so does the model
-            // rather than drop it (AC.4's verifier's minor note 9, rung AC.5)
+            // rather than drop it (1.19.0)
             if let Some(c) = j.damping {
                 return Err(not_a_balls_damping(ji, b, c));
             }
             let has_motor = b.dof().is_some_and(|i| motor[i].is_some());
-            // A joint in a chain (rung M.4b): its coordinate is already its motion over its
+            // A joint in a chain (1.2.0): its coordinate is already its motion over its
             // parent, so its friction row is its own rate, and the joint's other body is its
-            // parent.  Its `mu` was refused until rung AA.4 (1.17.0), the reaction of a joint in
+            // parent.  Its `mu` was refused until 1.17.0, the reaction of a joint in
             // a chain carrying the bodies beyond it and their inertia, which `Fric`'s normal
-            // force of before (the forces on the body alone) does not hold; since AA.4 the row's
-            // normal force is the joint's reaction of the last accepted step (`Fric::reacts`,
-            // the owner's ruling 2 (a)).  A constant drag is the same in a chain.
+            // force of before (the forces on the body alone) does not hold; since 1.17.0 the row's
+            // normal force is the joint's reaction of the last accepted step
+            // (`Fric::reacts`).  A constant drag is the same in a chain.
             let in_chain = tree.in_chain(b.i);
             if let Some(p) = tree.parent(b.i) {
                 let named = j.parent.as_deref().map(&body).transpose()?;
@@ -2987,7 +2971,7 @@ impl Model {
                 }
             }
             // a no-back and a duty cap read the coordinate as a hinge's angle (a cap's table is
-            // in radians): on a screw, whose coordinate is its travel, refused by name (rung X.3)
+            // in radians): on a screw, whose coordinate is its travel, refused by name (1.14.0)
             if b.turn().is_some() && (j.noback.is_some() || j.duty_cap.is_some()) {
                 let key = if j.noback.is_some() {
                     "noback"
@@ -3062,24 +3046,24 @@ impl Model {
                 continue;
             }
             if b.is_slide() {
-                // A slide's joint with no `parent` slides on the world (rung M.6, walk 4's
-                // finding 1): its `mu` (given; the friction table has no other material to read)
-                // acts against the world, the reaction going there, with a `drag` or without.
+                // A slide's joint with no `parent` slides on the world (1.2.0): its `mu`
+                // (given; the friction table has no other material to read) acts against the
+                // world, the reaction going there, with a `drag` or without.
                 // Before, such a joint with no drag was skipped and its `mu` dropped, while one
                 // with any drag (1e-9) had the same `mu` in full.
                 //
-                // In a chain the coordinate is relative already: no parent column (rung M.4b)
+                // In a chain the coordinate is relative already: no parent column (1.2.0)
                 let p = match &j.parent {
                     Some(_) if tree.parent(b.i).is_some() => None,
                     Some(n) => Some(body(n)?),
                     None => None,
                 };
-                // A body on the world sliding on a body in a chain (rung M.5, M.4b's verifier's
-                // fault 2): the friction row's relative rate is the two bodies' own coordinates
-                // along the axis, and a chained body's own coordinate is its motion over its
+                // A body on the world sliding on a body in a chain (1.2.0): the friction row's
+                // relative rate is the two bodies' own coordinates along the axis, and a
+                // chained body's own coordinate is its motion over its
                 // parent, not its motion in the world (its parent's turn moves it too), so the
                 // row would read a wrong slip (the joint's reaction, which a chained joint's mu
-                // reads since rung AA.4, is its own parent's on it, not this body's).  Refused by
+                // reads since 1.17.0, is its own parent's on it, not this body's).  Refused by
                 // name, a drag as well as a mu: both read that rate.
                 if let Some(pi) = p.filter(|&pi| tree.parent(pi).is_some()) {
                     return Err(crate::refuse(
@@ -3099,19 +3083,19 @@ impl Model {
                     ));
                 }
                 // A body on the world naming a hinge on the world (or a driven one) as the body it
-                // slides on (rung S.3, 1.3.0's item 5; D.3's oddity 5): the joint took the
+                // slides on (refused since 1.3.0): before, the joint took the
                 // hinge's material and nothing else, its friction reading the slide's own rate and
                 // no reaction reaching the hinge.  Refused by name rather than given the hinge's
                 // part: a slide whose axis is fixed in the world cannot ride on a turning body (the
                 // contact would leave the hinge's surface as it turns), so the relative rate and
                 // the reaction's moment about the hinge describe no mechanism the scene can hold;
                 // a slide carried by the hinge is a body with that hinge as its bodies[].parent
-                // (rung M.4b), whose joint takes a drag.
+                // (1.2.0), whose joint takes a drag.
                 if let Some(pi) =
                     p.filter(|&pi| bodies[pi].dof().is_some() && !bodies[pi].is_slide())
                 {
-                    // a screw is named as one (rung X.4, X.3's verifier's note 4: the filter
-                    // catches a screw too, which the words called a hinge); a hinge's words as
+                    // a screw is named as one (1.14.0: the filter catches a screw too, which
+                    // the words had called a hinge); a hinge's words as
                     // they were
                     let kind = if bodies[pi].turn().is_some() {
                         "a screw"
@@ -3152,20 +3136,20 @@ impl Model {
                         radius: 0.0,
                         thread: None,
                         pin_radius: 0.0,
-                        // a chained slide's mu reads its joint's reaction across its axis (rung
-                        // AA.4); a slide on the world's as before, the step's own force on it
+                        // a chained slide's mu reads its joint's reaction across its axis
+                        // (1.17.0); a slide on the world's as before, the step's own force on it
                         reacts: in_chain && mu > 0.0,
                         coord: None,
                     });
                 }
             } else {
                 // a hinge: its drag (a constant torque, N m) and a thrust bearing's friction - mu x
-                // `radius` x the reaction along its axis (rung 5.2: mk2's drum on its PTFE washer)
+                // `radius` x the reaction along its axis (mk2's drum on its PTFE washer)
                 let mu = j.mu.unwrap_or(0.0);
                 let rad = j.radius;
-                // a hinge's mu acts at a radius: its thrust bearing's (`radius`) or, since rung
-                // AA.2, its pin's (`pin_radius`, else the `pin`'s `radius`); with neither it is
-                // refused, the words naming both (they begin as before rung AA.2)
+                // a hinge's mu acts at a radius: its thrust bearing's (`radius`) or, since
+                // 1.17.0, its pin's (`pin_radius`, else the `pin`'s `radius`); with neither it is
+                // refused, the words naming both (they begin as before 1.17.0)
                 let pin_radius = j.friction_pin_radius();
                 if mu > 0.0 && !(rad > 0.0) && pin_radius.is_none() {
                     return Err(crate::refuse(
@@ -3181,15 +3165,15 @@ impl Model {
                     ));
                 }
                 // A hinge in a chain with a mu, or one on the world with a mu and a pin radius
-                // (the owner's ruling 6 (a): it gets the radial term, mu pin_radius |R_perp|),
-                // reads the joint's reaction of the last accepted step (rung AA.4; refused by name
+                // (it gets the radial term, mu pin_radius |R_perp|),
+                // reads the joint's reaction of the last accepted step (1.17.0; refused by name
                 // until then): its bound drag + mu pin_radius |R_perp| + mu radius |R . a|.  A
                 // hinge on the world without a pin radius keeps its thrust bearing's pull
                 // (`THRUST_LAG`), as before.
                 let reacts = mu > 0.0 && (in_chain || pin_radius.is_some());
                 if let (Some(named), None) = (&j.parent, tree.parent(b.i)) {
                     // the words say what is wrong: the entry names a parent the hinge does not
-                    // have (1.2.1, D.3's oddity 4, reworded in D.4)
+                    // have (reworded in 1.2.1)
                     return Err(crate::refuse(
                         at.key("parent"),
                         format!(
@@ -3276,7 +3260,7 @@ impl Model {
                 name: format!("{}.{}|{}.{}", s.body_a, s.face_a, s.body_b, s.face_b),
             });
         }
-        // contacts (rung Y.3): two declared patches, each compiled in its body's frame
+        // contacts (1.15.0): two declared patches, each compiled in its body's frame
         let contacts = (0..sc.scenario.contacts.len())
             .map(|i| contact_of(sc, i, &bi))
             .collect::<Result<Vec<_>, Error>>()?;
@@ -3376,7 +3360,7 @@ impl Model {
                 types.push(n.type_name());
                 nodes.push(RouteNode { body: b, geom });
             }
-            // a closed cord (rung AB.3): n segments, the last from node n - 1 back to node 0, and
+            // a closed cord (1.18.0): n segments, the last from node n - 1 back to node 0, and
             // n unknowns, one a node; an open one's K = n - 1 and K - 1 as before
             let k = if c.closed {
                 nodes.len()
@@ -3387,7 +3371,7 @@ impl Model {
             // a twisted segment's or a sleeve's turn is read from the hinges on its ends' chains
             // (`involve_geom::twist::shares`, a hinge's by construction): on or under a joint of
             // more than one coordinate it would leave that joint's turn out, so it is refused by
-            // name (rung AC.4)
+            // name (1.19.0)
             let twisted_or_sleeve = c.nodes.iter().any(|n| n.runner.is_some())
                 || c.nodes.first().is_some_and(|n| n.twist.is_some());
             if twisted_or_sleeve
@@ -3411,7 +3395,7 @@ impl Model {
                     ),
                 ));
             }
-            // a route with a runner is a sleeve (rung K.3): its segments are the sleeve's, and
+            // a route with a runner is a sleeve (1.10.0): its segments are the sleeve's, and
             // 1.9.0's one twisted segment is a route of two ends
             let sleeve = if c.nodes.iter().any(|n| n.runner.is_some()) {
                 Some(sleeve_of(
@@ -3465,7 +3449,7 @@ impl Model {
             });
             ns += inner;
         }
-        // the springs (rung E.2): each end's body by index, the world's end its point as written
+        // the springs (1.6.0): each end's body by index, the world's end its point as written
         // a spring's or a force law's end on a body the scene does not have (the reader refuses
         // each first; a model built otherwise is refused here, at the end's field)
         let end_of = |at: Path, n: &str, side: &str| {
@@ -3483,7 +3467,7 @@ impl Model {
         };
         // point spring p's place in the scene's `springs`, which holds the joint springs too
         // (each knows its index): the p-th place no joint spring takes, the scene crate's
-        // own count (AK.10's verifier's note 2: one fact, one place)
+        // own count (one fact, one place)
         let spring_at =
             |p: usize, name: &str| crate::at::element("springs", td.spring_index(p), name);
         let springs = td
@@ -3510,8 +3494,8 @@ impl Model {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        // the force laws (rung AD.3): each end's body by index, as a spring's (the reader holds
-        // the bodies to the scene's: AD.2); the bumper's free length set at the lay (rung AD.4)
+        // the force laws (1.20.0): each end's body by index, as a spring's (the reader holds
+        // the bodies to the scene's); the bumper's free length set at the lay
         let forces = td
             .forces
             .iter()
@@ -3547,7 +3531,7 @@ impl Model {
             .collect::<Result<Vec<_>, Error>>()?;
         let joint_springs = joint_springs(td, &bodies)?;
         let bears = bearings(&td.cables, &cables)?;
-        // the pins and slots (rung W.3): compiled and checked at the scene's pose (a spatial loop,
+        // the pins and slots (1.13.0): compiled and checked at the scene's pose (a spatial loop,
         // a change point at rest, a redundant pin), and a mu on a joint one moves refused
         let loops = crate::loops::build(td, &bodies, &tree)?;
         crate::loops::refuse_looped_mu(&loops, &fric, &bodies, &tree, &td.joints)?;
@@ -3556,7 +3540,7 @@ impl Model {
         let lossy = (0..couplings.len())
             .filter(|&k| couplings[k].loss > 0.0)
             .collect();
-        // each body's joint's pin (rung AA.3): a `pin_radius` or a `pin` on its entry
+        // each body's joint's pin (1.17.0): a `pin_radius` or a `pin` on its entry
         let mut pinned = vec![false; bodies.len()];
         for j in &td.joints {
             if j.pin_radius.is_some() || j.pin.is_some() {
@@ -3600,24 +3584,24 @@ impl Model {
             pinned,
         };
         // a joint's mu that reads its reaction where the reaction cannot give it, refused by name
-        // (rung AA.4), so `involve check` and the design check refuse it as the run does
+        // (1.17.0), so `involve check` and the design check refuse it as the run does
         md.refuse_unread_normals(&td.joints)?;
         md.lay_closed()?;
         Ok(md)
     }
 
-    /// Rung AB.3 (1.18.0): each closed cord laid at the scene's pose (q = 0,
+    /// 1.18.0: each closed cord laid at the scene's pose (q = 0,
     /// as the solver lays an open one), its route
     /// ([`involve_geom::route::closed_cable_geometry`]) judged first and
     /// refused by name where it is not a belt the tendon mode can take:
     ///
     /// - a wrap whose axis is off the first wrap's line by more than
-    ///   [`involve_geom::consts::BELT_PARALLEL`] (the owner's ruling 5 (a):
-    ///   a belt's pulleys turn about parallel axes, each its own sense), at
+    ///   [`involve_geom::consts::BELT_PARALLEL`] (1.18.0: a belt's pulleys
+    ///   turn about parallel axes, each its own sense), at
     ///   that node's `axis`;
     /// - two spans that cross in the plane normal to that axis
     ///   ([`involve_geom::route::crossing`]; a crossed or twisted belt is
-    ///   out of the batch), at the cord's `nodes`;
+    ///   not in the model), at the cord's `nodes`;
     /// - a `pretension` given per segment that is not one for each of its n
     ///   segments, at its `pretension` (the reader checks the count against
     ///   the nodes; this is the lay's own guard, as the open lay's).
@@ -3724,13 +3708,13 @@ impl Model {
     }
 
     /// The elements whose across-axis part the joints' reactions leave out
-    /// on this model (rung AA.3; on the model since rung AA.4, which refuses
-    /// a reaction-read friction beside one), each named by its kind and its
+    /// on this model (1.17.0, which refuses a reaction-read friction beside
+    /// one), each named by its kind and its
     /// name: `coupling:<name>` (the mesh's force), `law:<name>`,
     /// `runner:<cord:k:body:guide>`, `twist:<cord>` (its torque about its
     /// axis) and `friction:<body>|<other>` (a joint's friction against a
     /// body that is not its joint's parent); empty on a model with none.
-    /// Each with the bodies it acts between (rung AJ.3, GitHub #16: the
+    /// Each with the bodies it acts between (1.23.1, GitHub #16: the
     /// refusal reads them, [`Omit::bodies`]); tendon.npz's
     /// `meta.reaction_omits` is the names, as before.
     #[must_use]
@@ -3800,8 +3784,8 @@ impl Model {
         out
     }
 
-    /// Each runner's name, `cord:node:body:guide` (rung K.3: the sleeve's
-    /// body and guide; on the model since rung AA.4, for
+    /// Each runner's name, `cord:node:body:guide` (1.10.0: the sleeve's
+    /// body and guide; on the model since 1.17.0, for
     /// [`Model::reaction_omits`]; [`crate::run::runner_names`]).
     #[must_use]
     pub fn runner_names(&self) -> Vec<String> {
@@ -3819,10 +3803,8 @@ impl Model {
 
     /// The friction rows that read their joint's reaction and that the
     /// reaction cannot give a normal force for, refused by name when the model is built
-    /// (rung AA.4, 1.17.0: goal-v1.17.0's boundary, "a friction coefficient
-    /// on a chained joint whose normal force the recursion cannot give
-    /// within the step ... stays refused with its reason"), `joints` the
-    /// scene's pose:
+    /// (1.17.0: such a mu is refused with its reason rather than run on a
+    /// normal force short of the load), `joints` the scene's pose:
     ///
     /// - where an element the reactions leave out
     ///   ([`Model::reaction_omits`]: a coupling's mesh, a law, a runner, a
@@ -3832,7 +3814,7 @@ impl Model {
     ///   joint is then in no reaction, so the pin's load would be short of
     ///   it.  An element wholly inside the subtree acts on it as an equal
     ///   and opposite pair, whose sum the reaction does not need, and one
-    ///   wholly outside acts on no body the joint carries (rung AJ.3,
+    ///   wholly outside acts on no body the joint carries (1.23.1,
     ///   GitHub #16: until then any such element anywhere refused every
     ///   reaction-read mu; the subtree sum is the recursive Newton-Euler
     ///   pass's, `solver/reaction.rs`);
@@ -3851,7 +3833,7 @@ impl Model {
         entries: &[involve_scene::tendons::TendonJoint],
     ) -> Result<(), Error> {
         let md = self;
-        // the joint entry's `mu`, as the reader writes its path (rung AK.10)
+        // the joint entry's `mu`, as the reader writes its path (1.25.0)
         let mu_at = |name: &str| {
             let i = entries.iter().position(|j| j.body == name).unwrap_or(0);
             crate::at::element("joints", i, name).key("mu")
@@ -3860,7 +3842,7 @@ impl Model {
         let joints = &md.tree.at(&vec![0.0; md.nq()]);
         let omits = self.reaction_omits();
         // the first reacting joint with an element across its subtree's boundary, and those
-        // elements (rung AJ.3): `tree.chain(b)` is b and its parents, so b is under the
+        // elements (1.23.1): `tree.chain(b)` is b and its parents, so b is under the
         // joint's body exactly when the chain holds it
         let across = md.fric.iter().filter(|f| f.reacts).find_map(|f| {
             let inside = |b: usize| md.tree.chain(b).contains(&f.body);
@@ -3911,7 +3893,7 @@ impl Model {
     }
 
     /// The gain with which a reaction-read hinge's lagged bound feeds back
-    /// on itself (rung AA.4, [`PIN_LAG_GAIN`]'s): mu `pin_radius` M d /
+    /// on itself (1.17.0, [`PIN_LAG_GAIN`]'s): mu `pin_radius` M d /
     /// `I_a` at `joints`, M the mass of the bodies the joint carries (its
     /// body and every one under it), d their centre's distance from the
     /// hinge's axis and `I_a` their inertia about it (each body's own about
@@ -3927,8 +3909,8 @@ impl Model {
             return 0.0;
         }
         let kin = md.tree.kin(joints);
-        // a row on a joint of more than one coordinate about its own coordinate's spin (rung
-        // AC.6: a cylindrical's turn its axis, a universal's each axis, a ball's each of its
+        // a row on a joint of more than one coordinate about its own coordinate's spin
+        // (1.19.0: a cylindrical's turn its axis, a universal's each axis, a ball's each of its
         // parent's carried axes, about which its friction torque moves the reaction)
         let a = match fr.coord {
             None => kin.spin(fr.body),
@@ -3937,7 +3919,7 @@ impl Model {
         let a = scale(1.0 / norm(a), a);
         // the axis passes through the joint's point: a hinge's pivot (its pose's origin), and
         // a joint of more than one coordinate's point at q (a ball's centre, a universal's
-        // cross, a cylindrical's position on its axis; rung AC.6)
+        // cross, a cylindrical's position on its axis; 1.19.0)
         let o = match fr.coord {
             None => joints.poses[fr.body].p,
             Some(_) => joints.pivot[fr.body],
@@ -3974,10 +3956,9 @@ impl Model {
         }
     }
 
-    /// Whether the run computes its joints' reactions and writes them (rung
-    /// AA.3, 1.17.0; the owner's ruling 5 (a)): its scene has a body in a
-    /// chain or a joint with a pin.  No golden scene has either (AA.0's
-    /// derivation, section 2.3), so every golden run steps and writes as
+    /// Whether the run computes its joints' reactions and writes them
+    /// (1.17.0): its scene has a body in a chain or a joint with a pin.  No
+    /// golden scene has either, so every golden run steps and writes as
     /// before, none of its bytes moving.
     #[must_use]
     pub fn reacting(&self) -> bool {
@@ -3990,7 +3971,7 @@ impl Model {
         self.dofs.len()
     }
 
-    /// The first coordinate of each ball's and free body's turn (rung AC.4): the three
+    /// The first coordinate of each ball's and free body's turn (1.19.0): the three
     /// coordinates from it are a rotation vector, stepped by a left product
     /// ([`involve_geom::pose::Rotation::turned`]), never `q + h v`.  Empty for a model without
     /// one, whose step is as before.
@@ -4003,8 +3984,8 @@ impl Model {
     }
 
     /// Whether coordinate i's angle drive has handed it to its motor by
-    /// the end t1 of a step (`_released`): a joint with both an `angle`
-    /// drive and a `motor` (rung 5.1) follows the angle up to its table's
+    /// the end t1 of a step: a joint with both an `angle`
+    /// drive and a `motor` follows the angle up to its table's
     /// last time and the motor from then on - a stroke prescribed, then
     /// the motor's own torque (a lock: the motor drives the collars onto
     /// their stops).  A step that ends past the table's end is the motor's.
@@ -4013,12 +3994,11 @@ impl Model {
         self.motor[i].is_some() && self.pres_end[i].is_some_and(|te| t1 > te + 1e-12)
     }
 
-    /// (duty, d duty / d `q_i`) of motor i at t and its joint's angle `q_i`
-    /// (`_duty_at`): the time table's duty, its magnitude capped by the
-    /// joint's `duty_cap` at that angle (rung 5.2: a controller that slows
-    /// down by position, as a firmware ramps down by its encoder's count -
-    /// the cap for the way the duty drives: its second column when > 0,
-    /// its third when < 0; linear between the table's angles, its end
+    /// (duty, d duty / d `q_i`) of motor i at t and its joint's angle
+    /// `q_i`: the time table's duty, its magnitude capped by the joint's
+    /// `duty_cap` at that angle (a controller that slows down by position, as a firmware ramps
+    /// down by its encoder's count - the cap for the way the duty drives: its second column
+    /// when > 0, its third when < 0; linear between the table's angles, its end
     /// values beyond).
     #[must_use]
     #[expect(
@@ -4039,7 +4019,7 @@ impl Model {
         if u.abs() <= cv {
             return (u, 0.0);
         }
-        // np.searchsorted(a, x) (side 'left'): the first index with a[k] >= x
+        // the first index with a[k] >= x (the left side of a run of equal angles)
         let k = cap.a.partition_point(|&ak| ak < x);
         let slope = if k == 0 || k >= cap.a.len() {
             0.0
@@ -4049,8 +4029,7 @@ impl Model {
         (cv.copysign(u), slope.copysign(u))
     }
 
-    /// The index of segment j of `cable` in the flat segment arrays
-    /// (`TendonSolver.seg_index`).
+    /// The index of segment j of `cable` in the flat segment arrays.
     #[must_use]
     pub fn seg_index(&self, cable: &str, j: usize) -> Option<usize> {
         let mut n = 0;
@@ -4072,7 +4051,7 @@ mod tests {
 
     /// A sleeve on a fixed core's cylinder guide `sleeve`: twisted from an
     /// end on the core to the tip on a slide, through `middle` (a node's
-    /// JSON, or nothing), the first twist given `extra` (rung K.2).
+    /// JSON, or nothing), the first twist given `extra` (1.10.0).
     fn sleeve(middle: &str, extra: &str) -> involve_scene::Scene {
         let text = format!(
             r#"{{"involve_scene": 19, "mesh_deflection": 1e-6,
@@ -4096,10 +4075,9 @@ mod tests {
         s
     }
 
-    /// Rung K.2, then K.3, then K.4: the scene reads a runner and a
-    /// `bears_on`; the model builds a runner (its sleeve, its runner block
-    /// at the lay) and resolves each `bears_on` to a [`super::Bearing`]
-    /// (rung K.4, item 3): a 1.9.0 twisted segment's, a sleeve's segment's
+    /// 1.10.0: the scene reads a runner and a `bears_on`; the model builds
+    /// a runner (its sleeve, its runner block at the lay) and resolves each
+    /// `bears_on` to a [`super::Bearing`]: a 1.9.0 twisted segment's, a sleeve's segment's
     /// and a runner's, each on the strings' via, cord 1's node 1.
     #[test]
     fn a_runner_builds_and_a_bears_on_resolves_to_its_node() {
@@ -4153,7 +4131,7 @@ mod tests {
         );
     }
 
-    /// A two-link arm for rung AA.2: `Upper` a hinge on the world, `Fore` a
+    /// A two-link arm for 1.17.0: `Upper` a hinge on the world, `Fore` a
     /// hinge carried by it (so both are in a chain), a cord holding the fore
     /// arm, and `Solo`, a hinge on the world that carries nothing; `joints`
     /// is the `joints` list as JSON text.
@@ -4189,10 +4167,10 @@ mod tests {
         }
     }
 
-    /// Rung AA.4's pass line (1.17.0; rung AA.2 refused each of these by
-    /// name until the step read the reaction): `Model::new` takes a mu on a
-    /// chained joint, with a pin radius given or not, and a mu on a hinge
-    /// on the world at a pin radius (the owner's ruling 6 (a)), each row's
+    /// 1.17.0 (each of these refused by name until the step read the
+    /// reaction): `Model::new` takes a mu on a chained joint, with a pin
+    /// radius given or not, and a mu on a hinge on the world at a pin
+    /// radius, each row's
     /// normal force the joint's reaction (`Fric::reacts`) and its radial
     /// term at the pin's radius (`pin_radius`, else the `pin`'s `radius`);
     /// it still refuses a hinge's mu with neither a pin radius nor a
@@ -4291,7 +4269,7 @@ mod tests {
         }
     }
 
-    /// Rung K.3: a sleeve's misuses the reader lets through are refused by
+    /// 1.10.0: a sleeve's misuses the reader lets through are refused by
     /// the model by name: a runner laid off its track, and an end's twist
     /// on a cylinder that is not the runners' guide.
     #[test]
@@ -4332,9 +4310,9 @@ mod tests {
         );
     }
 
-    /// Rung U.2 read a coupling and the model refused it; rung U.3 runs one
-    /// at efficiency 1 (and refused a lossy one, which rung U.4 runs, its c =
-    /// 1 / eta - 1), and refuses a pose its pitch radii do not fit
+    /// 1.12.0: the model runs a coupling at efficiency 1 and a lossy one
+    /// (its c = 1 / eta - 1, each refused by name until the step had its
+    /// row), and refuses a pose its pitch radii do not fit
     /// (`MESH_FIT`) by name; the gears' rho is derived from the radii
     /// and the pose: -0.01 / 0.02 outside each other on parallel axes.
     #[test]
@@ -4377,7 +4355,7 @@ mod tests {
             "rho -r_a / r_b"
         );
         assert!(m.couplings[0].loss <= 0.0 && m.lossy.is_empty(), "ideal");
-        // rung U.4: a lossy coupling runs (U.3 refused it), its c = 1 / eta - 1
+        // 1.12.0: a lossy coupling runs, its c = 1 / eta - 1
         let m = match Model::new(&scene(ra + rb, &spur(0.9)), None) {
             Ok(m) => m,
             Err(e) => panic!("{e}"),
@@ -4409,11 +4387,11 @@ mod tests {
         );
     }
 
-    /// Rung X.4 (1.14.0's item 2): the model builds a joint spring on its
-    /// body's coordinate, its rest resolved (X.2 and X.3 refused it by name
-    /// until the step had its row): a lid's torsion spring by its rest, a
-    /// nut's (a screw's, axial; a slide's, not) by its preload, q0 = -preload
-    /// / k, after a point spring in the list.  A lid on a hinge and a nut on a
+    /// 1.14.0: the model builds a joint spring on its body's coordinate,
+    /// its rest resolved (refused by name until the step had its row): a
+    /// lid's torsion spring by its rest, a nut's (a screw's, axial; a
+    /// slide's, not) by its preload, q0 = -preload / k, after a point spring
+    /// in the list.  A lid on a hinge and a nut on a
     /// screw or a slide beside it.
     #[test]
     fn a_joint_spring_is_built_on_its_bodys_coordinate_with_its_rest() {
@@ -4489,13 +4467,13 @@ mod tests {
         s
     }
 
-    /// Rung X.3 (1.14.0's item 1; X.0-derive section d.2): a screw's
+    /// 1.14.0: a screw's
     /// generalised mass on its travel is m + I (2 pi / p)^2, I its inertia
     /// about its axis through its position (an off-axis centre of mass's m
     /// d^2 in it, as a hinge's), whatever its hand; its joint turns by s 2
     /// pi / p a metre, s = -1 for this left hand; a motor on it is taken
-    /// (the owner's ruling 4 (a)), and its thread's row carries mu / cos
-    /// (`flank_angle`) (ruling 2 (a)) and the lead angle atan(p / (2 pi r)).
+    /// (as a hinge's), and its thread's row carries mu / cos(`flank_angle`)
+    /// and the lead angle atan(p / (2 pi r)).
     #[test]
     #[expect(
         clippy::many_single_char_names,
@@ -4537,12 +4515,11 @@ mod tests {
         assert!((th.tan * 2.0 * std::f64::consts::PI * r - p).abs() <= 1e-18);
     }
 
-    /// Rung X.3: where a screw cannot go in 1.14.0, refused by name (its
-    /// notes' decision rules 3 and 4): in a chain, with a no-back or a duty
+    /// 1.14.0: where a screw cannot go, refused by name: in a chain, with a no-back or a duty
     /// cap (each reads an angle), with a nut that moves, and a thread
     /// outside its Painleve bound - a self-locking screw (mu 0.2 over tan
     /// lambda = p / (2 pi r)) with the reader's least inertia about its axis, whose
-    /// box has two slips (X.0-derive section d.5); the same thread with the
+    /// box has two slips; the same thread with the
     /// inertia is taken.
     #[test]
     fn a_screw_where_it_cannot_go_is_refused_by_name() {
@@ -4592,8 +4569,8 @@ mod tests {
                 && msg.contains("; adjust: give the screw its inertia about its axis"),
             "{msg}"
         );
-        // a slide naming the screw as the body it slides on: a screw named as one (rung X.4, X.3's
-        // verifier's note 4: the words called it a hinge)
+        // a slide naming the screw as the body it slides on: a screw named as one (1.14.0:
+        // the words had called it a hinge)
         let msg = refused(&screwed(
             "",
             r#"{"body": "Rail", "mu": 0.3, "parent": "Nut"}"#,
@@ -4621,9 +4598,9 @@ mod tests {
     }
 
     /// A contact's friction coefficient is its own `mu`, else the friction
-    /// table's for its two bodies' materials, else 0 (rung Y.4: Y.3 refused
-    /// any above 0); its friction frame's body-a directions are the tip's
-    /// axis, then the body's x.  A lever's tip, a cylinder, on a block's top
+    /// table's for its two bodies' materials, else 0 (1.15.0); its friction frame's body-a
+    /// directions are the tip's axis, then the body's x.  A lever's tip, a cylinder, on a
+    /// block's top
     /// face, the lever case's pair; the table's mu and the contact's are the
     /// scene's own numbers, read back, never written twice.
     #[test]
@@ -4680,7 +4657,7 @@ mod tests {
     }
 
     /// A pin whose joint turns it about another axis is refused by name at
-    /// its `guide_a` (rung Y.3, attempt 3; attempt 2's verifier's probe:
+    /// its `guide_a` (1.15.0; the probe that found it:
     /// a pin of 2.5 mm, z +-3 mm, on a hinge about x in a fixed bore of
     /// 3 mm, which a turn of 0.5 rad puts 3 mm sin 0.5 + 2.5 mm cos 0.5
     /// out, past the bore's 3 mm, while the bore's gap read 0.5 mm).  The
@@ -4751,11 +4728,11 @@ mod tests {
         }
     }
 
-    /// Rung Z.2 (1.16.0) refused every law here; rung Z.3 builds them: a
-    /// driven cam lifting a slide follower, `cam_lift`'s pair, and the same
-    /// pair's other side, each its coordinates and sense.  Rung Z.3
-    /// refused a law with friction at its `.mu` until the step had the
-    /// friction row; rung Z.4 builds it, its `mu` and its point carried,
+    /// 1.16.0: the model builds a law (refused here until the step had its
+    /// rows): a driven cam lifting a slide follower, `cam_lift`'s pair, and
+    /// the same pair's other side, each its coordinates and sense.  It
+    /// builds a law with friction (refused at its `.mu` until the step had
+    /// the friction row), its `mu` and its point carried,
     /// its bodies named, and refuses by name at its `.point` a law with
     /// friction whose point has no contact normal: a point on the cam's
     /// axis, where a's motion u is zero (`|e x u|` = 0).
@@ -4820,7 +4797,7 @@ mod tests {
         assert!(md.laws.is_empty());
     }
 
-    /// GitHub #31's item 12 (rung AJ.13): a law between two hinges on one
+    /// GitHub #31's item 12 (1.23.1): a law between two hinges on one
     /// axis (a freewheel, a one-way clutch written as a law between the two
     /// turns) has no admissible `point`.  Wherever the point is, `body_b`'s
     /// motion there and `body_a`'s surface's are both round the shared
@@ -4873,7 +4850,7 @@ mod tests {
         }
     }
 
-    /// GitHub #31's item 13 (rung AJ.13): a rack's pitch line is the line
+    /// GitHub #31's item 13 (1.23.1): a rack's pitch line is the line
     /// through its slide's `position` along its `axis`.  `coupling_rack`'s
     /// rack (its slide along x at the origin, the pinion's axis y at z =
     /// 10 mm, its pitch radius 10 mm) moved 50 mm along its own axis is the
@@ -4882,7 +4859,7 @@ mod tests {
     /// refused by name with that distance.
     #[test]
     fn a_racks_pitch_line_runs_through_its_slides_position_along_its_axis() {
-        // version 19's writer (rung AN.6) writes the slide's position, the
+        // version 19's writer (2.0.0) writes the slide's position, the
         // origin, which this replaces, on the scene's text on one line
         let text = one_line(include_str!(
             "../../../tests/cases/coupling_rack/scene.json"
@@ -4919,7 +4896,7 @@ mod tests {
         );
     }
 
-    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// A scene's text on one line as `json.dumps` writes it: 2.0.0
     /// rewrote the ladder's scenes as version 19 an item a line, and the
     /// edits of these tests are written against the one-line form.
     fn one_line(text: &str) -> String {
@@ -4927,10 +4904,9 @@ mod tests {
         dumps(&loads(text).unwrap(), &DumpOptions::compact())
     }
 
-    /// Rung AB.4 (1.18.0): a closed cord and a toothed wrap are built (rung
-    /// AB.2 read them and the model refused them by name until the step
-    /// solved them): the ladder's three belt cases, each cord closed, every
-    /// node inner and none toothed; and an open cord over a wrap with
+    /// 1.18.0: a closed cord and a toothed wrap are built (the model
+    /// refused them by name until the step solved them): the ladder's three belt cases, each
+    /// cord closed, every node inner and none toothed; and an open cord over a wrap with
     /// `teeth: true`, the wrap's node toothed and no other.
     #[test]
     fn a_closed_cord_and_a_toothed_wrap_are_built() {
@@ -4989,7 +4965,7 @@ mod tests {
         sc
     }
 
-    /// Rung AB.3's pass line: `Model::new` lays a closed cord by its
+    /// 1.18.0: `Model::new` lays a closed cord by its
     /// `pretension` and by its `slack` over the closed path, and the lay's
     /// tensions are the scene's.  The ladder's belt (two pulleys, two
     /// segments, the second from Large back to Small) and its tensioner
@@ -5092,19 +5068,19 @@ mod tests {
         }
     }
 
-    /// Rung AB.3's pass line: a closed cord whose wraps are not parallel
+    /// 1.18.0: a closed cord whose wraps are not parallel
     /// (Large's wrap tilted 1e-3 rad, a thousand times `BELT_PARALLEL`) is
     /// refused at that wrap's `axis`, the angle named; one whose spans
     /// cross in the plane normal to the wraps' axis (Large's wrap reversed:
     /// a crossed belt) at the cord's `nodes`, both spans named; a pulley
     /// reversed about its own line (its axis -y and its wrap -y) is the
     /// same belt as written, laid.
-    /// Rung AC.4 (1.19.0; AC.2 refused each by kind until the step had its coordinates): the
-    /// model builds a ball, a cylindrical joint, a universal and the tendon mode's free body,
-    /// each with its coordinates contiguous from its `dof` in `dofs` and `m`, its point (a
-    /// free body's its centre of mass at the scene's pose, AC.3's verifier's note 4), a drive's
-    /// `on` on its coordinate; and refuses by name a twisted segment on such a body.  Its
-    /// entry's `drag` (rung AC.6, which took the friction AC.4 refused): a row on each of a
+    /// 1.19.0 (each refused by kind until the step had its coordinates): the model builds a
+    /// ball, a cylindrical joint, a universal and the tendon mode's free body, each with its
+    /// coordinates contiguous from its `dof` in `dofs` and `m`, its point (a free body's its
+    /// centre of mass at the scene's pose), a drive's `on` on its coordinate; and refuses by
+    /// name a twisted segment on such a body.  Its entry's `drag` (refused by name until the
+    /// step took the friction on these joints): a row on each of a
     /// ball's and a universal's coordinates, refused by name on a cylindrical joint and a free
     /// body.  The scene with a hinge in its place builds as
     /// before, one coordinate.
@@ -5189,7 +5165,7 @@ mod tests {
             for i in 0..n {
                 assert_eq!(md.pres[i].is_some(), driven == Some(i), "{kind}: {i}");
             }
-            // a drag (rung AC.6, `multi_fric`): a row on each coordinate of a ball and a
+            // a drag (1.19.0, `multi_fric`): a row on each coordinate of a ball and a
             // universal; refused on a cylindrical joint (N on one row, N m on the other) and on
             // a free body (no joint)
             let drag = scene(joint, "", r#"{"body": "Part", "drag": 0.01}"#, "");
@@ -5287,11 +5263,9 @@ mod tests {
         assert!(md.cables[0].closed);
     }
 
-    /// Rung AD.2 (1.20.0): the scene reads a force law, and the model
-    /// refused a scene with one by name until the step had its law; rung
-    /// AD.3: the step has the magnet's and the damper's, and the model
-    /// refused a bumper by name until rung AD.4; rung AD.4: the step has the
-    /// bumper's law, and the three build, each its kind's law in the scene's
+    /// 1.20.0: the scene reads a force law (each kind refused by name until
+    /// the step had its law: the magnet's and the damper's first, then the
+    /// bumper's), and the three build, each its kind's law in the scene's
     /// order, the bumper's free length 0 until the lay sets it (as a
     /// spring's).  A slide with a magnet to the frame, a damper and a bumper
     /// to the world, the three ladder cases' laws.

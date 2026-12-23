@@ -1,10 +1,10 @@
-//! The trajectory's frame and meta (`TendonSolver.state` and `traj_meta`):
-//! what trajectory.npz (format version 1, the Python engine's `involve/
-//! trajectory.py`) holds for a tendon run, read from the solver at an
+//! The trajectory's frame and meta ([`Solver::traj_frame`] and `traj_meta`):
+//! what trajectory.npz (format version 1, as the format's first writer laid
+//! it out) holds for a tendon run, read from the solver at an
 //! output frame.  Writing the file is the `involve-output` crate's.
 //!
-//! The trajectory format was made for the particle solver (rung P.2); the
-//! tendon mode fills it as follows, exactly as `state()` does:
+//! The trajectory format was made for the particle solver (1.3.1); the
+//! tendon mode fills it as follows:
 //!
 //! - **bodies** (`X`, `Q`, `V`, `W`, `angle`): every body of the scene, in
 //!   its order.  `X` is the centre of mass in the world (`p + R com` at the
@@ -13,7 +13,7 @@
 //!   cos(th/2)], q0)`); `V` the centre of mass's velocity (a slide's rate
 //!   along its axis; a hinge's `W x (X - p0)`); `W` a hinge's rate about its
 //!   axis (0 for slides and fixed bodies); `angle` a hinge's coordinate (0
-//!   for the others).  A body in a chain (rung M.4b, serial joints) is in
+//!   for the others).  A body in a chain (1.2.0, serial joints) is in
 //!   the world all the same: `X` its pose's, `Q` the scene's quaternion
 //!   turned by its own hinge and then by its parents' (`C_b`'s rotation),
 //!   `V` and `W` through every coordinate that moves it; `angle` stays its
@@ -22,15 +22,15 @@
 //!   particles - an end's or a via's point, a wrap's in-tangent point,
 //!   marker and out-tangent point, a drum's take-off - cable after cable;
 //!   the tension on each point is its segment's, and each cable's last
-//!   point carries 0 (trajectory.py: "a cable's last entry is 0").
+//!   point carries 0.
 //! - **the particle solver's own fields**, which the tendon mode does not
 //!   have, at their neutral values: `ctype` 0 (free) and `cbody` -1 (no
 //!   body), both int32; `reaction` zero; `bb_depth_end` no samples (shape
 //!   F x 0).
-//! - `motor_current`: a motor's current on its current line (rung S.3,
-//!   1.3.0's item 6: [`Solver::motor_current`]), NaN for every body
+//! - `motor_current`: a motor's current on its current line (1.3.0:
+//!   [`Solver::motor_current`]), NaN for every body
 //!   whose motor declares none and for every body with no motor (as every
-//!   run before S.3 wrote it).
+//!   run before 1.3.0 wrote it).
 //! - `motor_torque`: a hinge's drive force (a motor's torque, or the
 //!   torque holding a prescribed or held joint), 0 elsewhere
 //!   ([`Solver::motor_torque`]).
@@ -50,8 +50,7 @@ use involve_scene::json::Json;
 
 use crate::solver::Solver;
 
-/// One output frame of trajectory.npz (`TendonSolver.state()`), its arrays
-/// flat in C order.
+/// One output frame of trajectory.npz, its arrays flat in C order.
 #[derive(Clone, Debug)]
 pub struct TrajFrame {
     /// Time (s).
@@ -84,10 +83,10 @@ fn turn(axis: V3, th: f64) -> [f64; 4] {
     [axis[0] * s, axis[1] * s, axis[2] * s, c]
 }
 
-/// A joint of more than one coordinate's own turn at q as a quaternion (rung AC.4; AC.0-derive
-/// section 4's own motion): a cylindrical's about its axis, a universal's `q(axis_a, a) q(axis_b,
-/// b)`, a ball's and a free body's `exp(phi)`; the identity for every other kind (each of
-/// which [`Solver::traj_frame`] turns by its own arm).
+/// A joint of more than one coordinate's own turn at q as a quaternion (1.19.0): a
+/// cylindrical's about its axis, a universal's `q(axis_a, a) q(axis_b, b)`, a ball's and a
+/// free body's `exp(phi)`; the identity for every other kind (each of which
+/// [`Solver::traj_frame`] turns by its own arm).
 fn own_turn(f: &Frame, q: &[f64]) -> [f64; 4] {
     let i = f.coords.start;
     match f.joint {
@@ -100,7 +99,7 @@ fn own_turn(f: &Frame, q: &[f64]) -> [f64; 4] {
 }
 
 impl Solver {
-    /// This instant's trajectory frame (`state()`).
+    /// This instant's trajectory frame.
     #[must_use]
     pub fn traj_frame(&self) -> TrajFrame {
         let md = &self.model;
@@ -114,7 +113,7 @@ impl Solver {
         let mt = self.motor_torque();
         let mut motor_torque = vec![0.0; nb];
         let tree = &md.tree;
-        // serial joints (rung M.4b): each body's carrying rotation as a quaternion, parents
+        // serial joints (1.2.0): each body's carrying rotation as a quaternion, parents
         // first (a hinge's own turn about its scene axis on its parent's; a slide's none)
         let mut carry = vec![[0.0, 0.0, 0.0, 1.0]; if tree.has_chains() { nb } else { 0 }];
         if tree.has_chains() {
@@ -122,7 +121,7 @@ impl Solver {
                 let b = &md.bodies[bi];
                 let up = tree.parent(bi).map_or([0.0, 0.0, 0.0, 1.0], |p| carry[p]);
                 carry[bi] = match b.dof() {
-                    // a joint of more than one coordinate's own turn (rung AC.4)
+                    // a joint of more than one coordinate's own turn (1.19.0)
                     Some(_) if b.frame.joint.n() > 1 => quat_mul(up, own_turn(&b.frame, &self.q)),
                     Some(i) if !b.is_slide() => quat_mul(up, turn(b.frame.axis, self.q[i])),
                     _ => up,
@@ -143,7 +142,7 @@ impl Solver {
                 q_body[b.i] = quat_mul(carry[b.i], b.q0);
                 v_body[b.i] = kin.velocity(b.i, xb, &self.v);
                 w_body[b.i] = kin.omega(b.i, &self.v);
-                // `angle` a hinge's own coordinate (the owner's ruling 5 (a), rung AC.4): zero
+                // `angle` a hinge's own coordinate (1.19.0): zero
                 // for a joint of more than one coordinate, whose coordinates are read through
                 // tendon.npz's columns
                 if let Some(dof) = b.dof()
@@ -158,8 +157,8 @@ impl Solver {
             let Some(dof) = b.dof() else { continue };
             let axis = b.frame.axis;
             if let Some(k) = b.turn() {
-                // a screw (rung X.3): turned by k q about its axis as it travels q along it, its
-                // `angle` the turn (X.0's section c.4), its centre of mass's velocity the travel's
+                // a screw (1.14.0): turned by k q about its axis as it travels q along it, its
+                // `angle` the turn, its centre of mass's velocity the travel's
                 // and the turn's about the axis through its position carried
                 let th = k * self.q[dof];
                 let half = th / 2.0;
@@ -213,9 +212,9 @@ impl Solver {
 
     /// The trajectory's meta (`traj_meta()`), read from the last
     /// evaluation's polylines (the lay's, at the run's start), its keys in
-    /// the Python's order: `bodies`, `cables` (each `name`, `start`, `end`,
-    /// `s`, and on a closed cord `closed`: true, rung AB.5), `samples`,
-    /// `substep`, `scene`, `mode`.
+    /// the order the format's first writer gave them: `bodies`, `cables`
+    /// (each `name`, `start`, `end`, `s`, and on a closed cord `closed`:
+    /// true, 1.18.0), `samples`, `substep`, `scene`, `mode`.
     #[expect(
         clippy::cast_possible_wrap,
         reason = "counts and indices written into an event or a reply: far below i64::MAX"
@@ -237,7 +236,7 @@ impl Solver {
                 ("end".into(), Json::Int(start + n)),
                 ("s".into(), Json::Array(s)),
             ];
-            // a closed cord (rung AB.5): `closed`, its points' last the first's place, the loop
+            // a closed cord (1.18.0): `closed`, its points' last the first's place, the loop
             // closed; an open cord's entry is as it was
             if c.closed {
                 cab.push(("closed".into(), Json::Bool(true)));

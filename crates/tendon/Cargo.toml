@@ -13,16 +13,15 @@ workspace = true
 [dependencies]
 involve-scene.workspace = true
 involve-geom.workspace = true
-# The Newton step's least-norm solve (phase R's crate table; the
-# choice recorded in R.0 and confirmed in R.3): the SVD for np.linalg.lstsq's
-# least-norm step when the Jacobian is singular (SINGULAR_PIVOT).  Only
-# that: the LU, the products and the dots are Involve's own code in
-# `linalg.rs` (rung C.2; OpenBLAS's emulated from R.6 to C.2), so that a
-# dependency's version never moves a golden byte where a step converges
-# (goal-v1.4.0, rule 5); pinned exactly, as the fallback's arithmetic is
+# The Newton step's least-norm solve (chosen and confirmed in 0.2.0): the
+# SVD for the least-squares, least-norm step when the Jacobian is singular
+# (SINGULAR_PIVOT).  Only that: the LU, the products and the dots are
+# Involve's own code in `linalg.rs` (1.4.0; OpenBLAS's emulated from 0.2.0
+# to 1.4.0), so that a dependency's version never moves a golden byte where
+# a step converges; pinned exactly, as the fallback's arithmetic is
 # nalgebra's.  Pure Rust; `std` only (no macros crate, no BLAS).
 nalgebra = { version = "=0.34.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-# Where the reference set is (rung V.0: one helper for every test).
+# Where the reference set is (1.0.0: one helper for every test).
 involve-testkit.workspace = true

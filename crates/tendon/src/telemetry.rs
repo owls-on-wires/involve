@@ -1,31 +1,31 @@
-//! The solver's telemetry (rung P.1, 1.3.1's
-//! item 1): one JSONL file per process, one event per line, `{"t": wall
-//! seconds since the first event, "name", "kind", "value"}`.  The
+//! The solver's telemetry (1.3.1): one JSONL file per process, one event
+//! per line, `{"t": wall seconds since the first event, "name", "kind",
+//! "value"}`.  The
 //! environment variable `INVOLVE_TELEMETRY` turns it on and names the file
 //! (appended to); unset, [`on`] is one read of a cell set once, and no
 //! event's value is formatted.  Telemetry never changes a run: a file that
 //! cannot be opened, or a write that fails, is said once on stderr, naming
-//! the file and the reason, and the run goes on without it (rung P.2, P.1's
-//! verifier's fault 6: it failed silently).  A run opens the file before
-//! its first step ([`open`]), so with the variable set an empty file means
-//! no events and a missing one a file that could not be made.
+//! the file and the reason, and the run goes on without it (so a failure
+//! is never silent).  A run opens the file before its first step
+//! ([`open`]), so with the variable set an empty file means no events and a
+//! missing one a file that could not be made.
 //!
 //! What writes to it: the solver's split of a step at a damped segment
 //! coming taut (`solver.split`, one event a split: the step's start and
 //! length, the cable and segment, the located instant, the strain there,
 //! the solves spent locating it and the bracket's width), and each of the
-//! locate's solves before it (`solver.locate`, rung P.2: the first part's
+//! locate's solves before it (`solver.locate`, 1.3.1: the first part's
 //! length and the strain at its end, both as shares of the step, and the
 //! bracket after it), a crossing taken whole (`solver.unsplit`: its slack
 //! point located within `SPLIT_LEAST` of an end, or none found within
 //! `SPLIT_ITERS` solves), and at a run's end, where any node slid,
-//! the nodes' energy terms (`solver.node_terms`, rung P.2: `node`, the drag's
+//! the nodes' energy terms (`solver.node_terms`, 1.3.1: `node`, the drag's
 //! work in it, the stored energy damped cords carried over their nodes
 //! booked as `damp`, losses against the tension difference, terms left to
 //! the balance; `involve_tendon::NodeTerms`), and each step the solver's
-//! rescue was given at the halving's floor (`solver.rescue`, rung G.3: the
+//! rescue was given at the halving's floor (`solver.rescue`, 1.7.1: the
 //! step's start and length, whether it was solved, the passes and the Newton
-//! iterations it spent; `Solver::rescue`), and since rung H.3 each step it
+//! iterations it spent; `Solver::rescue`), and since 1.7.2 each step it
 //! was given above the floor while a rescue that solved had the run armed
 //! (the same event, its length over the floor's: `RESCUE_ARMED`).
 

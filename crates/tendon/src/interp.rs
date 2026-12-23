@@ -3,7 +3,7 @@
 //!
 //! Written as NumPy's C loop (`arr_interp`, numpy/_core/src/multiarray/
 //! `compiled_base.c`) so a table read at a knot, past an end or across a
-//! repeated abscissa gives what the Python reference gives: the knot found
+//! repeated abscissa gives what the first engine's tables gave: the knot found
 //! by binary search is the last `j` with `xp[j] <= x`; at `x == xp[j]` the
 //! value is `fp[j]` itself; between knots `slope (x - xp[j]) + fp[j]`, and
 //! should that be NaN (an infinite slope) the other end's form, then

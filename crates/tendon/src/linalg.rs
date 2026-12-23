@@ -1,35 +1,35 @@
-//! The Newton direction of a step: `tendon._newton_dir`, and the step's
+//! The Newton direction of a step, and the step's
 //! dense products and dots.
 //!
 //! The step's Jacobian is small and dense (a few dozen unknowns on mk2), so
 //! it is factored whole: LU with partial pivoting, and the solve `-J^-1 R`.
 //! When the factor shows the Jacobian singular - a pivot under
 //! `SINGULAR_PIVOT` times the largest, or anything not finite - the
-//! direction is the least-norm one, as `np.linalg.lstsq(J, -R, rcond=None)`
-//! gives it (an SVD; singular values under `eps max(m, n)` times the largest
-//! taken as zero).  Why (rung 5.2, attempt 3; `consts::SINGULAR_PIVOT`): a
+//! direction is the least-norm one, the least-squares solve of `J dx = -R`
+//! by an SVD (singular values under `eps max(m, n)` times the largest
+//! taken as zero).  Why (`consts::SINGULAR_PIVOT`, found by the first engine): a
 //! seated stop and a stuck slide friction on the same coordinate are a
 //! statically indeterminate pair, and the plain solve's arbitrary split of
 //! the load between them was of order 1e7 N; the least-norm direction keeps
 //! the split where the predictor left it.
 //!
-//! **Involve's own arithmetic** (rung C.2, goal-v1.4.0 item 2).  The factor
-//! is the textbook right-looking elimination with partial pivoting (rung
-//! R.3's, `lu_solve`), the products `Gh^T W` and the dots plain loops
+//! **Involve's own arithmetic** (1.4.0).  The factor
+//! is the textbook right-looking elimination with partial pivoting (0.2.0's
+//! `lu_solve`), the products `Gh^T W` and the dots plain loops
 //! summed in one stated order ([`sub_tn_product`], [`inner`]), with no
 //! `mul_add`: each operation is whatever the compiler emits for it under
-//! the x86-64-v3 ruling (`.cargo/config.toml`), as for the rest of the
+//! the x86-64-v3 target (`.cargo/config.toml`), as for the rest of the
 //! binary, and Rust never contracts or reorders floating point on its own.
-//! From rung R.6 to C.2 they were OpenBLAS 0.3.29's Haswell kernels
+//! From 0.2.0 to 1.4.0 they were OpenBLAS 0.3.29's Haswell kernels
 //! emulated operation for operation (`openblas.rs`, held by
 //! `lu_oracle.rs` against `reference/oracles/lu`), so that a Newton
 //! direction's last bit was SciPy's and mk2's level 5 runs followed the
-//! Python engine step for step: on mk2's steps, which run close to
+//! first engine step for step: on mk2's steps, which run close to
 //! `NEWTON_MAX`, that bit decided whether a step converged or was halved
-//! (found at rung R.4, 0.2.0; the 0.2.0 section's R.6 line says the dense
-//! algebra was made the reference's own).  Since v1.4 the binary's own previous output is the
-//! standard, not the Python engine's, and a dependency's version (or a
-//! library's kernel) must never move a golden byte (goal-v1.4.0, rule 5),
+//! (found in 0.2.0, which made the dense algebra the reference's own).
+//! Since v1.4 the binary's own previous output is the standard, not the
+//! first engine's, and a dependency's version (or a library's kernel)
+//! must never move a golden byte,
 //! so the arithmetic that decides a step is this module's.  nalgebra's SVD
 //! stays for the least-norm solve (pinned in `Cargo.toml`): it agrees with
 //! NumPy's `gelsd` to roundoff only, as it always did.
@@ -40,8 +40,8 @@ use involve_geom::consts::SINGULAR_PIVOT;
 use nalgebra::{DMatrix, DVector};
 
 /// Why there is no direction: the least-norm solve did not converge (the
-/// Jacobian not finite), as `np.linalg.lstsq`'s `LinAlgError("SVD did not
-/// converge")`, which the Python lets stop the run.
+/// Jacobian not finite), a `LinAlgError("SVD did not converge")` that
+/// stops the run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoDirection(pub String);
 
@@ -56,7 +56,7 @@ pub enum How {
 
 /// `-J^-1 R` for the n x n row-major Jacobian `j` and residual `r`, by LU,
 /// or the least-norm solution of `J dx = -R` when a pivot is under
-/// `SINGULAR_PIVOT` times the largest (`_newton_dir`).
+/// `SINGULAR_PIVOT` times the largest.
 ///
 /// # Errors
 ///
@@ -78,7 +78,7 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
 }
 
 /// Whether Newton's residual `r` is at float64's floor at `x` for the
-/// row-major Jacobian `j` (rung M.4a; the positions' part, M.4b): every
+/// row-major Jacobian `j` (1.2.0, with the positions' part): every
 /// row's residual no larger than `FLOOR_ULPS x (sum_k |J_ik| ulp(x_k) +
 /// fixed_i)`, a few times the most that one representable double of each
 /// quantity the row depends on could change it.  The first term is the
@@ -88,7 +88,7 @@ pub fn newton_dir(j: &[f64], r: &[f64]) -> Result<(Vec<f64>, How), NoDirection> 
 /// length is a difference of world points, so it resolves no finer than
 /// one double of their coordinates: 1.1e-13 m at 900 m, which times a
 /// cord's 2.4e8 N/m is 2.7e-5 N, where the unknowns' reach alone was
-/// 1.8e-12 N; M.4a's verifier's scene moved 900 m stopped there).  The
+/// 1.8e-12 N; a test scene of 1.2.0 moved 900 m stopped there).  The
 /// factor is the rounding of the row's own arithmetic on top (a cord's
 /// strain `l / L0 - 1` resolves to ulp(1), which times `EA (1 + beta /
 /// h)` is itself about one reach: the counterweight's node read 1.54e-8 N
@@ -123,8 +123,8 @@ pub fn at_float_floor(j: &[f64], r: &[f64], x: &[f64], fixed: &[f64]) -> bool {
         })
 }
 
-/// How far Newton's residual `r` is from float64's floor (telemetry's, rung
-/// C.2): the largest over the rows of `|r_i| / (FLOOR_ULPS (sum_k |J_ik|
+/// How far Newton's residual `r` is from float64's floor (telemetry's,
+/// 1.4.0): the largest over the rows of `|r_i| / (FLOOR_ULPS (sum_k |J_ik|
 /// ulp(x_k) + fixed_i))`, the measure [`at_float_floor`] holds to one, with
 /// its row, and that row's floor itself (N).  None where a shape does not
 /// fit or nothing is finite.
@@ -148,8 +148,8 @@ pub fn floor_ratio(j: &[f64], r: &[f64], x: &[f64], fixed: &[f64]) -> Option<(f6
 }
 
 /// Row i's own floor, `FLOOR_ULPS (sum_k |J_ik| ulp(x_k) + fixed_i)` (N, or
-/// the row's unit), the measure [`at_float_floor`] holds `|r_i|` to (rung
-/// AJ.1: the stop's message gives the worst row's residual over it).  None
+/// the row's unit), the measure [`at_float_floor`] holds `|r_i|` to
+/// (1.23.1: the stop's message gives the worst row's residual over it).  None
 /// where a shape does not fit or i is not a row.
 #[must_use]
 pub fn row_floor(j: &[f64], x: &[f64], fixed: &[f64], i: usize) -> Option<f64> {
@@ -179,9 +179,10 @@ pub fn ulp(v: f64) -> f64 {
 /// row-major Jacobian, factored in place.
 ///
 /// The factor is the textbook right-looking elimination with partial
-/// pivoting (rung C.2; R.3's, before R.6 replaced it with OpenBLAS's
-/// recursive `getrf`): for each column k the row of the largest |a| at or
-/// below the diagonal (the first of equal ones) is swapped up whole, each
+/// pivoting (1.4.0; the factor of 0.2.0's first steps, before OpenBLAS's
+/// recursive `getrf` replaced it later in 0.2.0): for each column k the row
+/// of the largest |a| at or below the diagonal (the first of equal ones) is
+/// swapped up whole, each
 /// row below takes its multiplier `l = a[i][k] / a[k][k]` (a division, as
 /// the textbook writes it) and subtracts `l` times row k from its trailing
 /// part, column by column in increasing order.  A row whose multiplier is
@@ -201,7 +202,7 @@ pub fn ulp(v: f64) -> f64 {
 /// against `SINGULAR_PIVOT` means what it meant.
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
-    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    reason = "a negated comparison fails NaN too, so a NaN pivot ratio counts as singular"
 )]
 #[expect(
     clippy::many_single_char_names,
@@ -253,7 +254,7 @@ fn pivots(a: &[f64], n: usize) -> (f64, f64) {
 
 /// The pivot ratio `min |U[k][k]| / max |U[k][k]|` of the n x n row-major
 /// `j`'s factor, the quantity [`lu_solve`] holds over `SINGULAR_PIVOT`
-/// (rung AB.4: measured on a closed cord's Jacobian where its gauge, the
+/// (1.18.0: measured on a closed cord's Jacobian where its gauge, the
 /// belt's run round its pulleys, rests on the node drag alone).
 #[cfg(test)]
 pub(crate) fn pivot_ratio(j: &[f64], n: usize) -> f64 {
@@ -269,9 +270,8 @@ pub(crate) fn pivot_ratio(j: &[f64], n: usize) -> f64 {
 /// the row of the original matrix that factored row i came from, so that
 /// `P A = L U` with `(P A)[i] = A[perm[i]]`.  A zero pivot leaves its
 /// column's rows below as they are (the singular test reads it); nothing
-/// here tests finiteness.  Its own function from rung C.3 (C.2's
-/// verifier's fault 2), so the unit tests can read the factor itself; the
-/// arithmetic is C.2's, unchanged.
+/// here tests finiteness.  Its own function since 1.4.0, so the unit tests
+/// can read the factor itself; the arithmetic is unchanged.
 fn lu_factor(a: &mut [f64], n: usize) -> Vec<usize> {
     debug_assert_eq!(a.len(), n * n);
     let mut perm: Vec<usize> = (0..n).collect();
@@ -311,8 +311,8 @@ fn lu_factor(a: &mut [f64], n: usize) -> Vec<usize> {
     perm
 }
 
-/// `x . y`, summed from 0 in increasing index order (rung C.2: Newton's
-/// merit `R . R` and the energy accounts' work; before C.2 NumPy's `ddot`
+/// `x . y`, summed from 0 in increasing index order (1.4.0: Newton's
+/// merit `R . R` and the energy accounts' work; before 1.4.0 NumPy's `ddot`
 /// as OpenBLAS sums it).
 #[must_use]
 pub fn inner(x: &[f64], y: &[f64]) -> f64 {
@@ -325,12 +325,12 @@ pub fn inner(x: &[f64], y: &[f64]) -> f64 {
 }
 
 /// `C -= A^T B` on the columns `cols` of the m x n row-major `c`, for the k x
-/// m matrix `a(t, row)` and the k x n `b(t, col)` (rung C.2: the step's `Kqq
-/// -= Gh^T (kk Gh)` and `Kqs -= Gh^T dP/ds`; before C.2 OpenBLAS's `dgemm`
+/// m matrix `a(t, row)` and the k x n `b(t, col)` (1.4.0: the step's `Kqq
+/// -= Gh^T (kk Gh)` and `Kqs -= Gh^T dP/ds`; before 1.4.0 OpenBLAS's `dgemm`
 /// and `dgemv` kernels).  Each element's product is summed from 0 over t in
 /// increasing order, then subtracted.  Only `cols` is touched: a caller whose
 /// B is exactly zero elsewhere and whose A is finite skips products that
-/// would subtract a zero (rung R.8: a node's cable's own columns of `Kqs`);
+/// would subtract a zero (0.2.0: a node's cable's own columns of `Kqs`);
 /// `0..n` is the whole product.
 #[expect(
     clippy::many_single_char_names,
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn the_factor_pivots_as_the_hand_factor_does() {
-        // (rung C.3; C.2's verifier's fault 2) every entry and multiplier
+        // (1.4.0: the factor had no unit test of its own) every entry and multiplier
         // a binary fraction, so the factor is exact and compared to the bit.
         // Column 0: |4| (row 2) is the largest, rows 0 and 2 swap; the
         // multipliers 1/4 (A's row 0) and 1/2 (A's row 1) leave
@@ -645,7 +645,7 @@ mod tests {
 
     #[test]
     fn a_residual_within_one_double_of_its_root_is_at_the_floor() {
-        // the counterweight's node (rung M.4a): a stiffness of 2.38e8 N/m on s = 0.3228 m,
+        // the counterweight's node (1.2.0): a stiffness of 2.38e8 N/m on s = 0.3228 m,
         // whose ulp is 5.55e-17 m: one double moves the row 1.32e-8 N; it stood at 1.54e-8
         let (k, s) = (2.379_136_098_867_694e8, 0.322_831_660_842_085_87);
         assert!((ulp(s) - 2f64.powi(-54)).abs() == 0.0, "{}", ulp(s));
@@ -662,7 +662,7 @@ mod tests {
         let j = [k, 0.0, 0.0, 1.0];
         assert!(at_float_floor(&j, &[1e-8, 1e-17], &[s, 1.0], &[0.0, 0.0]));
         assert!(!at_float_floor(&j, &[1e-8, 1e-12], &[s, 1.0], &[0.0, 0.0]));
-        // a fixed quantity's reach counts with the unknowns' (rung M.4b): the same cord with its
+        // a fixed quantity's reach counts with the unknowns' (1.2.0): the same cord with its
         // ends 900 m out resolves its length to ulp(900 m), so the row's floor is k ulp(900)
         let far = k * ulp(900.0);
         assert!(!at_float_floor(&[k], &[0.5 * far], &[s], &[0.0]));

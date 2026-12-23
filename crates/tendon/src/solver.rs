@@ -1,6 +1,6 @@
-//! The step: `TendonSolver._geometry` (through [`involve_geom::route`]),
-//! `_evaluate`, `_system`, `_solve_held`, `step`, `_commit` and the
-//! readings (`tstate`, `energy`) of the Python engine's `involve/tendon.py`.
+//! The step: the cables' geometry (through [`involve_geom::route`]), the
+//! evaluation, the step's system, the held solve, the step, its commit and
+//! the readings (`tstate`, `energy`).
 //!
 //! **The unknowns** of a step of h from (q0, v0, s0) are x = (`v_free`, s,
 //! lam, f): the free coordinates' velocities at the step's end, every
@@ -12,10 +12,10 @@
 //! - momentum, one a free coordinate: `m (v1 - v0) / h - Q(q1, v1, s, lam,
 //!   f) = 0`, Q the cords' generalized force (their energy's gradient: `-P
 //!   G` on the lengths, the conjugate `N dL0` on a drum's rest length),
-//!   the springs' `-P G` (rung E.2, 1.6.0: `P = k (L - L0) + c dL/dt`
+//!   the springs' `-P G` (1.6.0: `P = k (L - L0) + c dL/dt`
 //!   along each spring's line, pushing when compressed),
 //!   gravity, the loads, the stops' `Jg^T lam` and the friction's `Jf^T f`;
-//!   a coordinate whose body is in a chain (rung M.4b, serial joints:
+//!   a coordinate whose body is in a chain (1.2.0, serial joints:
 //!   [`involve_geom::chain`]) has Kane's inertial force in place of
 //!   `m (v1 - v0) / h`, the bodies' momenta differenced over the step and
 //!   projected on the coordinate's velocity columns at q1
@@ -33,8 +33,8 @@
 //!   seated stop holds (`GAP_HOLD`);
 //! - a friction row's: `f = clip(f - k v_rel, -N, N)` written piecewise;
 //!   a row whose joint has no free coordinate is `f = 0`;
-//! - a coupling's (rung U.3, 1.12.0: gears, a rack, a worm), one unknown
-//!   a coupling appended after the runner block (rung K.3's), its
+//! - a coupling's (1.12.0: gears, a rack, a worm), one unknown
+//!   a coupling appended after the runner block (1.10.0), its
 //!   multiplier `lc`, the force or torque on body b: `phi = q_b - rho q_a -
 //!   lay`, held within the backlash's band `[-beta, beta]` in the mid form
 //!   `(phi - mid(-beta, phi - gam lc, beta)) / gam` (`gam` the stop's), so
@@ -42,7 +42,7 @@
 //!   stop seats; at backlash 0 the equality `phi / gam`.  Its force `J^T
 //!   lc` (lc on b, `-rho lc` on a) is in Q.  `Solver::coupling_rows` says
 //!   why one row and not two stops;
-//! - a lossy coupling's (rung U.4: an efficiency eta under 1), one unknown
+//! - a lossy coupling's (1.12.0: an efficiency eta under 1), one unknown
 //!   each appended after the coupling block, the mesh's friction f in the
 //!   friction row's box form on a's coordinate, its bound c |rho lc|, c =
 //!   1 / eta - 1, so a's torque is `rho lc (1 + c)` driving and `rho lc (1 -
@@ -61,9 +61,8 @@
 //! length and the one after loses it, as when the first segment's tension
 //! is the larger: `a > 0` below), and `slide`, s less its lay, is positive
 //! when cord has run through the node that way (`docs/model.md`, "Nodes").
-//! Before rung S.3 this said ds > 0 was cord passing toward the end of the
-//! route, which no run showed (1.3.0's item 6; D.3's oddity 7); the
-//! code was always as here.
+//! Before 1.3.0 this said ds > 0 was cord passing toward the end of the
+//! route, which no run showed; the code was always as here.
 //!
 //! **Newton.**  Semi-smooth Newton on these rows with the analytic
 //! Jacobian (Gauss-Newton on the cords: the geometric stiffness T d2l/dq2
@@ -73,9 +72,10 @@
 //! iteration's, the least-norm direction where the Jacobian is singular
 //! (`SINGULAR_PIVOT`), and the step halved, up to `HALVINGS` times, when
 //! it does not converge in `newton_max` iterations or a trial meets a
-//! segment of non-positive rest length.  Each piece's reason is in the
-//! design record of the Python engine (rungs T.1, T.2, 5.2) and at its
-//! constant in `involve_geom::consts`.
+//! segment of non-positive rest length.  Each piece (backward Euler and
+//! its semi-smooth Newton solve, the predictor, the line search, the
+//! least-norm direction, the halving) has its reason at its constant in
+//! `involve_geom::consts`.
 
 use involve_geom::chain::Joints;
 use involve_geom::consts::{
@@ -94,17 +94,17 @@ use crate::model::{Cable, Model, PairForce, PairLaw, Spring};
 use crate::runner::SleeveEval;
 use crate::{Error, RunOut};
 
-/// The rescue's Newton iterations, as a multiple of `newton_max` (rung
-/// G.3): its search steps to each corner along the way where the first
+/// The rescue's Newton iterations, as a multiple of `newton_max`
+/// (1.7.1): its search steps to each corner along the way where the first
 /// solve's full steps jumped across them, so it spends more iterations;
 /// the issue's minimal scene's rescue at 2.990938 s was still converging
 /// (1.1e-3 to 2.6e-6 N on its last iterate) when 30 ran out.
 const RESCUE_NEWTON: usize = 4;
 
 /// The depth at which an armed run gives a failed step to the rescue
-/// before halving it deeper (rung H.3, 1.7.2: [`RESCUE_ARMED`]): one
+/// before halving it deeper (1.7.2: [`RESCUE_ARMED`]): one
 /// halving first.  At depth 0, the clock's own step, the rescue misses one
-/// of the ladder's derived rows (rung H.1's trace: `handover_corner`
+/// of the ladder's derived rows (traced in 1.7.2: `handover_corner`
 /// rotated and translated, B's acceleration while the line is slack, an
 /// error of 2.44e-3 m/s^2 against a tolerance of 5.9e-5): a step that
 /// straddles a slack instant has to be split once, which the halving does;
@@ -112,7 +112,7 @@ const RESCUE_NEWTON: usize = 4;
 /// a tunable.
 const RESCUE_DEPTH: usize = 1;
 
-/// The clock steps a solved rescue arms the run for (rung H.3, 1.7.2,
+/// The clock steps a solved rescue arms the run for (1.7.2,
 /// issue 0001's crawl): within this many clock steps after a step the
 /// rescue solved, a step that fails at [`RESCUE_DEPTH`] or deeper is given
 /// to the rescue at that depth before it is halved again, and each rescue
@@ -120,40 +120,40 @@ const RESCUE_DEPTH: usize = 1;
 /// stands in for the subtree of `2^(HALVINGS - 1)` floor steps that 1.7.1
 /// walked under it, and the run stays armed for as many clock steps.
 ///
-/// Why (rung H.1's trace): through the cascade's handover to the slides'
+/// Why (traced in 1.7.2): through the cascade's handover to the slides'
 /// friction every step fails Newton at h and at each halving the same way
 /// (its stall's residual does not fall with h), so 1.7.1 halved each one to
 /// the floor and rescued every leaf: the minimal scene's 14 ms window cost
 /// 716 s of its 803 s, in 6962 leaf rescues and 16463 failed first solves.
 /// The rescue solves those steps at depth 1 as well (205 of 206 probed).
 /// Armed only by a rescue that solved, so a run that never needs the
-/// rescue (every golden run: none rescues) takes every step as before; H.1
+/// rescue (every golden run: none rescues) takes every step as before; 1.7.2
 /// measured 10 and 100 clock steps the same and an unarmed rescue-first
 /// rule dearer, the choice here inside that flat range.
 const RESCUE_ARMED: usize = 1 << (HALVINGS - 1);
 
 /// What a stop under `solver.strict` adds to the rigid step's own
-/// words (rung AI.3, 1.24.0's item 4, the decision "`strict` restores the
-/// stop"): the setting, and the fallback it withheld, so the message says how
+/// words (1.24.0, where `strict` restores the rigid step's
+/// stop): the setting, and the fallback it withheld, so the message says how
 /// to get an answer.
 pub const STRICT_STOP: &str = "; the regularized fallback was not tried: the scene's \
      `strict` (solver) is true, the rigid verdict (left out or false, the step is \
      solved again with every friction row regularized, and counted)";
 
 /// What a stop under `strict` adds after [`STRICT_STOP`] where the halving floor's last try
-/// (a screw's thread reading its contacts' push of the step before, rung AM.10) would have been
-/// made: that it was withheld too (rung AM.10, attempt 6).
+/// (a screw's thread reading its contacts' push of the step before, 1.27.0) would have been
+/// made: that it was withheld too (1.27.0).
 pub const STRICT_LAG: &str = "; nor was the floor's last try (its screws' threads reading their \
      contacts' push of the step before), withheld by `strict` as well";
 
-/// The clock steps a regularized step that solved arms the run for (rung AI.2, 1.24.0's
-/// item 1: [`Solver::step`]): within this many clock steps after it, a step that fails at
-/// [`RESCUE_DEPTH`] or deeper is given to the regularized fallback at that depth before it is
-/// halved again, as [`RESCUE_ARMED`] does for the rescue, and each regularized step that solves
+/// The clock steps a regularized step that solved arms the run for (1.24.0,
+/// the regularized fallback: [`Solver::step`]): within this many clock steps after it, a step that
+/// fails at [`RESCUE_DEPTH`] or deeper is given to the regularized fallback at that depth before it
+/// is halved again, as [`RESCUE_ARMED`] does for the rescue, and each regularized step that solves
 /// arms the run anew.  The same count as the rescue's, for the same reason (a fallback at depth
 /// 1 stands in for the `2^(HALVINGS - 1)` floor leaves under it).
 ///
-/// Why armed (AI.2's rule R1, wall times of the bin-c exhibits' minimal scenes, best of three):
+/// Why armed (1.24.0, wall times of the bin-c exhibits' minimal scenes, best of three):
 /// at the floor's leaves alone, #21's cup did not finish in 300 s (cut at 0.06 s of its 0.1)
 /// and #22's dead point took 17.0 s (660 leaves regularized); armed with the rescue tried first
 /// at depth 1, 14.4 s and 0.30 s; armed with the fallback at once, 1.63 s and 0.30 s (851 and
@@ -162,33 +162,32 @@ pub const STRICT_LAG: &str = "; nor was the floor's last try (its screws' thread
 const SOFT_ARMED: usize = RESCUE_ARMED;
 
 /// The bisections that locate where the active set changes along Newton's
-/// direction (rung G.3, the rescue's breakpoint step): the step's share
+/// direction (1.7.1, the rescue's breakpoint step): the step's share
 /// halves each time, and 64 reach adjacent doubles from [0, 1] (a double's
 /// 53 bits of mantissa, and the exponent's descent below 1).
 const BREAK_BISECT: usize = 64;
 
-/// The rescue's third pass's continuation (rung G.3b,
+/// The rescue's third pass's continuation (1.7.1,
 /// `Solver::smooth_newton`): mu is cut to this share of the smoothed
 /// residual's largest row once a step lowers it, and by it where no step
 /// does.
 const SMOOTH_CUT: f64 = 0.1;
 
-/// The smallest smoothing, as a share of `newton_tol` (rung G.3b): a node
+/// The smallest smoothing, as a share of `newton_tol` (1.7.1): a node
 /// row smoothed by mu is off its exact law by at most mu at each of its two
 /// corners plus e^(`mu_f` theta) + 1 times the tension's mu on its two
 /// segments, (e^(`mu_f` theta) + 3) mu, `mu_f` the via's friction.  At a
 /// 7-turn capstan of `mu_f` 0.1
-/// (e^(0.1 2 pi 7) = 81.3, G.2's trace) that is 84.3 mu, at this floor
+/// (e^(0.1 2 pi 7) = 81.3, as traced in 1.7.1) that is 84.3 mu, at this floor
 /// under a tenth of the tolerance; at 14 turns (e^(0.1 2 pi 14) = 6611) it
 /// is 6614 mu, 6.6 times the tolerance, so there the smoothed system's zero
-/// is not the exact one to `newton_tol` (rung G.3b, attempt 2's verifier,
-/// note 7, which corrected this comment's 95).  Nothing is accepted on it:
+/// is not the exact one to `newton_tol` (1.7.1; an earlier text of this
+/// comment said 95).  Nothing is accepted on it:
 /// each iteration tests the exact residual first, and the step is the
 /// exact evaluation of an iterate that passes.  The floor itself is a
 /// measured choice, not a derived one: with it `handover_corner` and both of
-/// issue 0001's scenes are solved (attempt 2), and setting it to 1e-7 left
-/// the stops of `handover_corner` at 20 and 30 turns where they were (its
-/// verifier).
+/// issue 0001's scenes are solved, and setting it to 1e-7 left
+/// the stops of `handover_corner` at 20 and 30 turns where they were.
 const SMOOTH_FLOOR: f64 = 1e-3;
 
 /// A Newton trial: the iterate, and its residual, Jacobian and evaluation.
@@ -198,14 +197,14 @@ type Trial = (Vec<f64>, (Vec<f64>, Vec<f64>, Eval));
 /// for the words of the stop at the halvings' floor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LawPass {
-    /// A whole piece, the follower below a knot it passed (rung Z.3).
+    /// A whole piece, the follower below a knot it passed (1.16.0).
     Whole,
     /// One crest, the follower below it and carried into its own piece's
-    /// line (rung AE.2, issue 0003).
+    /// line (1.21.0, issue 0003).
     Crest,
 }
 
-/// The rescue's pass (rung G.3, `Solver::rescue`).
+/// The rescue's pass (1.7.1, `Solver::rescue`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rescue {
     /// Not in the rescue: the first solve.
@@ -215,7 +214,7 @@ enum Rescue {
     /// The second pass, where the first failed: the hold rule as in the
     /// first solve.
     Hold,
-    /// The third pass, where both failed (rung G.3b): the first pass's
+    /// The third pass, where both failed (1.7.1): the first pass's
     /// rows, smoothed, with continuation (`Solver::smooth_newton`).
     Smooth,
 }
@@ -225,7 +224,7 @@ pub const ENERGY_KEYS: [&str; 8] = [
     "in", "node", "damp", "slide", "kinetic", "elastic", "start", "balance",
 ];
 
-/// One cable's state at an evaluation (`_evaluate`'s `segs` entry; its
+/// One cable's state at an evaluation (an entry of `Eval::segs`; its
 /// default is empty, the storage `Solver`'s store refills).
 #[derive(Clone, Debug, Default)]
 pub struct Seg {
@@ -247,11 +246,11 @@ pub struct Seg {
     /// Each segment's length (m).
     pub ell: Vec<f64>,
     /// Each segment's dP/d(length) at the step (N/m): `EA (1 + beta / h) /
-    /// L0` while taut, 0 slack (the runner's rows read it, rung K.3).
+    /// L0` while taut, 0 slack (the runner's rows read it, 1.10.0).
     pub kk: Vec<f64>,
 }
 
-/// One spring at an evaluation (rung E.2, 1.6.0): its length, its force
+/// One spring at an evaluation (1.6.0): its length, its force
 /// and its damper's part of it, its direction, its length's gradient G =
 /// dL/dq, and its stiffness at the step, dP/dL = k + c / h.
 #[derive(Clone, Debug)]
@@ -270,7 +269,7 @@ pub struct SpringEval {
     pub kk: f64,
 }
 
-/// One joint spring at an evaluation (rung X.4, 1.14.0's item 2;
+/// One joint spring at an evaluation (1.14.0;
 /// [`crate::model::JointSpring`]): its coordinate, its moment and its
 /// damper's part of it, and its stiffness at the step, dM/dq = k + c / h.
 #[derive(Clone, Debug)]
@@ -286,14 +285,14 @@ pub struct JointSpringEval {
     pub kk: f64,
 }
 
-/// Everything at one evaluation (`_evaluate`'s dict, and what `_system`
-/// adds).
+/// Everything at one evaluation (`Solver::evaluate`'s, and what
+/// `Solver::system` adds).
 #[derive(Clone, Debug)]
 pub struct Eval {
     /// Every cable's route.
     pub geo: Vec<CableGeometry>,
     /// Every body's pose (and, with serial joints, its carrying motion and
-    /// joint at q; rung M.4b).
+    /// joint at q; 1.2.0).
     pub joints: Joints,
     /// Every cable's segments.
     pub segs: Vec<Seg>,
@@ -319,17 +318,17 @@ pub struct Eval {
     pub nf: Vec<f64>,
     /// d(each friction row's bound)/d(q, s), nfr x (nq + ns): a slide's
     /// bound is `mu |f_perp|` and the cords' tensions in `f_perp` move with
-    /// the coordinates and the nodes' material coordinates (rung E.1,
-    /// `Solver::evaluate`), the springs' forces with the coordinates (rung
-    /// E.2); zero for a hinge's thrust bearing (lagged a step) and a drag.
-    /// A screw's thread (rung X.3) moves its bound with Q and the axial
+    /// the coordinates and the nodes' material coordinates (1.6.0,
+    /// `Solver::evaluate`), the springs' forces with the coordinates;
+    /// zero for a hinge's thrust bearing (lagged a step) and a drag.
+    /// A screw's thread (1.14.0) moves its bound with Q and the axial
     /// force as well, both through q and s.
     pub dnf: Vec<f64>,
     /// d(each friction row's bound)/d(its own body's rate v1), nfr, apart
     /// from the rate's part through q1 = q0 + h v1 (which `dnf` carries):
     /// a screw's thread's normal force moves with the step's acceleration
-    /// (v1 - v0) / h and with its motor's slope (rung X.3, X.0-derive
-    /// section d.6, form (1)); zero for every other row.
+    /// (v1 - v0) / h and with its motor's slope (derived in 1.14.0);
+    /// zero for every other row.
     pub dnfv: Vec<f64>,
     /// The total generalized force.
     pub qtot: Vec<f64>,
@@ -337,15 +336,15 @@ pub struct Eval {
     pub u: f64,
     /// The cords' and the springs' force on each body (N, world).
     pub f3: Vec<V3>,
-    /// Every spring at the evaluation (rung E.2), the scene's order.
+    /// Every spring at the evaluation (1.6.0), the scene's order.
     pub springs: Vec<SpringEval>,
-    /// Every force law at the evaluation (rung AD.3, 1.20.0: a magnet's or
+    /// Every force law at the evaluation (1.20.0: a magnet's or
     /// a damper's), the scene's order, each as a spring's: its length, its
     /// force P (positive a pull), its damper's part (the damper's whole P,
     /// a magnet's none), its direction, G and dP/dL at the step; empty
     /// without one.
     pub forces: Vec<SpringEval>,
-    /// Every joint spring at the evaluation (rung X.4), the model's order;
+    /// Every joint spring at the evaluation (1.14.0), the model's order;
     /// empty without one.
     pub jsprings: Vec<JointSpringEval>,
     /// The step's end values the evaluation was made at.
@@ -358,62 +357,62 @@ pub struct Eval {
     pub lam: Vec<f64>,
     /// The friction forces.
     pub ff: Vec<f64>,
-    /// Each coupled coordinate's inertial force (rung M.4b, the chain's
+    /// Each coupled coordinate's inertial force (1.2.0, the chain's
     /// momentum rows: `Solver::chain_inertia`); empty without serial
     /// joints.
     pub inertial: Vec<f64>,
-    /// Each cable's sleeve at the evaluation (rung K.3), None for a cable
+    /// Each cable's sleeve at the evaluation (1.10.0), None for a cable
     /// without one.
     pub sleeves: Vec<Option<SleeveEval>>,
     /// The runner block the evaluation was made at (z, psi a runner).
     pub rz1: Vec<f64>,
-    /// The coupling block the evaluation was made at (rung U.3): each
+    /// The coupling block the evaluation was made at (1.12.0): each
     /// coupling's multiplier, the force or torque on its body b (N, or N m
     /// on a hinge); its `J^T lc` is in `qtot`.  Empty without a coupling.
     pub lc: Vec<f64>,
-    /// The loss block the evaluation was made at (rung U.4): each lossy
+    /// The loss block the evaluation was made at (1.12.0): each lossy
     /// coupling's friction force (`Model::lossy`'s order), on a's
     /// coordinate, or on b's where a is given at the step
     /// (`Solver::loss_coord`); in `qtot`.  Empty where every mesh is ideal.
     pub fl: Vec<f64>,
-    /// The loop block the evaluation was made at (rung W.3): each pin's two
+    /// The loop block the evaluation was made at (1.13.0): each pin's two
     /// multipliers and each slot's one ([`crate::loops`]), its `J^T lp` in
     /// `qtot`.  Empty without a pin or a slot.
     pub lp: Vec<f64>,
-    /// The contact block the evaluation was made at (rung Y.3): each
+    /// The contact block the evaluation was made at (1.15.0): each
     /// contact's normal force (N), its `J^T lk` in `qtot`.  Empty without a
     /// contact.
     pub lk: Vec<f64>,
-    /// The contacts' friction block the evaluation was made at (rung Y.4):
+    /// The contacts' friction block the evaluation was made at (1.15.0):
     /// each contact's two friction forces on a along its tangents
     /// ([`ContactEval::t`], N), its `J_t^T fk` in `qtot`.  Empty without a
     /// contact.
     pub fk: Vec<f64>,
-    /// Each contact at the evaluation (rung Y.3), the model's order; empty
+    /// Each contact at the evaluation (1.15.0), the model's order; empty
     /// without one.
     pub ck: Vec<ContactEval>,
-    /// The law block the evaluation was made at (rung Z.3): each law's two
+    /// The law block the evaluation was made at (1.16.0): each law's two
     /// multipliers, its even row's then its odd's ([`crate::law`]), each
     /// never negative at a solution; their `J^T ll` in `qtot`.  Empty
     /// without a law.
     pub ll: Vec<f64>,
-    /// Each law at the evaluation (rung Z.3), the model's order: the piece
+    /// Each law at the evaluation (1.16.0), the model's order: the piece
     /// holding `q_a`, the table there, the gap and the two rows' lines;
     /// empty without a law.
     pub law: Vec<crate::law::LawAt>,
-    /// Each law's two rows in a cycle at the iterate (rung AM.3b, the determined rule's
+    /// Each law's two rows in a cycle at the iterate (1.27.0, the determined rule's
     /// `law_cycle`): at the committed step, the rows whose gap the next step holds
     /// (`Solver::law_gref`).
     pub law_cycle: Vec<bool>,
-    /// Each law's friction force at the evaluation (rung Z.4; N along the
+    /// Each law's friction force at the evaluation (1.16.0; N along the
     /// slip's tangent `Slip::t` on body b), its `J_t^T lf` in `qtot`; 0
     /// for a law without friction.  Empty without a law.
     pub lf: Vec<f64>,
-    /// Each law's friction geometry at the evaluation (rung Z.4,
+    /// Each law's friction geometry at the evaluation (1.16.0,
     /// [`crate::law::Slip`]): None for a law without friction.  Empty
     /// without a law.
     pub slip: Vec<Option<crate::law::Slip>>,
-    /// d(cords' force)/d(runner block), nq x nr (rung K.3); empty without
+    /// d(cords' force)/d(runner block), nq x nr (1.10.0); empty without
     /// a runner.
     pub kqr: Vec<f64>,
     /// Each runner's (`F_z`, `F_t`, N) at the evaluation (N; [`crate::runner::forces`]):
@@ -421,13 +420,13 @@ pub struct Eval {
     /// force, for the outputs; empty without a runner.
     pub runner_f: Vec<[f64; 3]>,
     /// The step's unknowns the evaluation was made at (`Solver::system`'s
-    /// x; rung AF.4, attempt 2): kept where a coupling is lossy, so a catch
+    /// x; 1.21.1): kept where a coupling is lossy, so a catch
     /// step's booking can read the step's own Newton matrix at its solution
     /// (`Solver::loss_booking`); empty otherwise and on an evaluation made
     /// outside `system`.
     pub x: Vec<f64>,
-    /// Each screw thread's row whose body a contact touches (rung AM.10,
-    /// 1.27.0's item 3; GitHub #35, triage 0040): its normal force without
+    /// Each screw thread's row whose body a contact touches (1.27.0;
+    /// GitHub #35, triage 0040): its normal force without
     /// the contacts' push, made by `Solver::evaluate`, and, once
     /// `Solver::system` has the step's own normal forces, the push's part
     /// of the bound's column on each contact's multiplier ([`ThreadPush`]).
@@ -435,10 +434,10 @@ pub struct Eval {
     pub tpush: Vec<ThreadPush>,
 }
 
-/// A screw thread's row whose body a contact touches (rung AM.10; GitHub
+/// A screw thread's row whose body a contact touches (1.27.0; GitHub
 /// #35, triage 0040): the contacts' push enters its normal force N in the
-/// step itself, a column on each contact's multiplier (1.17.0's ruling 2
-/// (a) revisited by the owner's delegate for this fault). 1.23.1 read the
+/// step itself, a column on each contact's multiplier (for this fault only,
+/// in place of the step-before reading 1.17.0 chose for reactions). 1.23.1 read the
 /// push of the step before (`Solver::contact_push`), and a ram heavy
 /// beside the screw's own mass on its travel cycled that lag: the bound
 /// followed the last push, the push the bound, with a gain over one.
@@ -460,8 +459,7 @@ pub struct ThreadPush {
     pub cols: Vec<(usize, f64)>,
 }
 
-/// One contact at an evaluation (rung Y.3, 1.15.0; Y.0's derivation,
-/// sections 5 and 5.0): its gap found at q1, the gap's row over the
+/// One contact at an evaluation (1.15.0): its gap found at q1, the gap's row over the
 /// coordinates (Danskin's: the two found points' relative velocity along
 /// the normal), whether the behind flag opens it for this step, and what
 /// its gap column reads.
@@ -472,7 +470,7 @@ pub struct ContactEval {
     pub gap: involve_geom::contact::Gap,
     /// d(gap)/dq, nq.
     pub j: Vec<f64>,
-    /// Open by the behind flag (Y.0 5.0, rule 3): the flag set at the
+    /// Open by the behind flag (1.15.0): the flag set at the
     /// step's start, and the step starting through the face or the core
     /// inside the extent at q1.  Its row is then `lk = 0`.
     pub open: bool,
@@ -480,7 +478,7 @@ pub struct ContactEval {
     /// -h)`, which exceeds `STOP_PAST` there (the patch's overlap with the
     /// face or the core's depth behind its plane: never past).
     pub column: f64,
-    /// Its friction frame's two unit tangents (rung Y.4; Y.0's section 6):
+    /// Its friction frame's two unit tangents (1.15.0):
     /// `t1` body a's direction ([`crate::model::Contact::e`]) made normal
     /// to nu, `t2 = nu x t1`.
     pub t: [V3; 2],
@@ -494,8 +492,8 @@ pub struct ContactEval {
 }
 
 /// A friction frame's body-a direction this close to the contact's normal
-/// (`|e x nu|`, unit vectors) gives way to its fallback (rung Y.4; Y.0's
-/// section 6): a fixed rule, so that the frame never flips with roundoff,
+/// (`|e x nu|`, unit vectors) gives way to its fallback (1.15.0):
+/// a fixed rule, so that the frame never flips with roundoff,
 /// and a million times the invariance tier's roundoff in a component zero by
 /// geometry.  No case's direction comes near it: a cylinder's and an edge's
 /// axis lie in the face's plane or across it at the detent's 30 degrees, a
@@ -503,23 +501,23 @@ pub struct ContactEval {
 pub const FRAME_PARALLEL: f64 = 1e-6;
 
 /// A friction row moves no free coordinate (the null row, `r = f`: zero,
-/// not undetermined; rung Y.4 after rung 5.2's slide) where none of its
+/// not undetermined, as a given coordinate's friction row is; 1.15.0) where none of its
 /// free columns exceeds this times `max(1, |J_g|_inf)`, its contact's
-/// normal row's largest (Y.0's section 6): relative, so that the invariance
+/// normal row's largest: relative, so that the invariance
 /// tier's rotated scenes, whose zero-by-geometry columns carry 1e-17 of
 /// roundoff, take the branch the unrotated scene takes.
 pub const NULL_ROW: f64 = 1e-12;
 
 /// The scale of a contact's normal row on its open branch, `|dr/dlk|`
-/// (rung AF.2, 1.21.1's item 1): the row is `r = CONTACT_OPEN_SCALE lk`
+/// (1.21.1): the row is `r = CONTACT_OPEN_SCALE lk`
 /// there, in N, its Jacobian on its own force this; the system's contact
 /// rows write it from here, so the row and the tolerance it gives
 /// ([`contact_force_tol`]) are one fact.  One (N per N): the open branch is
 /// the force itself, as a stop's is.
 pub const CONTACT_OPEN_SCALE: f64 = 1.0;
 
-/// The normal force an open contact's converged row is zero to (N; rung
-/// AF.2, 1.21.1's item 1): `newton_tol / CONTACT_OPEN_SCALE`.  Newton
+/// The normal force an open contact's converged row is zero to (N;
+/// 1.21.1): `newton_tol / CONTACT_OPEN_SCALE`.  Newton
 /// accepts a step at every row under `newton_tol` (in N), and an open
 /// contact's row is `CONTACT_OPEN_SCALE lk`, so its force is zero to that
 /// over the row's scale; the floor filter's acceptance of that row is one
@@ -532,8 +530,8 @@ pub fn contact_force_tol(newton_tol: f64) -> f64 {
     newton_tol / CONTACT_OPEN_SCALE
 }
 
-/// A contact's friction frame at a pose (rung Y.4; Y.0's section 6, the
-/// owner's ruling 4 (a)): body a's direction `e[0]` turned into the world
+/// A contact's friction frame at a pose (1.15.0: two box rows in a frame fixed
+/// in body a, the anisotropy a known limit): body a's direction `e[0]` turned into the world
 /// and made normal to nu, or its fallback `e[1]` where `e[0]` lies within
 /// [`FRAME_PARALLEL`] of nu; then `t2 = nu x t1`.  A NaN normal (no pair)
 /// gives NaN tangents, which no Newton accepts.
@@ -551,10 +549,10 @@ fn friction_frame(pose: &involve_geom::pose::Pose, e: [V3; 2], nu: V3) -> [V3; 2
 }
 
 /// An evaluation's geometry: every cable's route, every body's pose, and
-/// each cable's sleeve (rung K.3; None for a cable without one).
+/// each cable's sleeve (1.10.0; None for a cable without one).
 type Geometry = (Vec<CableGeometry>, Joints, Vec<Option<SleeveEval>>);
 
-/// A step's context (`_solve_held`'s ctx).
+/// A step's context (`Solver::solve_held`'s).
 struct Ctx {
     free: Vec<usize>,
     presi: Vec<usize>,
@@ -563,12 +561,12 @@ struct Ctx {
     h: f64,
     t1: f64,
     gref: Vec<f64>,
-    /// Each body's momentum at the step's start (rung M.4b; empty without
+    /// Each body's momentum at the step's start (1.2.0; empty without
     /// serial joints).
     mom0: Vec<Momentum>,
 }
 
-/// A body's momentum (rung M.4b, serial joints): its centre of mass's
+/// A body's momentum (1.2.0, serial joints): its centre of mass's
 /// velocity and its angular velocity, its linear momentum `m v` and its
 /// angular momentum about its centre of mass `Iw w`, `Iw = R I R^T` its
 /// inertia in the world.  Zero for a body in no chain.
@@ -580,13 +578,13 @@ struct Momentum {
     l: V3,
 }
 
-/// A damped segment coming taut within a step (rung P.1,
+/// A damped segment coming taut within a step (1.3.1,
 /// [`Solver::crossing`]): its cable and segment, the first estimate of the
 /// instant (s from the step's start), its strain at the step's start and at
 /// the unsplit step's end, the strain's rate at the step's start (1/s;
 /// 0 where the last step does not give it), and the strain the solve
 /// resolves on its cord (`SPLIT_STRAIN newton_tol / EA`: a strain at or
-/// under it is slack, rung P.3).
+/// under it is slack, 1.3.1).
 #[derive(Clone, Copy, Debug)]
 struct Crossing {
     ci: usize,
@@ -598,8 +596,8 @@ struct Crossing {
     resolved: f64,
 }
 
-/// The nodes' slides' energy terms besides `e_node` (rung P.2, 1.3.1's
-/// item 2; `Solver::commit`), each a running sum in joules: the stored
+/// The nodes' slides' energy terms besides `e_node` (1.3.1;
+/// `Solver::commit`), each a running sum in joules: the stored
 /// energy damped cords carried over their nodes (booked as damping), the
 /// drag's work (inside `e_node`), a slide against its tension difference
 /// past the solve's resolution (inside `e_node`), and the terms negative
@@ -625,7 +623,7 @@ impl NodeTerms {
     }
 }
 
-/// The tendon arrays of one instant (`TendonSolver.tstate`), flat in
+/// The tendon arrays of one instant, flat in
 /// tendon.npz's order.
 #[derive(Clone, Debug)]
 pub struct TState {
@@ -660,9 +658,9 @@ pub struct TState {
     /// The energy accounts, `ENERGY_KEYS`' order.
     pub energy: Vec<f64>,
     /// Every spring's force (N, positive stretched: `k (L - L0) + c
-    /// dL/dt`), the scene's order (rung E.3; empty without springs).
+    /// dL/dt`), the scene's order (1.6.0; empty without springs).
     pub spring_force: Vec<f64>,
-    /// Every spring's length (m), the scene's order (rung E.3).
+    /// Every spring's length (m), the scene's order (1.6.0).
     pub spring_length: Vec<f64>,
 }
 
@@ -678,48 +676,48 @@ pub struct Counters {
     /// Newton directions found by the least-norm solve (`SINGULAR_PIVOT`).
     pub least_norm: usize,
     /// Steps accepted at float64's floor ([`crate::linalg::at_float_floor`];
-    /// rung M.4a, the positions' part M.4b): Newton could not bring the
+    /// 1.2.0, with the positions): Newton could not bring the
     /// residual under `newton_tol`, but every row was within `FLOOR_ULPS`
     /// times one double's reach of every quantity it depends on (the
     /// unknowns and the body positions).  At the smallest step the halving
-    /// allows, since rung S.3 at any step a damped cord's stiffness
-    /// sets (a taut cord's damping at least the step), and since rung H.3
+    /// allows, since 1.3.0 at any step a damped cord's stiffness
+    /// sets (a taut cord's damping at least the step), and since 1.7.2
     /// in a step the rescue solved above the floor.  Zero on every
     /// golden run.
     pub at_floor: usize,
-    /// Steps split at the instant a damped segment came taut (rung P.1,
-    /// 1.3.1's item 1: [`Solver::step`]).  A split step's two parts are
+    /// Steps split at the instant a damped segment came taut (1.3.1:
+    /// [`Solver::step`]).  A split step's two parts are
     /// counted once in `steps`, the clock's step they make up.
     pub splits: usize,
-    /// Of `splits`, the steps split at a law's crest (rung Z.3,
+    /// Of `splits`, the steps split at a law's crest (1.16.0,
     /// `Solver::law_split`): a step that carried a law's `q_a` across a
     /// crest and would seat its follower from below the far piece's line.
     /// summary.md says them apart from a damped segment's; zero on every
     /// run without a law.
     pub law_splits: usize,
-    /// Steps the rescue solved (rung G.3, issue 0001: `Solver::rescue`):
+    /// Steps the rescue solved (1.7.1, issue 0001: `Solver::rescue`):
     /// at the halving's floor, where the run would otherwise stop, and
-    /// since rung H.3 above it while a rescue that solved has the run armed
+    /// since 1.7.2 above it while a rescue that solved has the run armed
     /// (`early`, part of this count).  Since
-    /// rung H.2 a line of summary.md and `, N rescued` on the run's stdout
+    /// 1.7.2 a line of summary.md and `, N rescued` on the run's stdout
     /// line, both written only when it is not zero, so a run that never
     /// needs the rescue (every golden run) keeps every byte; each is also a
     /// `solver.rescue` event under `INVOLVE_TELEMETRY`.
     pub rescued: usize,
-    /// Of those, the steps the rescue's third pass solved (rung G.3b:
-    /// `Solver::smooth_newton`), where both of G.3's passes failed.  Said in
-    /// `rescued`'s summary.md line (rung H.2), and only there; each is a
+    /// Of those, the steps the rescue's third pass solved (1.7.1:
+    /// `Solver::smooth_newton`), where both of 1.7.1's passes failed.  Said in
+    /// `rescued`'s summary.md line (1.7.2), and only there; each is a
     /// `solver.rescue` event with `passes` 3 under `INVOLVE_TELEMETRY`.
     pub smoothed: usize,
     /// Of `rescued`, the steps the rescue solved before the halving's floor
-    /// (rung H.3, 1.7.2: at `RESCUE_DEPTH` or deeper, within
+    /// (1.7.2: at `RESCUE_DEPTH` or deeper, within
     /// `RESCUE_ARMED` clock steps of a rescue that solved); each is a
     /// `solver.rescue` event whose `h` is over the floor's under
     /// `INVOLVE_TELEMETRY`.  Not written to summary.md or stdout apart from
     /// `rescued`, which it is part of; zero on every run that never needs
     /// the rescue.
     pub early: usize,
-    /// Steps the regularized fallback solved (rung AI.2, 1.24.0's item 1:
+    /// Steps the regularized fallback solved (1.24.0:
     /// `Solver::regularize`): a leaf of the halving whose own solve and
     /// whose rescue both failed, where the run would otherwise stop ("the
     /// step does not converge"), solved again with every box-form friction
@@ -732,29 +730,29 @@ pub struct Counters {
     /// every ladder case but the `soft_*` ones, every docs example: the
     /// guard test `regularized.rs`).
     pub regularized: usize,
-    /// Steps solved again with no patch (rung AI.8, `Solver::patch_holds`): a step whose
+    /// Steps solved again with no patch (1.24.0, `Solver::patch_holds`): a step whose
     /// coplanar contacts were solved as one patch and whose solution left a member off the
     /// patch's plane (a face's border rounded) or the load's centre outside the members'
     /// hull (a tip about an edge).  0 in a run with no patch.
     pub patch_splits: usize,
-    /// Steps solved again with a patch's member released (rung AI.8,
+    /// Steps solved again with a patch's member released (1.24.0,
     /// `Solver::patch_holds`): its point carried past its face's border, its gap rounding the
     /// corner while the patch's other members hold the plane (#29's can leaving the shelf
     /// for the plate).  0 in a run with no patch.
     pub patch_releases: usize,
     /// Of `splits`, the steps split at the instant a loaded point reached its face's border
-    /// (rung AI.9, `Solver::border_cross`).  0 in a run with no contact.
+    /// (1.24.0, `Solver::border_cross`).  0 in a run with no contact.
     pub border_splits: usize,
     /// Loaded points let go at their face's border where a step's start found them within
-    /// `SPLIT_LEAST` of the scene's step of it (rung AI.9): the split's crossing, located.
+    /// `SPLIT_LEAST` of the scene's step of it (1.24.0): the split's crossing, located.
     /// 0 in a run with no contact.
     pub border_crossings: usize,
-    /// Loaded points let go over a whole step at the halving's floor (rung AI.9, the owner's
-    /// ruling Q5 (a)'s fallback): the step did not converge and the crossing lay farther into
+    /// Loaded points let go over a whole step at the halving's floor (1.24.0, the border
+    /// split's fallback): the step did not converge and the crossing lay farther into
     /// it than the split could locate.  0 in a run with no contact.
     pub border_floor_releases: usize,
     /// Steps solved with a screw's thread reading its contacts' push of the
-    /// step before (rung AM.10, attempt 3; GitHub #35, triage 0040,
+    /// step before (1.27.0; GitHub #35, triage 0040,
     /// `Solver::lag_push`): at the halving's floor, where the step with
     /// the push a column of its own (`Solver::push_threads`), its rescue
     /// and its regularized step all failed and the run would otherwise
@@ -762,16 +760,15 @@ pub struct Counters {
     /// Painleve bound with the load's mass in it has no rigid step at a
     /// fine step; 1.23.1 to 1.26.0 read the push a step late everywhere
     /// and ran those steps.  Said on the run's stdout line and as a
-    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`; since attempt 5
-    /// also a line of summary.md and, at the first such step, a `push_lagged`
-    /// event in events.csv (`Solver::push_lag_first`), both written only when
-    /// it is not zero, as the other fallbacks' are; 0 in a run without a
+    /// `solver.push_lagged` event under `INVOLVE_TELEMETRY`; also a line of summary.md and, at
+    /// the first such step, a `push_lagged` event in events.csv (`Solver::push_lag_first`), both
+    /// written only when it is not zero, as the other fallbacks' are; 0 in a run without a
     /// contact on a screw.
     pub push_lagged: usize,
 }
 
-/// The first step the halving floor's last try solved on the push of the step before (rung
-/// AM.10, attempt 5: the run records it as it records its regularized steps, `SoftFirst`),
+/// The first step the halving floor's last try solved on the push of the step before
+/// (1.27.0: the run records it as it records its regularized steps, `SoftFirst`),
 /// which the run's `push_lagged` event names.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PushLagFirst {
@@ -779,7 +776,7 @@ pub struct PushLagFirst {
     pub t: f64,
     /// The step (s), at the halving's floor.
     pub h: f64,
-    /// The screw's body and the contact pushing it (rung AM.10, attempt 6): of the contacts
+    /// The screw's body and the contact pushing it (1.27.0): of the contacts
     /// with an end on a thread's body and a normal force at the step before (the push the try
     /// reads, `Solver::contact_push`'s sum), the one with the largest, the first in the model's
     /// order where two are equal; where none had one there (a contact that opened at the step
@@ -791,21 +788,21 @@ pub struct PushLagFirst {
     pub how: &'static str,
 }
 
-/// Where a reaction-read friction row's normal force comes from (rung
-/// AA.4, 1.17.0; [`Solver::pin_normal`]).
+/// Where a reaction-read friction row's normal force comes from
+/// (1.17.0; [`Solver::pin_normal`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PinNormalFrom {
-    /// The joint's reaction of the last accepted step (the owner's ruling
-    /// 2 (a)): every run's.
+    /// The joint's reaction of the last accepted step (chosen in 1.17.0 by
+    /// the measurement `InStep` makes): every run's.
     LastStep,
     /// Solved within the step, by re-solving it at its own end's reaction
-    /// until the loads stop moving ([`Solver::settle_in_step`]): rung
-    /// AA.4's decision rule's measurement, test only.
+    /// until the loads stop moving ([`Solver::settle_in_step`]): the
+    /// measurement that kept the lag in 1.17.0, test only.
     InStep,
 }
 
-/// Where a screw's thread reads its contacts' push from (rung AM.10,
-/// attempt 3; `Solver::lag_push`).
+/// Where a screw's thread reads its contacts' push from (1.27.0;
+/// `Solver::lag_push`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PushFrom {
     /// The step's own normal forces, a column on each contact's multiplier
@@ -816,18 +813,19 @@ enum PushFrom {
     LastStep,
 }
 
-/// What Newton's Jacobian takes for the turn of a ball's or a free body's step (rung AC.4,
-/// 1.19.0's item 1; AC.0-derive section 5): the update `R1 = exp(h w1) R0` turns the body by
+/// What Newton's Jacobian takes for the turn of a ball's or a free body's step (1.19.0,
+/// derived there): the update `R1 = exp(h w1) R0` turns the body by
 /// `h J_l(h w1) dw1` per change `dw1` of its rate, where a coordinate of its own moves `h dq1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TurnJac {
-    /// `h J_l(h w1)`, the update's exact derivative: every run's (AC.0's decision rule 3).
+    /// `h J_l(h w1)`, the update's exact derivative: every run's (kept in 1.19.0 against
+    /// `h I` on Newton's iterations per step).
     Jl,
-    /// `h I`, a coordinate's of its own: the decision rule's measurement only, test only.
+    /// `h I`, a coordinate's of its own: for that measurement only, test only.
     Identity,
 }
 
-/// The tendon mode's solver for one scene (`TendonSolver`).
+/// The tendon mode's solver for one scene.
 pub struct Solver {
     /// The model.
     pub model: Model,
@@ -845,24 +843,24 @@ pub struct Solver {
     pub lam: Vec<f64>,
     /// Friction forces.
     pub ff: Vec<f64>,
-    /// The runner block (rung K.3): each runner's z (m along its guide's
+    /// The runner block (1.10.0): each runner's z (m along its guide's
     /// axis from its point) and psi (rad, its turn since the lay); empty
     /// without a runner.
     pub rz: Vec<f64>,
     /// The runner block's change over the last committed step (the
     /// predictor's, as `ds`).
     drz: Vec<f64>,
-    /// The coupling block (rung U.3): each coupling's multiplier at the
+    /// The coupling block (1.12.0): each coupling's multiplier at the
     /// last committed step, the force or torque on its body b (N, or N m on
     /// a hinge; the reaction `-rho` times it on a); empty without a
     /// coupling.
     pub lc: Vec<f64>,
-    /// The loss block (rung U.4): each lossy coupling's friction force at
+    /// The loss block (1.12.0): each lossy coupling's friction force at
     /// the last committed step (`Eval::fl`); empty where every mesh is
     /// ideal.
     pub fl: Vec<f64>,
     /// The force each lossy coupling's loss was booked at over the last
-    /// committed step (rung AF.4, 1.21.1's item 3; `Model::lossy`'s
+    /// committed step (1.21.1; `Model::lossy`'s
     /// order): the loss row's `fl` on every step but a catch, where it is
     /// the mesh's slip force at the load the mesh passes net of the catch's
     /// impulse, the one that brings b and whatever b drives to speed
@@ -871,64 +869,64 @@ pub struct Solver {
     /// and `crate::run::LossBook` both book `-fl_book dq` on the loss's
     /// coordinate; empty where every mesh is ideal.
     pub fl_book: Vec<f64>,
-    /// The loop block (rung W.3): each pin's two multipliers and each
+    /// The loop block (1.13.0): each pin's two multipliers and each
     /// slot's one at the last committed step, the reaction along each row's
     /// direction ([`crate::loops::Loop::force`]); empty without a pin or a
     /// slot.
     pub lp: Vec<f64>,
-    /// The contact block (rung Y.3): each contact's normal force at the
+    /// The contact block (1.15.0): each contact's normal force at the
     /// last committed step (`Eval::lk`); empty without a contact.
     pub lk: Vec<f64>,
-    /// The contacts' friction block (rung Y.4): each contact's two friction
+    /// The contacts' friction block (1.15.0): each contact's two friction
     /// forces at the last committed step (`Eval::fk`); empty without a
     /// contact.
     pub fk: Vec<f64>,
-    /// The law block (rung Z.3): each law's two multipliers at the last
+    /// The law block (1.16.0): each law's two multipliers at the last
     /// committed step (`Eval::ll`); empty without a law.
     pub ll: Vec<f64>,
-    /// The laws' friction block (rung Z.4): each law's friction force at
+    /// The laws' friction block (1.16.0): each law's friction force at
     /// the last committed step (`Eval::lf`); empty without a law.
     pub lf: Vec<f64>,
-    /// Each law's spells (rung Z.4): its open state at every committed
+    /// Each law's spells (1.16.0): its open state at every committed
     /// step's end, its opens and closes counted there, and each spell's
     /// first step ([`LawWatch`]); empty without a law.
     pub law_watch: LawWatch,
-    /// The coordinates the last committed step left free (rung AI.6: its `Ctx::free`; at the
+    /// The coordinates the last committed step left free (1.24.0: its `Ctx::free`; at the
     /// lay, every coordinate no table gives at t = 0), what a row's own gam ([`gam_row`]) is
     /// read over where a monitor reads a reach after the step ([`Solver::law_gam`],
     /// [`Solver::coupling_gam`]).
     free: Vec<usize>,
-    /// The step's h the seated rows' references are moved at (rung AM.4, [`seated_gref`]): set
+    /// The step's h the seated rows' references are moved at (1.27.0, [`seated_gref`]): set
     /// by each attempt of a step before its rows are built, so a drifted seated gap's
     /// reference moves at most `newton_tol` times its row's own gam at the step being solved,
     /// a halved step's own.
     seat_h: f64,
     /// Each loaded row in a hold past `GAP_HOLD` at the committed step and the step's reach on
-    /// it, for the attempt being solved (rung AM.4, `seat::Seat`, `Solver::seat_prepare`).
+    /// it, for the attempt being solved (1.27.0, `seat::Seat`, `Solver::seat_prepare`).
     seat: seat::Seat,
-    /// Each contact's behind flag at the last committed pose (rung Y.3; Y.0
-    /// 5.0, rule 3): set where its core is beyond the face's extent and
+    /// Each contact's behind flag at the last committed pose (1.15.0, the
+    /// behind rule): set where its core is beyond the face's extent and
     /// more than `STOP_PAST` behind the face's plane, kept until the patch
     /// is clear of the face; empty without a contact.
     behind: Vec<bool>,
-    /// Each contact's behind flag set at its face's border (rung AI.9, `border`): a loaded
+    /// Each contact's behind flag set at its face's border (1.24.0, `border`): a loaded
     /// point let go there, its flag kept while the point is less than `STOP_PAST` in front of
     /// the plane; empty without a contact.
     rounded: Vec<bool>,
-    /// The record's frozen point (rung Y.4, a test's switch only): each
+    /// The record's frozen point (1.15.0, a test's switch only): each
     /// contact found at the step's start and its two material points carried
     /// with their bodies to q1, `MuJoCo`'s practice, against which the
-    /// re-found point's Newton iterations are measured (Y.0's section 7).
+    /// re-found point's Newton iterations are measured (1.15.0).
     /// Never set outside `contact_tests`.
     pub(crate) frozen_contacts: bool,
-    /// The step's patches (rung AI.8, [`patch`]): coplanar parallel-normal contacts on one
+    /// The step's patches (1.24.0, [`patch`]): coplanar parallel-normal contacts on one
     /// body pair, found at each step's start; empty without them.
     patches: Vec<patch::Patch>,
-    /// The contacts the step is solved again with open (rung AI.8, `Solver::patch_holds`): a
+    /// The contacts the step is solved again with open (1.24.0, `Solver::patch_holds`): a
     /// patch's member whose point the step carried past its face's border, so that its gap
     /// rounds the border's corner while the patch's other members hold the plane.
     released: Vec<usize>,
-    /// Each contact let go at a handover's crossing (rung AM.12, `Solver::keep_handed`): the
+    /// Each contact let go at a handover's crossing (1.27.0, `Solver::keep_handed`): the
     /// depth (m) its face's corner may stand into the part the other face carries, the height
     /// of its face over the other's plane at the crossing; NaN where it was not, or where its
     /// gap has cleared since.  Empty without a contact.
@@ -936,33 +934,33 @@ pub struct Solver {
     /// The last committed step's strains, a cable each (the damping's
     /// rate).
     eps_prev: Vec<Vec<f64>>,
-    /// Each spring's length at the last committed step (rung E.2): its
+    /// Each spring's length at the last committed step (1.6.0): its
     /// damper's rate is the length's change over the step from it.
     spring_len: Vec<f64>,
-    /// Each spring's unit direction at the last committed step (rung E.2,
-    /// attempt 2): a step whose solution turns it by a quarter turn or more
+    /// Each spring's unit direction at the last committed step
+    /// (1.6.0): a step whose solution turns it by a quarter turn or more
     /// put the spring's ends through each other (`spring_crossed`).
     spring_dir: Vec<V3>,
-    /// Each force law's length at the last committed step (rung AD.3): its
+    /// Each force law's length at the last committed step (1.20.0): its
     /// damper's rate is the length's change over the step, as a spring's.
     force_len: Vec<f64>,
-    /// Each force law's unit direction at the last committed step (rung
-    /// AD.3): a step that reverses it stops the run, as a spring's.
+    /// Each force law's unit direction at the last committed step
+    /// (1.20.0): a step that reverses it stops the run, as a spring's.
     force_dir: Vec<V3>,
     /// The committed branch references, a cable each.
     refs: Vec<Refs>,
-    /// The last evaluation's tangent points, a cable each (`_tan`).
+    /// The last evaluation's tangent points, a cable each.
     warm: Vec<Warm>,
     dv: Vec<f64>,
     ds: Vec<f64>,
-    /// Each inner node's material offset (rung AF.5, 1.21.1's item 4): what
+    /// Each inner node's material offset (1.21.1): what
     /// the rezones of a closed cord's slipping wraps have added to its
     /// coordinate, so that `s + s_off` is the material at the wrap's marker
     /// while `s` stays the slip coordinate the node row reads (`ds = s1 -
     /// s`, the belt's slip over the pulley's surface).  0 everywhere until a
     /// closed cord's node slides; see [`Solver::rezone`].
     s_off: Vec<f64>,
-    /// The rezones the last commit found, for the next step (rung AF.5).
+    /// The rezones the last commit found, for the next step (1.21.1).
     rezones: Vec<Rezone>,
     /// The strains a rezone set at this step's start, (cable, segment,
     /// strain): where the damping's work over the step starts from (its
@@ -978,7 +976,7 @@ pub struct Solver {
     /// Dissipated at the slides (J).
     pub e_slide: f64,
     /// What the nodes' slides moved out of the cords' books besides `e_node`
-    /// (rung P.2: telemetry's `solver.node_terms` at the run's end).
+    /// (1.3.1: telemetry's `solver.node_terms` at the run's end).
     pub node_terms: NodeTerms,
     /// Kinetic plus elastic energy at the start (J).
     pub e0: f64,
@@ -989,42 +987,41 @@ pub struct Solver {
     /// (N m; 0 where it has no motor, and before the first step): the
     /// evaluation's `qm`, kept apart from [`Solver::drive_force`] because
     /// while a no-back holds the joint that reads the hold's reaction, and a
-    /// motor's current is its own torque's (rung S.4, S.3's verifier's fault
-    /// 1: L5's cycle with a current line read 1.2 A at duty 0 from the
+    /// motor's current is its own torque's (1.3.0: L5's cycle with a
+    /// current line read 1.2 A at duty 0 from the
     /// no-back's 0.186 N m).
     motor_own: Vec<f64>,
     /// Whether the floor's acceptance counts the body positions' reach
-    /// ([`Solver::fixed_reach`], rung M.4b): always, but for the hidden test
+    /// ([`Solver::fixed_reach`], 1.2.0): always, but for the hidden test
     /// hook `INVOLVE_TEST_NO_POSITIONS_REACH` (set: not counted), by which
-    /// an integration test shows a run that needs it (rung S.4, S.3's
-    /// verifier's fault 2: 7 of the 300 stress cords at 1e-5 s stopped
-    /// without it, and only a unit test held it; 9 since rung C.2's
-    /// arithmetic; since rung AL.6's floor acceptance that cord runs without
+    /// an integration test shows a run that needs it (1.3.0: 7 of the
+    /// 300 stress cords at 1e-5 s stopped
+    /// without it, and only a unit test held it; 9 since 1.4.0's
+    /// arithmetic; since 1.26.0's floor acceptance that cord runs without
     /// the reach, and the run shown is the same cord at ten times its `EA`,
     /// `a_stiff_cords_run_at_its_float_floor_needs_the_positions_reach`,
     /// rescued nowhere and stopped without the reach).  Unset, the rescue
-    /// (rung G.3, `Solver::rescue`) is left out too: the hook shows the
+    /// (1.7.1, `Solver::rescue`) is left out too: the hook shows the
     /// floor's own need of the reach, and the rescue would answer that
     /// run's step by other means.
     positions_reach: bool,
     /// Each body's thrust bearing normal force for the next step (N; by
     /// body index, 0 where it has none): the axial pull of the last
-    /// committed step (`_thrust`, `THRUST_LAG`).
+    /// committed step (`THRUST_LAG`).
     thrust: Vec<f64>,
     /// The last committed evaluation.
     pub last: Eval,
-    /// Each body's joint reaction force at the last committed step (rung
-    /// AA.3, 1.17.0; the module `solver::reaction`): the force its parent,
+    /// Each body's joint reaction force at the last committed step
+    /// (1.17.0; the module `solver::reaction`): the force its parent,
     /// or the world, exerts on it through its joint (N, world), by body
     /// index; at the lay the statics.  Empty on a model that does not
     /// [`Model::reacting`], which computes none.
     pub reaction_force: Vec<V3>,
     /// Each body's joint reaction moment about its joint's point at the
-    /// last committed step (N m, world; rung AA.3), as
+    /// last committed step (N m, world; 1.17.0), as
     /// [`Solver::reaction_force`].
     pub reaction_moment: Vec<V3>,
-    /// Each body's pin load for the next step (rung AA.4, 1.17.0; the
-    /// owner's ruling 2 (a)): `[radial, axial]`, the sizes of the joint's
+    /// Each body's pin load for the next step (1.17.0): `[radial, axial]`, the sizes of the joint's
     /// reaction of the last accepted step across its axis and along it
     /// (N; by body index), the normal force of each friction row that
     /// [`crate::model::Fric::reacts`]: a hinge's bound `drag + mu
@@ -1033,34 +1030,33 @@ pub struct Solver {
     /// [`Model::reacting`].
     pub pin_normal: Vec<[f64; 2]>,
     /// Each universal joint's pin load about its second axis, `axis_b` at q, as
-    /// [`Solver::pin_normal`]'s about its first (rung AC.6): the normal force of its row on
+    /// [`Solver::pin_normal`]'s about its first (1.19.0): the normal force of its row on
     /// `b`.  Zero on every other body; empty where [`Solver::pin_normal`] is.
     pub pin_normal_b: Vec<[f64; 2]>,
     /// Where the reaction-read friction rows' normal force comes from
-    /// (rung AA.4): the last accepted step's, the product's path (the
-    /// owner's ruling 2 (a)), or, for the decision rule's measurement only
-    /// (no scene field), solved within the step.
+    /// (1.17.0): the last accepted step's, the product's path, or, for the
+    /// measurement that chose it only (no scene field), solved within the step.
     pub(crate) pin_normal_from: PinNormalFrom,
-    /// The turn's derivative in Newton's Jacobian (rung AC.4): `J_l`, the product's path, or,
-    /// for the decision rule's measurement only (no scene field), the identity.
+    /// The turn's derivative in Newton's Jacobian (1.19.0): `J_l`, the product's path, or,
+    /// for the measurement that chose it only (no scene field), the identity.
     pub(crate) turn_jac: TurnJac,
     /// The counters.
     pub counters: Counters,
     /// Whether the step being solved is at the halving's floor (depth
     /// `HALVINGS`), where a Newton that stalls at float64's floor is
-    /// accepted rather than stopping the run (rung M.4a, the
+    /// accepted rather than stopping the run (1.2.0, the
     /// counterweight's step; [`crate::linalg::at_float_floor`]).
     floor_ok: bool,
     /// The worst row of the last Newton that stalled at the halving's
-    /// floor outside the rescue (rung AJ.1, [`Stall`]): cleared before each
+    /// floor outside the rescue (1.23.1, [`Stall`]): cleared before each
     /// step's own solve in `Solver::step_in` and read there for the stop's
     /// message, "the step does not converge".  Set only where `floor_ok`, so
     /// a step above the floor never computes it.
     stall: Option<Stall>,
     /// Whether the step is being solved by the rescue, and which pass
-    /// (rung G.3, `Solver::rescue`); `Rescue::Off` everywhere else.
+    /// (1.7.1, `Solver::rescue`); `Rescue::Off` everywhere else.
     rescue: Rescue,
-    /// The clock steps the run is still armed for (rung H.3,
+    /// The clock steps the run is still armed for (1.7.2,
     /// [`RESCUE_ARMED`]): set to `rescue_armed + 1` by a rescue that solved
     /// (the rest of its own clock step, and `rescue_armed` after it), counted
     /// down at each clock step's start ([`Solver::step`]), the rescue tried
@@ -1072,76 +1068,76 @@ pub struct Solver {
     /// guard, `a_smoothed_rescue_is_counted_and_written_with_its_third_pass`,
     /// and the arming's own test).
     pub(crate) rescue_armed: usize,
-    /// Which measure a stalled step stands at its float floor by: rung AL.6's
+    /// Which measure a stalled step stands at its float floor by: 1.26.0's
     /// ([`Floor::Capstan`]), a coarse segment read through its nodes' capstan factor
     /// ([`Solver::coarse_segment`]) and the floor filter's acceptance where
     /// one is coarse ([`Solver::floor_accept`]).  Always that; the third
     /// pass's guard (`a_smoothed_rescue_is_counted_and_written_with_its_third_pass`)
     /// sets `Floor::Before` to run `handover_corner` as 1.25.0 did, since
-    /// no ladder case reaches the rescue's third pass with AL.6's.
+    /// no ladder case reaches the rescue's third pass with 1.26.0's.
     pub(crate) capstan_floor: Floor,
-    /// The smoothing of the rescue's third pass (rung G.3b,
+    /// The smoothing of the rescue's third pass (1.7.1,
     /// `Solver::smooth_newton`), in N: the `mu` of `smooth_max`, applied to
     /// every node row's two corners and every undamped segment's tension
     /// law; 0 (exact) everywhere else, and in every evaluation a step is
     /// committed from.
     smooth: f64,
     /// The active set of the last evaluation, written only in the rescue
-    /// (rung G.3): a code per node row (stuck, sliding either way),
+    /// (1.7.1): a code per node row (stuck, sliding either way),
     /// segment (taut or not), stop (engaged or not) and friction row
     /// (stuck, slipping either way).  The rescue's search compares it.
     sig: Vec<u8>,
     /// Each cable's segments' lengths and rest lengths at the committed
-    /// step before the last (rung S.1, a segment run out: their rates over
+    /// step before the last (1.3.0, a segment run out: their rates over
     /// the last step); empty before the first step.
     seg_prev: Vec<(Vec<f64>, Vec<f64>)>,
-    /// Each cable's spans at the committed step before the last (rung
-    /// S.1: a span passed through zero over the last step); empty before
+    /// Each cable's spans at the committed step before the last
+    /// (1.3.0: a span passed through zero over the last step); empty before
     /// the first step.
     prev_spans: Vec<Vec<route::Span>>,
-    /// Each cable's spans' references (rung S.2, S.1's verifier's fault 2):
+    /// Each cable's spans' references (1.3.0):
     /// a span's direction and length at its longest so far, the length
     /// reset each time the span is longer than it; an end passing its node
     /// turns its span against it while the span is short.
     span_ref: Vec<Vec<(V3, f64)>>,
-    /// The closed loops' singular watch (rung W.4, `loop_singular`):
+    /// The closed loops' singular watch (1.13.0, `loop_singular`):
     /// empty for a model without a pin or a slot.
     pub loop_watch: LoopWatch,
-    /// The regularized friction law (rung AI.1, `soft`): Some in place of
+    /// The regularized friction law (1.24.0, `soft`): Some in place of
     /// every box-form friction row's Coulomb box, None everywhere but the
-    /// regularized fallback's solve (rung AI.2, `Solver::regularize`, which
+    /// regularized fallback's solve (1.24.0, `Solver::regularize`, which
     /// sets it for that one solve and clears it) and the unit tests' hook,
     /// `Solver::soft_for_test`.
     soft: Option<soft::Soft>,
     /// The run's duration T (s) the fallback's transition velocities are
-    /// derived over (rung AI.2, `v_t = SOFT_CREEP / (lever T)`): set by
+    /// derived over (1.24.0, `v_t = SOFT_CREEP / (lever T)`): set by
     /// `run::prepare`; 0 on a solver built without it, which the fallback
     /// takes as one scene step (`Solver::soft_span`).
     pub(crate) span: f64,
-    /// The clock steps the run is armed for the fallback (rung AI.2,
+    /// The clock steps the run is armed for the fallback (1.24.0,
     /// [`SOFT_ARMED`]): as `armed` for the rescue, set by a regularized step
     /// that solved and counted down at each clock step's start; zero until
     /// the run's first regularized step.
     soft_armed: usize,
     /// Each pushed thread reads its contacts' push of the last committed
     /// step (`contact_push`), 1.26.0's lag, instead of the step's own normal
-    /// forces (rung AM.10, attempt 3, `Solver::lag_push`): set only for the
+    /// forces (1.27.0, `Solver::lag_push`): set only for the
     /// floor's last try.
     push_from: PushFrom,
-    /// What the regularized fallback did (rung AI.4, 1.24.0's item 2): its first step, its T
+    /// What the regularized fallback did (1.24.0): its first step, its T
     /// and each friction row's creep, which summary.md and the run's
     /// `friction_regularized` event say; empty in a run that took none.
     pub soft_log: SoftLog,
-    /// The first step solved on a thread's push of the step before (rung AM.10, attempt 5;
+    /// The first step solved on a thread's push of the step before (1.27.0;
     /// `Counters::push_lagged` counts them): None in a run that took none.
     pub push_lag_first: Option<PushLagFirst>,
-    /// Storage the evaluations reuse (rung AL.8, 1.26.0's item 3): never
+    /// Storage the evaluations reuse (1.26.0): never
     /// read for a value, only refilled ([`Store`]).
     store: Store,
 }
 
-/// What an evaluation leaves for the next one to refill (rung AL.8,
-/// 1.26.0's item 3): AL.1's profile had r4's stroke spending 26.41 % of its
+/// What an evaluation leaves for the next one to refill (1.26.0):
+/// a profile at its start had r4's stroke spending 26.41 % of its
 /// instructions in the allocator, about 400 blocks an evaluation, nearly
 /// all of them a cable's Vecs (its route's, its segments', and the work
 /// rows between) freed with the evaluation and allocated again at the next.
@@ -1154,14 +1150,14 @@ pub struct Solver {
 /// back where today's code drops an evaluation it no longer reads and
 /// taken by the next evaluation, so what it keeps is what the allocator
 /// would have freed and given back between the same two points: the peak
-/// heap does not rise (AL.8's record measures it on every budget scene).
+/// heap does not rise (measured in 1.26.0 on every budget scene).
 /// The Newton matrix and its LU copy are not kept: they are n x n, and over
 /// glibc's mmap threshold `calloc` maps zero pages it never writes, which a
 /// reused buffer would have to clear by hand.  What it holds between
 /// evaluations beyond the spare is one cable's rows, not a slot a cable: a
 /// `RouteStore` a cable was 632 B a cable all run long, 3.56 MB (9.7e-4)
 /// of the chain's peak at its stress size, against the scale test's 1e-3
-/// agreement with `tests/fixtures/scale/at4gb.csv` (AL.8's record).
+/// agreement with `tests/fixtures/scale/at4gb.csv` (measured in 1.26.0).
 #[derive(Debug, Default)]
 struct Store {
     /// The drums' Jacobians' rows, and the spare geometry of the cable
@@ -1186,7 +1182,7 @@ struct Store {
     el: Vec<f64>,
 }
 
-/// The steps from `t0` to `t_end` at the step `h` (rung S.1, the clock as
+/// The steps from `t0` to `t_end` at the step `h` (1.3.0, the clock as
 /// a count): `Some((n, last))`, `n` steps whose last is `last` long (the
 /// others `h`), or `None` when `t_end` is not after `t0`.  The interval
 /// is `n = round(span / h)` steps of exactly h when `n h` is the span to
@@ -1197,7 +1193,7 @@ struct Store {
 /// as every scene's default does (1e-4 s into 1 / 100 s), has no
 /// remainder step at all, however long the run.  A leftover under
 /// `STEP_ABSORB` of h past `floor(span / h)` whole steps is the last of
-/// those steps' own (rung S.2, S.1's verifier's fault 3): `floor(span /
+/// those steps' own (1.3.0): `floor(span /
 /// h)` steps, the last up to 1 % longer than h, not a step of 1e-9 s.
 #[must_use]
 #[expect(
@@ -1232,12 +1228,12 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
 /// Whether the node between segments `k - 1` and `k` of cable `c` holds
 /// (its row `ds / gam`: it does not slide): both segments carry nothing and
 /// one at least is slack, its route no longer than its cord (`eps <= 0`;
-/// rung S.2, 1.3.0's item 1), unless the other is stretched along a
-/// length the scene fixes (rung S.3, S.2's verifier's fault 1: its "hold
-/// rule's remaining trap").  Elsewhere the capstan law, which with both
+/// 1.3.0), unless the other is stretched along a
+/// length the scene fixes (1.3.0: the hold rule's remaining
+/// trap).  Elsewhere the capstan law, which with both
 /// tensions zero is the node's drag alone (`NODE_DRAG ds / h`).
 ///
-/// Before S.2 a node held wherever both tensions were zero, which a damped
+/// Before 1.3.0 a node held wherever both tensions were zero, which a damped
 /// cord's segments also are while stretched but shortening faster than
 /// their damping lets them pull (`eps > 0`, `eps + damping eps' <= 0`).
 /// With both so, the cord has to run over the node for each to relax as its
@@ -1247,31 +1243,31 @@ pub fn steps_to(t0: f64, t_end: f64, h: f64) -> Option<(usize, f64)> {
 /// full step reached it with both tensions exactly zero, where the held row
 /// read `ds / gam` (0.63 N) for the drag's 2e-8 N: every step back from it
 /// halved the residual, 30 iterations did not converge, and the halving
-/// went to its floor (9 runs of the S.2 sweeps once the damping's rate was
+/// went to its floor (9 runs of the 1.3.0 sweeps once the damping's rate was
 /// fixed, the counterweight on its buffer unloading at 1.12 s among them).
 ///
 /// With one segment slack the node holds: holding there is what a slack
 /// side's cord, free to give, settles to, while the stretched side
-/// shortens of itself (its body moving).  The exception (S.3): a stretched
+/// shortens of itself (its body moving).  The exception (1.3.0): a stretched
 /// segment between two nodes on bodies fixed in the world
 /// ([`Cable::fixed_span`]) cannot shorten of itself (a wrap's arc aside),
 /// so with its nodes held its strain all but stands still, its rate is
 /// about zero and its tension `EA eps`, over zero: the held state has no
 /// root, and the step's root is the cord running over the node at the
-/// drag's tension, as above.  The S.2 verifier's two-via cords laid at rest
+/// drag's tension, as above.  Two-via cords laid at rest in 1.3.0's checks
 /// (a stretched middle segment between two fixed posts, each neighbour
 /// slack, damping 0.02 s, step 1e-5 s) went round between the two for
-/// every step's 30 iterations, and a via and a wrap the same (its stress
+/// every step's 30 iterations, and a via and a wrap the same (stress
 /// cord 11, thrown up at 0.1 s, its tension at the wrap 0 and 1.4 mN in
 /// turn, at 0.1058 s).
-/// Holding only between two slack segments everywhere (tried in S.2 and
-/// again in S.3) closes that too, but halves steps of the counterweight
+/// Holding only between two slack segments everywhere (tried twice in
+/// 1.3.0) closes that too, but halves steps of the counterweight
 /// unloading over its sheave (`a_damped_cord_relaxing_over_a_node_runs`:
-/// three; S.2's first try stopped it) and moves golden runs.
+/// three; 1.3.0's first try stopped it) and moves golden runs.
 ///
 /// The node's two segments are `a` before it and `b` after it
 /// ([`Cable::inner_nodes`]: an open cord's `k - 1` and `k`, a closed cord's
-/// node 0's the last segment and segment 0; rung AB.4).
+/// node 0's the last segment and segment 0; 1.18.0).
 fn hold_row(c: &Cable, sg: &Seg, a: usize, b: usize) -> bool {
     if sg.p[a] > 0.0 || sg.p[b] > 0.0 {
         return false;
@@ -1282,14 +1278,14 @@ fn hold_row(c: &Cable, sg: &Seg, a: usize, b: usize) -> bool {
 }
 
 /// What the locate's solves found about the instant a segment comes taut
-/// (rung P.2, P.1's verifier's fault 1; [`Solver::locate`]): `lo` the
+/// (1.3.1; [`Solver::locate`]): `lo` the
 /// latest slack-side point (instant, strain at most `resolved`; the step's
 /// start until there is one) and `older` the one before it, `hi` the
 /// earliest taut or failed one (its strain NaN where the solve failed; the
 /// unsplit step's end until there is one), `taut` the latest taut point's
 /// (instant, strain), `side` the last solve's (-1 slack, +1 taut or
 /// failed), `past` the solves past the root since the last slack one,
-/// `resolved` the crossing's (the strain a solve resolves, rung P.3) and
+/// `resolved` the crossing's (the strain a solve resolves, 1.3.1) and
 /// `tol` the bracket's width at which the instant is located (`SPLIT_TOL`
 /// of the step).
 struct Bracket {
@@ -1322,18 +1318,18 @@ impl Bracket {
     }
 
     /// A solve at `x` whose strain is `g` (NaN where it failed).  A failed
-    /// solve is taken as past the root, as a taut one (the P.1 verifier's
-    /// variant B): the first parts that failed in P.1 ended at the segment's
+    /// solve is taken as past the root, as a taut one: the first parts
+    /// that failed in 1.3.1 ended at the segment's
     /// rest length, the tension law's corner, and a stress cord's locate
     /// (`sc_216` at 0.198 s) failed on parts ending within 3e-7 of a step
     /// past the instant while every part before it solved.
     ///
     /// A strain at or under the one the solve resolves (`resolved`,
     /// `SPLIT_STRAIN newton_tol / EA`, the threshold [`Solver::crossing`]
-    /// splits by) is slack (rung P.3, P.2's verifier's fault 2): a segment
-    /// that reaches its rest length and is held there (P.2's verifier's two
-    /// weights over a via with mu 0.3, `two_mu0.3_1e-05`) ends a first part
-    /// at a strain of roundoff's size, +1.1e-15, and P.2's sign test took
+    /// splits by) is slack (1.3.1): a segment
+    /// that reaches its rest length and is held there (two weights over a
+    /// via with mu 0.3, `two_mu0.3_1e-05`) ends a first part
+    /// at a strain of roundoff's size, +1.1e-15, and 1.3.1's sign test took
     /// that as taut: eight back-off solves found no slack point, the
     /// crossing was left unsplit (`solver.unsplit`), and the other
     /// segment's locate in the same step ended at the cap with a bracket of
@@ -1364,23 +1360,22 @@ impl Bracket {
     /// through the start, its rate there (the last step's, which ends at the
     /// velocity this one starts from) and the latest slack point.  Its root
     /// is the estimate, after a slack solve.  After a taut one, the taut
-    /// side's own secant through its two latest points (rung C.2): the
+    /// side's own secant through its two latest points (1.4.0): the
     /// quadratic's points have not moved, so it would aim where the solve
-    /// just landed past the contact (the P.3 verifier's second mechanism,
-    /// predictions landing 5 to 50 resolutions past it twice over).  Where
+    /// just landed past the contact (found in 1.3.1: predictions landing 5
+    /// to 50 resolutions past it twice over).  Where
     /// the slack side is flat (a segment a node holds at its rest length,
-    /// its strain standing still until a kink: the verifier's first
-    /// mechanism) the quadratic has no root and the secant is the estimate
-    /// after a slack solve too.  A model whose root lies at or behind the
+    /// its strain standing still until a kink) the quadratic has no root and the secant is the
+    /// estimate after a slack solve too.  A model whose root lies at or behind the
     /// point just found on its side returns that point, from which
     /// [`Bracket::offset`] steps off.  The taut side bends (the ramped
     /// damper pulling) and only bounds it: with no slack point past the start yet, the estimate
     /// is short of the bracket's taut end by four times the distance the
     /// latest taut point's strain would be at the slack side's mean slope
-    /// (at least one tolerance, rung P.3), eight times farther at each taut
-    /// or failed solve after (P.1's
-    /// verifier's flat taut side: a taut point's strain 4e-9 lay 1.9e-3 of
-    /// the step past the instant; S.2's counterweight `s2/10_pret_0.01`, its
+    /// (at least one tolerance, 1.3.1), eight times farther at each taut
+    /// or failed solve after (a flat taut side found in 1.3.1: a taut
+    /// point's strain 4e-9 lay 1.9e-3 of
+    /// the step past the instant; 1.3.0's counterweight `s2/10_pret_0.01`, its
     /// cord pretensioned and damped 0.01 s, failed every first part shorter
     /// than 0.04 of the step, so a back-off by a fixed share of the bracket
     /// can land where nothing solves), so a solve soon lands slack and the
@@ -1389,7 +1384,7 @@ impl Bracket {
     fn predict(&self, cross: &Crossing) -> f64 {
         let (lo, hi) = (self.lo, self.hi);
         let inside = |r: f64| r.is_finite() && r > lo.0 && r < hi.0;
-        // where e0 + b x + c x^2 reaches the strain the solve resolves (rung P.3: the slack side
+        // where e0 + b x + c x^2 reaches the strain the solve resolves (1.3.1: the slack side
         // ends there, `Bracket::add`), the root past zero of d + b x + c x^2 with d = e0 -
         // resolved < 0, in the form that keeps its digits where c is small: -2 d / (b + sqrt(b^2
         // - 4 c d))
@@ -1414,7 +1409,7 @@ impl Bracket {
             }
             .filter(|&r| inside(r));
             // the taut side's own secant through its two latest points, where it reaches the
-            // strain the solve resolves (rung C.2): first after a taut solve, whose point the
+            // strain the solve resolves (1.4.0): first after a taut solve, whose point the
             // slack side's quadratic does not move; and where that quadratic has no root inside
             // (the slack side flat: a segment held at its rest length, its strain standing still
             // until the kink where it starts to pull)
@@ -1436,12 +1431,12 @@ impl Bracket {
                 _ => {}
             }
         } else if self.past > 0 {
-            // the back-off's floor, one tolerance (rung P.3, P.2's verifier's fault 2): a taut
+            // the back-off's floor, one tolerance (1.3.1): a taut
             // point's strain may be as small as the threshold, and the distance it gives then a
             // tiny share of the tolerance, so eight times farther each solve still lands taut; from
             // the floor the n-th solve backs off at least `tol 8^(n - 2)`, 0.26 of the step at the
-            // eighth (P.3's `SPLIT_ITERS`; since C.2 the bracket's halving bounds it), against the first
-            // estimate's largest error measured, 2.3 % of the step (rung P.1's sixty hangs)
+            // eighth (1.3.1's `SPLIT_ITERS`; since 1.4.0 the bracket's halving bounds it), against
+            // the first estimate's largest error measured, 2.3 % of the step (1.3.1's sixty hangs)
             let away = (4.0 * self.taut.1 * self.taut.0 / -cross.e0).max(self.tol)
                 * 8f64.powi(self.past - 1);
             let r = hi.0 - away;
@@ -1452,12 +1447,12 @@ impl Bracket {
         0.5 * (lo.0 + hi.0)
     }
 
-    /// How far past the predicted root the next solve aims (rung C.2): a
+    /// How far past the predicted root the next solve aims (1.4.0): a
     /// quarter of the tolerance toward the side the last solve did not land
     /// on, eight times farther for each solve after the first that landed on
     /// the same side, once there is a slack point past the start (with none
     /// the back-off in [`Bracket::predict`] grows instead).  A good prediction
-    /// then closes the bracket in two solves (P.2's quarter tolerance), and a
+    /// then closes the bracket in two solves (1.3.1's quarter tolerance), and a
     /// poor one on either side of a kink (the slack side flat, the taut side's
     /// secant from points far off) brackets the root within a few solves
     /// rather than creeping a quarter tolerance a solve.
@@ -1468,7 +1463,7 @@ impl Bracket {
     }
 
     /// Where the line through the two latest taut points reaches the strain
-    /// the solve resolves (rung C.2), or None without two finite taut points
+    /// the solve resolves (1.4.0), or None without two finite taut points
     /// or where the line does not rise toward them.
     fn taut_secant(&self) -> Option<f64> {
         let (a, b) = (self.taut_older, self.taut);
@@ -1481,9 +1476,8 @@ impl Bracket {
     }
 }
 
-/// The locate's bisection rule (rung C.2; made its own type and its bound
-/// derived from it in rung C.2b, C.2's verifier's fault 1;
-/// [`Solver::locate`]): `before` the bracket's width before the last two
+/// The locate's bisection rule (1.4.0, a type of its own and its bound
+/// derived from it; [`Solver::locate`]): `before` the bracket's width before the last two
 /// solves (the step's own, and none before the first).  Wherever the last
 /// two solves did not together halve the bracket, the next is at its
 /// middle.  So any three solves halve it at least once: after solve k the
@@ -1493,20 +1487,20 @@ impl Bracket {
 /// most `h / 2^n` wide whatever the strain's shape, so `SPLIT_ITERS` solves
 /// locate any instant to `SPLIT_TOL`.  Two aimed solves that each shrink
 /// the bracket a little and together not quite by half can follow every
-/// bisection, so one halving in three is all the rule promises (the
-/// verifier's `locate/stall_rule.py`), and C.2's cap of 42, derived as one
+/// bisection, so one halving in three is all the rule promises (a model of
+/// the rule showed it), and an earlier cap of 42, derived as one
 /// in two, left 6.1e-5 of the step there.
 ///
 /// Why not a rule that bisects after a single solve that did not halve the
 /// bracket since it last halved (one halving in two, the cap 42 true): it
-/// was built and measured in C.2b on the v1.5 sweeps and wastes the aimed
+/// was built and measured in 1.4.0 on the v1.5 sweeps and wastes the aimed
 /// solves the common case closes with.  A solve aimed a quarter tolerance
 /// past the predicted root narrows the bracket from one side only, often by
 /// less than half, and the next aimed solve, from the other side, closes
 /// it; bisecting in between restarts the predictions from the middle.  Over
 /// the 3,288 splits the mean went from 6.7 solves to 11.1, the splits done
 /// in four or fewer from 1,825 to 998, and the most from 37 to 40, three
-/// short of its cap.  The rule as C.2 built it keeps every split's solves
+/// short of its cap.  The rule as 1.4.0 built it keeps every split's solves
 /// and the cap follows from it.
 struct Halving {
     before: [f64; 2],
@@ -1529,11 +1523,10 @@ impl Halving {
 }
 
 /// A node's capstan factor, `e^(mu theta)`, with a wrap's angle held at zero
-/// once the wrap has come off its circle (rung P.3, P.2's verifier's fault
-/// 1).  A wrap's angle is the arc the cord lies on (`involve_geom::route`'s
-/// `cap`), negative once the cord has left the circle (the `route_unwrap`
+/// once the wrap has come off its circle (1.3.1).  A wrap's angle is the arc the cord lies on
+/// (`involve_geom::route`'s `cap`), negative once the cord has left the circle (the `route_unwrap`
 /// event's `wrap_deg < 0`), and the law ran with that: `e^(mu theta)` under
-/// one (0.87 on the verifier's stress cord 9 at 0.2 s), so a sliding node
+/// one (0.87 on stress cord 9 at 0.2 s), so a sliding node
 /// held the smaller tension on the side the cord came from and friction fed
 /// energy in (`against` -2.1e-5 to -1.3e-2 J on 19 of the 300 stress cords).
 /// A cord off its post does not touch it: the node carries the tension
@@ -1547,10 +1540,10 @@ fn capstan(mu: f64, theta: f64) -> f64 {
 }
 
 /// The measure a stalled step stands at its float floor by
-/// (`Solver::capstan_floor`, rung AL.6).
+/// (`Solver::capstan_floor`, 1.26.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Floor {
-    /// Rung AL.6's: a coarse segment read through its nodes' capstan factor,
+    /// 1.26.0's: a coarse segment read through its nodes' capstan factor,
     /// and the floor filter's acceptance where a segment is coarse.
     Capstan,
     /// 1.25.0's: the segment's own tension, every row at its own floor
@@ -1559,7 +1552,7 @@ pub(crate) enum Floor {
     Before,
 }
 
-/// One closed cord's wrap rezoned after a step (rung AF.5,
+/// One closed cord's wrap rezoned after a step (1.21.1,
 /// [`Solver::rezone`]): its new marker angle, the material its coordinate
 /// gains, and the elastic energy the remap released (the cable's total on
 /// its first rezone, 0 on the rest).
@@ -1576,8 +1569,8 @@ struct Rezone {
     strains: Vec<(usize, f64)>,
 }
 
-/// Whether an inner node slid over a step (rung AB.5's `route_slip`; rung
-/// AF.5's rezone reads the same): its `ds` past the held row's resolution.
+/// Whether an inner node slid over a step (1.18.0's `route_slip`;
+/// 1.21.1's rezone reads the same): its `ds` past the held row's resolution.
 /// The node row holds a stuck node at `ds / gam` within `newton_tol` (N),
 /// `gam` the smaller of its two segments' rest lengths over `EA` (the row's
 /// own scale), so a node slid when `|ds|` is past `newton_tol gam`.
@@ -1586,43 +1579,42 @@ pub fn node_slid(ds: f64, gam: f64, newton_tol: f64) -> bool {
     ds.abs() > newton_tol * gam
 }
 
-/// A coordinate with its rezones' offset (rung AF.5, [`Solver::rezone`]):
+/// A coordinate with its rezones' offset (1.21.1, [`Solver::rezone`]):
 /// `s + off`, but `s` itself where the offset is exactly 0, so a node never
 /// rezoned keeps its bits (`-0.0 + 0.0` is `+0.0`).
 fn with_off(s: f64, off: f64) -> f64 {
     if off == 0.0 { s } else { s + off }
 }
 
-/// One node's slide's share of the energy accounts (rung P.2, 1.3.1's
-/// item 2; [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
+/// One node's slide's share of the energy accounts (1.3.1;
+/// [`Solver::commit`]): what it adds to `e_node` and to `e_damp`,
 /// and its [`NodeTerms`], for a node of cable `c` between its segments `a`
-/// and `b` ([`Cable::inner_nodes`], rung AB.4) sliding `ds` in a step of
+/// and `b` ([`Cable::inner_nodes`], 1.18.0) sliding `ds` in a step of
 /// `h`, its segments `sg`, the solve's tolerance `tol`.
 ///
 /// What the slide moves out of the cords' books is the force conjugate to
 /// the rest length (`n`: the elastic part's `Pel (1 + eps / 2)`, the
-/// damping's `D (1 + eps)`) across the node times the cord slid (rung
-/// T.1).  Of it, the node books the friction loss: for an undamped cord all
-/// of it, the tension's work at the cord's speed less the strain energy
+/// damping's `D (1 + eps)`) across the node times the cord slid (booked so
+/// since 0.2.0).  Of it, the node books the friction loss: for an undamped
+/// cord all of it, the tension's work at the cord's speed less the strain energy
 /// carried through, nonnegative under the law; for a damped one the same
 /// with the tension in place of the elastic force, `P (1 + eps / 2)` across
 /// the node, and at least the law's own, the tension difference times the
 /// slide (the drag's work `NODE_DRAG ds^2 / h` in it).  A damped cord's
 /// rest, `D eps / 2` across the node, is the stored energy the dampers hold
 /// carried over the node between two segments of different strain: the
-/// damping's (rung T.1's rule), and where a segment carries less than its
+/// damping's, and where a segment carries less than its
 /// elastic part (relaxing faster than its damping lets it pull, P = 0 while
-/// `EA eps` is over zero) all of it, as often given as taken.  P.1 booked it
+/// `EA eps` is over zero) all of it, as often given as taken.  1.3.1 booked it
 /// all as `e_node`, which read -2.7e-6 J on a counterweight caught over a
-/// frictionless sheave where the drag's work was 2.9e-9 J (trial 3's
-/// finding 2; rung P.2, 1.3.1, "A node's energy term" in its `CHANGELOG.md`
-/// section).
+/// frictionless sheave where the drag's work was 2.9e-9 J (1.3.1, "A
+/// node's energy term" in its `CHANGELOG.md` section).
 ///
 /// A term negative within the node row's resolution (its residual `tol`
 /// times the slide) has the sign of the solve's roundoff and is left to the
 /// balance.  A loss negative past it is booked as it is, under
 /// `NodeTerms::against`: the cord slid against its tension difference.
-/// Before rung P.3 a wrap come off did that (its angle negative, the law's
+/// Before 1.3.1 a wrap come off did that (its angle negative, the law's
 /// `e^(mu theta)` under one); [`capstan`] now holds its angle at zero.
 fn node_slide(
     c: &Cable,
@@ -1666,7 +1658,7 @@ fn node_slide(
     (node, damp, terms)
 }
 
-/// max(0, z) smoothed by `mu` (rung G.3b, the rescue's third pass): the
+/// max(0, z) smoothed by `mu` (1.7.1, the rescue's third pass): the
 /// Chen-Harker-Kanzow-Smale function (z + sqrt(z^2 + 4 mu^2)) / 2 and its
 /// derivative, in (0, 1).  Smooth for mu > 0, never under max(0, z), and
 /// over it by at most mu (exactly mu at z = 0, the corner), so a node row or
@@ -1683,13 +1675,13 @@ fn smooth_max(z: f64, mu: f64) -> (f64, f64) {
     }
 }
 
-/// One double of a world point: `ulp` of its largest coordinate (rung M.4b's measure, a
+/// One double of a world point: `ulp` of its largest coordinate (1.2.0's measure, a
 /// position's reach in `Solver::fixed_reach`).
 fn far_point(p: V3) -> f64 {
     crate::linalg::ulp(p[0].abs().max(p[1].abs()).max(p[2].abs()))
 }
 
-/// The coordinates' part of a gap row's resolution (rung AI.11b; GitHub #28's full scene,
+/// The coordinates' part of a gap row's resolution (1.24.0; GitHub #28's full scene,
 /// exhibit 0032): each coordinate `q1_i` the gap's two points are posed from resolves to
 /// one double, which moves the gap by `|J_i|` times it, so `sum_i |J_i| ulp(q1_i)` in
 /// metres.  The found points' own double (`far_point`) does not hold it: a hinge turned
@@ -1698,7 +1690,7 @@ fn far_point(p: V3) -> f64 {
 /// gear G2 had turned that far when its dog caught the Output (2.237 s), and the dog's
 /// row, over its gam, stood at 1.5e-7 to 2.2e-7 N against a reach of 4 x 3.2e-8 N from the
 /// points alone: refused at the floor at every depth, until the run stopped.  A coupling's
-/// row has counted `ulp(q1)` since rung U.3.
+/// row has counted `ulp(q1)` since 1.12.0.
 fn coord_reach(jac: &[f64], q1: &[f64]) -> f64 {
     jac.iter()
         .zip(q1)
@@ -1706,7 +1698,7 @@ fn coord_reach(jac: &[f64], q1: &[f64]) -> f64 {
         .sum()
 }
 
-/// A contact's tangent row's code in the rescue's active set (rung Y.4; rung AM.9): 3 open
+/// A contact's tangent row's code in the rescue's active set (1.15.0; 1.27.0): 3 open
 /// (`live` false: not engaged, or no bound) or null, a given row's slip at its given rate's
 /// sign (`given`, its force's sign the opposite) 1 or 2 as a slip's, else 0 stuck or the slip's
 /// 1 or 2 by its trial `tr`'s sign.
@@ -1720,13 +1712,13 @@ fn box_code(live: bool, given: Option<f64>, null: bool, tr: f64, bound: f64) -> 
     }
 }
 
-/// A contact's tangent row's given rate (m/s; rung AM.9, GitHub #36): `J_t . v1` over the
+/// A contact's tangent row's given rate (m/s; 1.27.0, GitHub #36): `J_t . v1` over the
 /// prescribed coordinates `presi` alone, where one of them moves the row by more than `zero`
 /// (`NULL_ROW` of the normal row's scale, the free columns' own test), else None: a row no
 /// coordinate moves (a lever's tip along its own axis, its driven hinge's column at roundoff)
 /// is not a given one.  The free columns are left out of the rate: a row that reaches them
 /// above `zero` is not null and never asks, and below it their leak is no rate, so a drive
-/// held still reads exactly 0, as a joint's given rate does (rung AF.3).
+/// held still reads exactly 0, as a joint's given rate does (1.21.1).
 fn given_rate(jt: &[f64], presi: &[usize], v1: &[f64], zero: f64) -> Option<f64> {
     presi
         .iter()
@@ -1734,8 +1726,8 @@ fn given_rate(jt: &[f64], presi: &[usize], v1: &[f64], zero: f64) -> Option<f64>
         .then(|| presi.iter().map(|&i| jt[i] * v1[i]).fold(0.0, |s, x| s + x))
 }
 
-/// A contact's gap's resolution at its evaluation, in metres (rung AI.11b): one double of
-/// each found point (rung Y.3's reach) and each coordinate's one double times the gap's
+/// A contact's gap's resolution at its evaluation, in metres (1.24.0): one double of
+/// each found point (1.15.0's reach) and each coordinate's one double times the gap's
 /// rate on it ([`coord_reach`]).  What `Solver::fixed_reach` divides by the row's gam, and
 /// `Solver::coarse_gap_rows` holds against `newton_tol`.
 fn contact_reach(ev: &Eval, c: &ContactEval) -> f64 {
@@ -1743,8 +1735,8 @@ fn contact_reach(ev: &Eval, c: &ContactEval) -> f64 {
 }
 
 /// The global compliance at the step h: `h^2 / mmax`, mmax the largest
-/// generalized mass over every coordinate (rung U.3).  Since rung AI.6
-/// (1.24.0's item 8, bin (a), GitHub #17) only the fallback of [`gam_row`]
+/// generalized mass over every coordinate (1.12.0).  Since 1.24.0
+/// (GitHub #17) only the fallback of [`gam_row`]
 /// for a row that moves no free coordinate (no column, so nothing it
 /// scales), and the default the energy walk's and the tests' bounds quote.
 fn gam_of(m: &[f64], h: f64) -> f64 {
@@ -1756,8 +1748,8 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
     h * h / mmax
 }
 
-/// A row's own compliance at the step h (rung AI.6, 1.24.0's item 8, bin
-/// (a); GitHub #17, triage 0021): `h^2 / m_row`, `m_row` the mass the row
+/// A row's own compliance at the step h (1.24.0; GitHub #17,
+/// triage 0021): `h^2 / m_row`, `m_row` the mass the row
 /// moves, in the row's own units (kg for a gap in metres, kg m^2 for a
 /// coupling's or a law's d in radians): over the free coordinates the row's
 /// Jacobian `j` reaches, the one it moves most (`|J_i|` the largest, to
@@ -1780,7 +1772,7 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
 /// one's engagement test where a friction row or the booking reads it, by
 /// `Solver::fixed_reach`, and by the monitors' reach on a law
 /// ([`Solver::law_gam`]) and a coupling ([`Solver::coupling_gam`]), so the row
-/// and what is said of it cannot part (U.3's reason for one function).
+/// and what is said of it cannot part (why one function since 1.12.0).
 ///
 /// Until 1.23.1 every row took `h^2 / max(m)` over every coordinate,
 /// prescribed or free, kg and kg m^2 mixed: #17's gears (8.5e-7 kg m^2) beside
@@ -1789,7 +1781,7 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
 /// asked a band's seat to be 17,000 times finer than its own row resolves (the
 /// step halved to the floor; on 1.24.0's fallback it regularized 58 steps
 /// that had a rigid answer).  Why the mass seen along the row and not the
-/// coordinate's mass alone (AI.0's probe): a loop's row is a gap in metres on
+/// coordinate's mass alone (a probe in 1.24.0): a loop's row is a gap in metres on
 /// hinges whose mass is kg m^2, so the probe took a 0.1 m link's 3.3e-5 kg m^2
 /// for 3.3e-5 kg, a row 100 times too soft, and `toggle_clamp`'s Newton
 /// crept at the jaw's table's corner (the line search's merit no longer led
@@ -1798,7 +1790,7 @@ fn gam_of(m: &[f64], h: f64) -> f64 {
 /// `1 / sum(J_i^2 / m_i)` (`MuJoCo`'s and SAP's per-row scale): on a stop
 /// between two slides that is their reduced mass, lighter than either, and
 /// moves every mk2 golden whose finger's stops engage, where the heavier
-/// moves only the runs AI.0 named.  Why the train: `coupling_catch_loss`'s
+/// moves only the runs 1.24.0 named.  Why the train: `coupling_catch_loss`'s
 /// train (the sash on a mesh with backlash, an 8 kg wheel behind it on one
 /// without) caught with the sash's own 1e-5 kg m^2 put the band's switch,
 /// `phi - gam lc`, tens of radians past its edge at the catch's force, and
@@ -1839,7 +1831,7 @@ fn gam_row(
     }
 }
 
-/// Each coordinate's group for [`gam_row`] (rung AI.6): a free body's three shifts one group,
+/// Each coordinate's group for [`gam_row`] (1.24.0): a free body's three shifts one group,
 /// a ball's or a free body's three turns another (each named by its first coordinate), every
 /// other coordinate its own.
 fn coord_groups(md: &crate::model::Model) -> Vec<usize> {
@@ -1860,12 +1852,12 @@ fn coord_groups(md: &crate::model::Model) -> Vec<usize> {
 }
 
 /// How alike two coordinates' `|J|` on a row must be for [`gam_row`] to read
-/// both as the one the row moves most (rung AI.6): a relative 1e-9, many
+/// both as the one the row moves most (1.24.0): a relative 1e-9, many
 /// roundings of a Jacobian's entry (the invariance tier's rotated scenes
 /// carry 1e-16 on an exact 1), far under any lever a maker draws.
 const ROW_TIE: f64 = 1e-9;
 
-/// A coupling's row's compliance (rung AI.6): [`gam_row`] on its two
+/// A coupling's row's compliance (1.24.0): [`gam_row`] on its two
 /// coordinates, b and a (the row's `J` is 1 on b and `-rho` on a, never 0).
 fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model::Coupling) -> f64 {
     gam_row(m, h, free, |q| {
@@ -1879,14 +1871,14 @@ fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model:
     })
 }
 
-/// A law's two rows' compliance (rung AI.6): [`gam_row`] on b, the
+/// A law's two rows' compliance (1.24.0): [`gam_row`] on b, the
 /// coordinate its rows hold to a's table (its gap `s (q_b - f(q_a))` is in
 /// b's units, `J_b = s`), so its mass is b's; where the step gives b (a table
 /// drives the follower), on a, the coordinate its force then moves.  Not the
 /// line's slope on a: the two rows of a knot, and the monitor's reach, would
 /// then each change with the piece the step is on.
 ///
-/// A law with friction (rung AM.3: a `mu` above zero at its `point`, so a
+/// A law with friction (1.27.0: a `mu` above zero at its `point`, so a
 /// friction row beside its two) takes [`gam_row`] on both its coordinates,
 /// each read as moved by one unit of the row (the slope left out, as above),
 /// so its tie rule takes the heavier of the two free ones' train masses,
@@ -1907,8 +1899,8 @@ fn gam_coupling(m: (&[f64], &[usize]), h: f64, free: &[usize], c: &crate::model:
 ///
 /// The masses read along the row (the Delassus diagonal, 1.665e-5; the stuck
 /// friction's Schur complement, 1.6e-4; a's through the steepest slope, 1.62e-4)
-/// each left one of the two failing (AM.3's probes); on the heavier, 0037 runs as
-/// on 1.23.1 (28001 steps, 1 halved, 19 law events; since rung AM.3c's catch rule,
+/// each left one of the two failing (probed in 1.27.0); on the heavier, 0037 runs as
+/// on 1.23.1 (28001 steps, 1 halved, 19 law events; since 1.27.0's catch rule,
 /// [`slip_weff`], 28000 steps and none halved: the halving was its first catch, past
 /// the jam, solved at half the step on the stick branch, which the rule reaches at
 /// the step itself).  A law without friction has
@@ -1928,7 +1920,7 @@ fn gam_law(m: (&[f64], &[usize]), h: f64, free: &[usize], l: &crate::law::Law) -
     gam_row(m, h, free, |q| if q == on { 1.0 } else { 0.0 })
 }
 
-/// A law's slip branch's gap response (rung AM.3c, GitHub #32), over the law's two coordinates:
+/// A law's slip branch's gap response (1.27.0, GitHub #32), over the law's two coordinates:
 ///
 /// `W_eff = sum_i J_n[i] (J_n[i] + sgn mu kappa J_t[i]) inv[i]`,
 ///
@@ -1948,7 +1940,7 @@ fn slip_weff((jn, jt): ([f64; 2], [f64; 2]), mu_kappa: f64, sgn: f64, inv: [f64;
         .sum()
 }
 
-/// Column k of one row of `dQ/dq` (a row of kqq) through the step's update (rung AC.4): the
+/// Column k of one row of `dQ/dq` (a row of kqq) through the step's update (1.19.0): the
 /// entry itself for a coordinate of its own (`dq1 / dv1 = h`), and for a coordinate of a turn
 /// (a ball's, a free body's; `turned`'s start t and `J_l(h w1)`, [`TurnJac`]) the row's turn
 /// triple times `J_l`'s column, `sum_j row[t + j] J_l[j][k - t]` (`d theta1 / d w1 = h J_l`).
@@ -1985,32 +1977,32 @@ fn refill(v: &mut Vec<f64>, n: usize) {
 }
 
 /// `v` cleared, with room for n: exactly n where it had less, as `zeros`,
-/// `collect` and `clone` size a Vec (rung AL.8).  A `resize` or `extend` on
+/// `collect` and `clone` size a Vec (1.26.0).  A `resize` or `extend` on
 /// an empty Vec rounds its room up to four, and the store's Vecs, held a
 /// step, then held more than the Vecs they replace: 5.8 kB (0.47 %) of
-/// the cord chain's peak heap, its cords one segment each (AL.8's record).
+/// the cord chain's peak heap, its cords one segment each (measured in 1.26.0).
 fn empty_for<T>(v: &mut Vec<T>, n: usize) {
     v.clear();
     v.reserve_exact(n);
 }
 
 /// `dst` a copy of `src`, as `src.clone()` would make it, in the storage
-/// `dst` already has (rung AL.8, [`empty_for`]'s room).
+/// `dst` already has (1.26.0, [`empty_for`]'s room).
 fn copy_into(dst: &mut Vec<f64>, src: &[f64]) {
     empty_for(dst, src.len());
     dst.extend_from_slice(src);
 }
 
 impl Solver {
-    /// The solver for `model` at its lay (`TendonSolver.__init__` from
-    /// the geometry on).
+    /// The solver for `model` at its lay, the geometry and everything
+    /// after it.
     ///
     /// # Errors
     ///
     /// The lay fails: a route that cannot be laid or a segment of non-positive rest length.
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure, the fields in the struct's order then the lay; rung Z.3's laws at \
+        reason = "one procedure, the fields in the struct's order then the lay; 1.16.0's laws at \
                   the pose took it past the limit by its line"
     )]
     pub fn new(model: Model) -> Result<Solver, Error> {
@@ -2099,7 +2091,7 @@ impl Solver {
             q,
             model,
         };
-        // each coupling's band centred at the lay (the owner's ruling 3 (a)): q_b - rho q_a at t
+        // each coupling's band centred at the lay (1.12.0): q_b - rho q_a at t
         // = 0, a given coordinate at its table's value there
         for c in &mut sol.model.couplings {
             c.lay = sol.q[c.b] - c.rho * sol.q[c.a];
@@ -2131,12 +2123,12 @@ impl Solver {
             true,
         )?;
         sol.set_thrust(&ev);
-        // the joints' reactions at the lay (rung AA.3): the statics, dp = dl = 0
+        // the joints' reactions at the lay (1.17.0): the statics, dp = dl = 0
         sol.set_reactions(&ev, None, h, 0.0);
         sol.e0 = sol.kinetic_at(&ev.joints) + ev.u;
         sol.last = ev;
-        // the contacts at the scene's pose (rung Y.3): each flag from the pose alone (Y.0 5.0,
-        // rule 3: beyond the extent and more than STOP_PAST behind the plane), then each
+        // the contacts at the scene's pose (1.15.0): each flag from the pose alone (the behind
+        // rule: beyond the extent and more than STOP_PAST behind the plane), then each
         // contact as a step's start reads it; none without a contact
         if !sol.model.contacts.is_empty() {
             let mut ck = sol.contact_evals(&sol.last.joints);
@@ -2148,7 +2140,7 @@ impl Solver {
             sol.last.lk.clone_from(&sol.lk);
             sol.last.fk.clone_from(&sol.fk);
         }
-        sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (rung Z.3)
+        sol.last.law = sol.laws_at(&sol.q); // the first step's g_ref reads them (1.16.0)
         sol.law_watch = LawWatch::at_lay(&sol.last.law);
         let on = sol.law_contact_rows(&sol.last.joints, &sol.last.law, &sol.q, &sol.ll, None);
         sol.last.slip = sol.law_slips(&sol.last.joints, &sol.last.law, &on);
@@ -2157,7 +2149,7 @@ impl Solver {
         Ok(sol)
     }
 
-    /// Every cable's route at q (`_geometry`): from the committed branch
+    /// Every cable's route at q: from the committed branch
     /// (or chosen afresh at `init`) and the last evaluation's tangent
     /// points, which it replaces.
     fn geometry(&mut self, q: &[f64], rz: &[f64], init: bool) -> Geometry {
@@ -2167,7 +2159,7 @@ impl Solver {
         let nq = self.model.nq();
         let mut out = Vec::with_capacity(self.model.cables.len());
         let mut sleeves = Vec::with_capacity(self.model.cables.len());
-        // a discarded evaluation's routes, cable by cable (rung AL.8, `Store`)
+        // a discarded evaluation's routes, cable by cable (1.26.0, `Store`)
         let mut spare = std::mem::take(&mut self.store.geo).into_iter();
         for (ci, c) in self.model.cables.iter_mut().enumerate() {
             let (refs, warm) = if init {
@@ -2175,7 +2167,7 @@ impl Solver {
             } else {
                 (Some(&self.refs[ci][..]), Some(&self.warm[ci][..]))
             };
-            // in the storage a discarded evaluation left (rung AL.8, `Store`); a closed route
+            // in the storage a discarded evaluation left (1.26.0, `Store`); a closed route
             // leaves its spare, dropped at the next cable's
             self.store.route.spare = spare.next();
             let mut cg = route::cable_geometry_in(
@@ -2187,7 +2179,7 @@ impl Solver {
                 warm,
                 &mut self.store.route,
             );
-            // a twisted segment (rung J.3, 1.9.0): its length, row and polyline the helix's, its
+            // a twisted segment (1.9.0): its length, row and polyline the helix's, its
             // turns counted from the lay's coordinates (q at init) and its polyline's pieces
             // fixed there; a cable without one never comes here
             if let Some(st) = c.twist.as_mut() {
@@ -2207,7 +2199,7 @@ impl Solver {
                 }
                 cg.twisted(tw, st.pieces);
             }
-            // a sleeve (rung K.3): its segments' lengths, rows, spans, pulls and polyline the
+            // a sleeve (1.10.0): its segments' lengths, rows, spans, pulls and polyline the
             // helices between its nodes' places, the runners' at the runner block's z and psi;
             // its turns counted from the lay's coordinates and its pieces fixed there
             let sev = c.sleeve.as_mut().map(|sl| {
@@ -2230,7 +2222,7 @@ impl Solver {
         (out, joints, sleeves)
     }
 
-    /// The rest lengths from the route at t = 0 (`_lay`): each segment's
+    /// The rest lengths from the route at t = 0: each segment's
     /// length over 1 + T0 / EA at its pretension, or the route's plus
     /// `slack` shared in proportion; the material coordinates from them;
     /// a drum's wound strain the laid strain of its segment.
@@ -2271,7 +2263,7 @@ impl Solver {
                 .find(|d| d.k == k)
                 .map(|d| sn[k] + d.wound / (1.0 + c.eps_w_at(k)));
             c.eps0 = ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0).collect();
-            // a closed cord's every node is inner (rung AB.4): its n unknowns are sn[0..n], node
+            // a closed cord's every node is inner (1.18.0): its n unknowns are sn[0..n], node
             // 0's at 0, and sn[n] the whole rest length (`route::s_nodes_closed`'s total); it has
             // no drum, so no offset, no wound strain and no stot.  An open cord's are sn[1..K]
             s.extend_from_slice(if c.closed { &sn[0..k] } else { &sn[1..k] });
@@ -2283,7 +2275,7 @@ impl Solver {
         Ok(())
     }
 
-    /// Each spring's rest length from its ends at t = 0 (rung E.2): its
+    /// Each spring's rest length from its ends at t = 0 (1.6.0): its
     /// `rest_length`, or its length there less its `preload` over its
     /// stiffness.  A spring laid with its ends at one point has no
     /// direction, and one whose preload leaves no rest length is no spring:
@@ -2302,17 +2294,17 @@ impl Solver {
         Ok(())
     }
 
-    /// Each force law's length and direction at t = 0 (rung AD.3, 1.20.0),
+    /// Each force law's length and direction at t = 0 (1.20.0),
     /// the damper's first committed length: one laid with its ends at one
     /// point has no line to act along (a magnet's gap of 0 is its two points
-    /// together, which the step cannot hold: AD.2's verify, note 2), refused
+    /// together, which the step cannot hold), refused
     /// by name as a spring's is.  A bumper's free length L0 is set here
-    /// (rung AD.4), as a spring's is: its `rest_length`, or the laid length
+    /// (1.20.0), as a spring's is: its `rest_length`, or the laid length
     /// plus `preload` / k (a push at the lay, the spring's preload with a
     /// push's sign).  A bumper given a `rest_length` longer than its laid
     /// length is laid compressed without a `preload`: its push at t = 0
     /// would be a force the scene does not state, so it is refused by name
-    /// (goal-v1.20.0's item 2), as the design check's REFUSE says it.
+    /// (1.20.0), as the design check's REFUSE says it.
     fn lay_forces(&mut self, joints: &Joints) -> Result<(), Error> {
         let mut lens = Vec::with_capacity(self.model.forces.len());
         let mut dirs = Vec::with_capacity(self.model.forces.len());
@@ -2323,7 +2315,7 @@ impl Solver {
                 *l0 = match *lay {
                     BumperLay::Preload(p) => len + p / *k,
                     BumperLay::RestLength(r) => {
-                        // AD.4's attempt 2 (its verify's defect 1): the laid length is a
+                        // (1.20.0) the laid length is a
                         // difference of two world points, each `p + R x` rounded to a few eps
                         // of its terms' sizes, so a bumper stated touching (its rest length
                         // its laid length) comes out a few eps short or long depending on
@@ -2365,8 +2357,8 @@ impl Solver {
         Ok(())
     }
 
-    /// The material coordinate at every node of cable c (`_s_nodes`), at
-    /// the unknowns `s` and the rezones' offsets `off` (rung AF.5: only a
+    /// The material coordinate at every node of cable c, at
+    /// the unknowns `s` and the rezones' offsets `off` (1.21.1: only a
     /// closed cord's are ever other than 0).
     fn s_nodes(c: &Cable, gc: &CableGeometry, s: &[f64], off: &[f64]) -> Vec<f64> {
         let (mut inner, mut sn) = (Vec::new(), Vec::new());
@@ -2375,7 +2367,7 @@ impl Solver {
     }
 
     /// [`Solver::s_nodes`] written into `sn`, the inner nodes' coordinates
-    /// gathered in `inner` (both cleared first; rung AL.8, the store's rows).
+    /// gathered in `inner` (both cleared first; 1.26.0, the store's rows).
     fn s_nodes_into(
         sn: &mut Vec<f64>,
         inner: &mut Vec<f64>,
@@ -2384,9 +2376,9 @@ impl Solver {
         s: &[f64],
         off: &[f64],
     ) {
-        // a closed cord (rung AB.4): node 0's coordinate once more at the end, the whole rest
+        // a closed cord (1.18.0): node 0's coordinate once more at the end, the whole rest
         // length on, so segment n - 1's rest length is s_0 + L - s_(n-1).  Its wraps' material
-        // at their markers is s + s_off (rung AF.5, [`Solver::rezone`]); an offset of exactly 0
+        // at their markers is s + s_off (1.21.1, [`Solver::rezone`]); an offset of exactly 0
         // is not added, so a belt that never slipped keeps its bits (-0.0 + 0.0 is +0.0)
         if c.closed {
             empty_for(inner, c.sidx.len());
@@ -2409,8 +2401,8 @@ impl Solver {
         route::s_nodes_into(sn, inner, start, end, c.s_lay[c.k]);
     }
 
-    /// Gravity, loads and motors on the coordinates at (q, v, t)
-    /// (`_q_ext`): (Q, dQ/dv diagonal, `Q_motor`, `dQ_motor/dq` diagonal - a
+    /// Gravity, loads and motors on the coordinates at (q, v, t):
+    /// (Q, dQ/dv diagonal, `Q_motor`, `dQ_motor/dq` diagonal - a
     /// duty cap's slope).
     ///
     /// A motor's torque is the line `stall u - stall / w0 v`, u the duty
@@ -2443,7 +2435,7 @@ impl Solver {
                 qe[i] += b.mass * dot(md.g, b.frame.axis);
             } else if b.turn().is_some() {
                 // a screw's weight along its axis and its moment about it, per metre of travel
-                // (rung X.3): the column at its centre of mass dotted with m g
+                // (1.14.0): the column at its centre of mass dotted with m g
                 let c = poses[bi].point(b.com);
                 qe[i] += dot(b.frame.jac_col(c), scale(b.mass, md.g));
             } else {
@@ -2454,7 +2446,7 @@ impl Solver {
                 );
             }
         }
-        // gravity on a chain (rung M.4b): each body's weight at its centre of mass through every
+        // gravity on a chain (1.2.0): each body's weight at its centre of mass through every
         // coordinate that moves it (Jc^T m g), its own and its parents'; a fixed body carried
         // by a parent weighs on the parent's
         if tree.has_chains() {
@@ -2483,7 +2475,7 @@ impl Solver {
         let mut dqq = zeros(nq);
         for (i, m) in md.motor.iter().enumerate() {
             let Some(m) = m else { continue };
-            // a motor on a screw turns it (the owner's ruling 4 (a), rung X.3): its speed is
+            // a motor on a screw turns it (1.14.0): its speed is
             // the turn's rate k v, its torque tau on the turn is k tau on the travel, so its
             // line's slope on the travel's rate is k^2 its own (k the turn per metre)
             if let Some(k) = md.bodies[md.dofs[i]].turn() {
@@ -2526,9 +2518,8 @@ impl Solver {
         f
     }
 
-    /// Each hinge thrust bearing's normal force for the next step
-    /// (`_set_thrust`): the axial component of the cords', gravity's and
-    /// the loads' force on the body at the committed evaluation `ev`, the
+    /// Each hinge thrust bearing's normal force for the next step: the axial component of the
+    /// cords', gravity's and the loads' force on the body at the committed evaluation `ev`, the
     /// loads read at the solver's time (`THRUST_LAG`: the bearing's normal
     /// force is the last committed step's axial pull, not the step's own -
     /// it depends on every cord's tension, and left out of the Jacobian it
@@ -2539,7 +2530,7 @@ impl Solver {
         let mut thrust = std::mem::take(&mut self.thrust);
         for fr in &md.fric {
             let b = &md.bodies[fr.body];
-            // a joint of more than one coordinate's rows read their reaction (rung AC.6)
+            // a joint of more than one coordinate's rows read their reaction (1.19.0)
             if fr.mu > 0.0 && !b.is_slide() && fr.thread.is_none() && fr.coord.is_none() {
                 let f = self.add_loads(fr.body, add(ev.f3[fr.body], scale(b.mass, md.g)), self.t);
                 thrust[fr.body] = dot(f, b.frame.axis).abs();
@@ -2549,7 +2540,7 @@ impl Solver {
     }
 
     /// The contacts' push in each pushed thread's bound at the step's own
-    /// normal forces `lk` (rung AM.10, 1.27.0's item 3; GitHub #35, triage
+    /// normal forces `lk` (1.27.0; GitHub #35, triage
     /// 0040), the contacts found at q1 (`Eval::ck`): N = `n0` + sum over
     /// the contacts with an end on the screw of `lk` dN/dlk, dN/dlk = -(s
     /// nu . axis) / cos(lambda) + J[travel] sin(lambda) tan(lambda) (s +1
@@ -2610,7 +2601,7 @@ impl Solver {
     }
 
     /// Whether a contact has an end on a screw whose thread has a friction
-    /// row (rung AM.10, attempt 3): the bodies `push_threads` reads.
+    /// row (1.27.0): the bodies `push_threads` reads.
     fn pushes_thread(&self) -> bool {
         let md = &self.model;
         md.fric.iter().any(|fr| {
@@ -2619,14 +2610,14 @@ impl Solver {
     }
 
     /// The screw a contact pushes and the contact pushing it, by their names, from the
-    /// contacts' normal forces `lk` (rung AM.10, attempt 6, attempt 5's verifier's defect 1:
-    /// the names the run's `push_lagged` event and summary.md line give): of the contacts with
+    /// contacts' normal forces `lk` (1.27.0: the names the run's `push_lagged` event and
+    /// summary.md line give): of the contacts with
     /// an end on a thread's body, those `contact_push` sums (a normal force not zero; an open
     /// contact carries none and is not named), the one with the largest and the thread's body
-    /// it pushes, the first in the model's order where two are equal.  Attempt 5 named the
-    /// first thread's body in the friction rows' order and the first contact with any end on
-    /// it, open or closed, so an open contact listed before the pushing one was named, and of
-    /// two pushed screws the first in order.  The largest push is the one whose mass the
+    /// it pushes, the first in the model's order where two are equal.  An earlier version
+    /// named the first thread's body in the friction rows' order and the first contact with any
+    /// end on it, open or closed, so an open contact listed before the pushing one was named, and
+    /// of two pushed screws the first in order.  The largest push is the one whose mass the
     /// lagged try most takes out of a thread's normal (the try reads every pushed thread a step
     /// late at once).  None when no contact on a thread carries a force in `lk`.
     fn pushed_screw(&self, lk: &[f64]) -> Option<(String, String)> {
@@ -2654,7 +2645,7 @@ impl Solver {
     /// The step of h ending at `t1` solved with each pushed thread reading
     /// its contacts' push of the last committed step (`contact_push`, no
     /// column: 1.23.1 to 1.26.0's lag) instead of the step's own normal
-    /// forces (rung AM.10, attempt 3; GitHub #35, triage 0040): at the
+    /// forces (1.27.0; GitHub #35, triage 0040): at the
     /// halving's floor, where the step with the push a column of its own,
     /// the rescue and (`in_soft`, where it was made) the regularized step all
     /// failed, rigid first and then regularized.  Past a thread's Painleve
@@ -2739,8 +2730,8 @@ impl Solver {
         Ok(res)
     }
 
-    /// The push the contacts gave `body` at the last committed step (rung
-    /// AJ.11, 1.23.1's item 10; GitHub #27, triage 0031): each contact
+    /// The push the contacts gave `body` at the last committed step
+    /// (1.23.1; GitHub #27, triage 0031): each contact
     /// with an end on it, its normal force `lk` along its normal at the
     /// last committed pose (`+lk nu` on body a, `-lk nu` on body b), summed
     /// as a world force, and the same forces' generalised force on the
@@ -2750,25 +2741,24 @@ impl Solver {
     ///
     /// The world slide's friction bound reads it (the force on the body, its
     /// part across the slide's axis), lagged one step as `THRUST_LAG`'s pull
-    /// and the reaction rows' `pin_normal` are (the owner's ruling 2 (a) of
+    /// and the reaction rows' `pin_normal` are (as decided in
     /// 1.17.0: first order, no Jacobian column): a contact's normal is a
     /// multiplier of the step, and the bound in the step's own Newton would
     /// tie each friction row to it.  At the first step the last committed
     /// step is the lay, which solves no contact (`lk` zero there), so that
     /// step's bound reads no push.  The contact's own friction force (`fk`)
-    /// is not read: item 10 names its normal.
+    /// is not read: the slide's bound is on the push's normal.
     ///
     /// A screw's thread read it too from 1.23.1 to 1.26.0, its part along
-    /// the axis in `F_z` and its row on the travel in Q.  Since rung AM.10
-    /// (1.27.0's item 3; GitHub #35, triage 0040) the thread reads the
-    /// step's own normal force instead, with the column the ruling kept out
-    /// (`Solver::push_threads`, the owner's delegate revisiting the ruling
-    /// for this fault): with a ram of 50 kg on a screw of 2.4 kg on its
-    /// travel the lag fed itself, the bound following the last push and the
+    /// the axis in `F_z` and its row on the travel in Q.  Since 1.27.0
+    /// (GitHub #35, triage 0040) the thread reads the
+    /// step's own normal force instead, with the column the lag left out
+    /// (`Solver::push_threads`, for this fault alone): with a ram of 50 kg on a screw of 2.4 kg on
+    /// its travel the lag fed itself, the bound following the last push and the
     /// push the bound with a gain over one, and the step cycled every few
     /// steps.  The slide's bound keeps the lag: no case shows it cycling,
     /// and its column would be on the norm of the force across the axis.
-    /// The thread reads it once more in one place (rung AM.10, attempt 3):
+    /// The thread reads it once more in one place (1.27.0):
     /// the halving floor's last try, `Solver::lag_push`, which solves a step
     /// the column could not (`PushFrom::LastStep` in the thread's branch of
     /// the evaluation) on this push of the step before, as 1.26.0 did, and
@@ -2801,7 +2791,7 @@ impl Solver {
         push
     }
 
-    /// A stop's gap, its Jacobian, and face b's point (`_stop_gap`).
+    /// A stop's gap, its Jacobian, and face b's point.
     fn stop_gap(&self, k: usize, joints: &Joints) -> (f64, Vec<f64>) {
         let md = &self.model;
         let st = &md.stops[k];
@@ -2813,7 +2803,7 @@ impl Solver {
         let nq = md.nq();
         let mut jg = zeros(nq);
         // na @ (jac(b, xb) - jac(a, xb)): both bodies' velocity at face b's point (in a chain,
-        // through every coordinate that moves it: a parent's cancels between the two; M.4b)
+        // through every coordinate that moves it: a parent's cancels between the two; 1.2.0)
         let tree = &md.tree;
         let kin = tree.kin(joints);
         if tree.in_chain(st.b) {
@@ -2829,14 +2819,14 @@ impl Solver {
         (g, jg)
     }
 
-    /// Each contact at `joints` (rung Y.3; Y.0 section 5): its two patches
+    /// Each contact at `joints` (1.15.0): its two patches
     /// carried into the world, its gap found in closed form
     /// ([`involve_geom::contact::gap`]), and the gap's row over the
     /// coordinates, `nu . (jac(a, pa) - jac(b, pb))` (Danskin's: the two
     /// found material points' relative velocity along the normal, through a
     /// chain's columns as the stop's), with `open` false and `column` the
     /// gap; [`Solver::open_by_flag`] sets those two.  Its friction frame and
-    /// the frame's slip rows at the drawn point (rung Y.4).  Under the
+    /// the frame's slip rows at the drawn point (1.15.0).  Under the
     /// record's frozen point (`frozen_contacts`, a test's) each is found at
     /// the step's start instead and carried ([`Solver::carried`]).
     fn contact_evals(&self, joints: &Joints) -> Vec<ContactEval> {
@@ -2911,8 +2901,8 @@ impl Solver {
             .collect()
     }
 
-    /// The record's frozen point (rung Y.4, a test's switch; Y.0's section
-    /// 7): each contact `found` at the step's start, its two found points
+    /// The record's frozen point (1.15.0, a test's switch): each contact `found` at the step's
+    /// start, its two found points
     /// and its drawn point carried with their bodies to `joints` as
     /// material points, its normal and frame held; the gap the start's plus
     /// the carried points' relative move along the held normal, each row at
@@ -2951,16 +2941,16 @@ impl Solver {
             .collect()
     }
 
-    /// Each contact's behind flag applied to its evaluation (rung Y.3; Y.0
-    /// 5.0, rule 3): with the flag `F` and `S` (the step started through:
+    /// Each contact's behind flag applied to its evaluation (1.15.0, the
+    /// behind rule): with the flag `F` and `S` (the step started through:
     /// its gap at the step's start under `-STOP_PAST`) both the step
     /// start's, the pair is open where `F and (S or inside)`, inside the
-    /// extent at q1, and (rung AI.9) a point let go at its border on either
+    /// extent at q1, and (1.24.0) a point let go at its border on either
     /// side of it, `F and R`; its column then reads `max(|g'|, -h)`.
     fn open_by_flag(&self, ck: &mut [ContactEval]) {
         for (k, c) in ck.iter_mut().enumerate() {
             let through = self.last.ck.get(k).is_some_and(|c0| c0.gap.g < -STOP_PAST);
-            // (rung AI.9) a point let go at its border is open on either side of it: a corner
+            // (1.24.0) a point let go at its border is open on either side of it: a corner
             // of no radius holds nothing, and its iterates cross the border both ways
             c.open = self.behind[k] && (through || c.gap.inside || self.rounded[k]);
             if c.open {
@@ -2969,15 +2959,15 @@ impl Solver {
         }
     }
 
-    /// Contact k's held gap (rung Y.3), the stop's `g_ref`: its gap at the
+    /// Contact k's held gap (1.15.0), the stop's `g_ref`: its gap at the
     /// step's start where that is within `GAP_HOLD` of zero (and the pair
-    /// not open by its flag there), else 0; and (rung AM.4, GitHub #38) a
+    /// not open by its flag there), else 0; and (1.27.0, GitHub #38) a
     /// loaded contact's gap past `GAP_HOLD` in a hold (`seat::Seat`) brought
     /// back toward the band by at most the step's reach on the row
     /// ([`seated_gref`]), never snapped.
     fn contact_gref(&self, k: usize) -> f64 {
         self.last.ck.get(k).map_or(0.0, |c| {
-            // a point let go at its border (rung AI.9) holds no gap
+            // a point let go at its border (1.24.0) holds no gap
             if c.open || self.rounded[k] {
                 return 0.0;
             }
@@ -2990,7 +2980,7 @@ impl Solver {
 
     /// Stop i's held gap, its `g_ref` (`Ctx::gref`): its gap at the last committed step where
     /// that is within `GAP_HOLD` of zero (a seated stop holding its roundoff gap), else 0; and
-    /// (rung AM.4, GitHub #38) a loaded stop's gap past `GAP_HOLD` in a hold (`seat::Seat`)
+    /// (1.27.0, GitHub #38) a loaded stop's gap past `GAP_HOLD` in a hold (`seat::Seat`)
     /// brought back toward the band by at most the step's reach on its row ([`seated_gref`]),
     /// never snapped.
     fn stop_gref(&self, i: usize) -> f64 {
@@ -3001,7 +2991,7 @@ impl Solver {
         }
     }
 
-    /// The contacts' friction rows (rung Y.4; Y.0's section 6): each
+    /// The contacts' friction rows (1.15.0): each
     /// contact's two, `f = clip(f - k v_t, -mu lk, mu lk)` in Alart and
     /// Curnier's form, the slide's clip with its bound `B = mu lk` on the
     /// same step's normal force, `k = m_eff / h` of the row's own direction:
@@ -3009,33 +2999,33 @@ impl Solver {
     /// - **open** (`r = f`): the normal row not engaged at the iterate (or
     ///   open by its behind flag), or `B <= 0`; without it the stick branch
     ///   would hold a contact that does not touch at zero slip;
-    /// - **given** (rung AM.9, GitHub #36): no free column above
+    /// - **given** (1.27.0, GitHub #36): no free column above
     ///   [`NULL_ROW`] of the normal row's scale but a prescribed one above
     ///   it, and the rate the drives give it (`given_rate`) not zero: the
     ///   slip at that rate's sign, `r = f - B sgn`, `sgn = -sign(v_g)`, 1 on
     ///   f and `-sgn mu` on lk, as a joint's friction on a given coordinate
-    ///   (rung AF.3): no stick to choose, the drive supplies it;
+    ///   (1.21.1): no stick to choose, the drive supplies it;
     /// - **null** (`r = f`): no free column above [`NULL_ROW`] of the
     ///   normal row's scale, and no given rate: the row moves nothing free
     ///   (the lever's tip's axis, or a drive held still), so its force is
-    ///   zero, not undetermined (rung 5.2's slide);
+    ///   zero, not undetermined (as a joint's friction row with no free coordinate);
     /// - **stick**, `|f - k v| <= B`: `r = k v`, columns `k J_t` on the free
     ///   rates (the frame's turn with q, and k's, left out, as the slide's
     ///   `u` turn is: the rows' error at a stuck v is zero);
     /// - **slip**: `r = f - B sign(f - k v)`, 1 on f and the bound's own
-    ///   column `-sign mu` on lk (rung E.1's lesson, the lossy coupling's
-    ///   `lc` column): the bound has no q column.
+    ///   column `-sign mu` on lk (the bound's own derivative, since 1.6.0; as the
+    ///   lossy coupling's `lc` column): the bound has no q column.
     ///
     /// The block is `(kb, x[kb..])`, the normal forces then the friction
     /// forces; its rows follow the normal rows.  Each row's branch joins the
     /// rescue's active set.
     #[expect(
         clippy::many_single_char_names,
-        reason = "the symbols of the derivation it implements (Y.0 section 6: r, n, f, k, m, h)"
+        reason = "the symbols of the derivation it implements (1.15.0's: r, n, f, k, m, h)"
     )]
     #[expect(
         clippy::too_many_lines,
-        reason = "one row's branches in the order the doc lists them; rung AM.9's given branch took it past the limit, and split, the branches would pass the row's locals between them"
+        reason = "one row's branches in the order the doc lists them; 1.27.0's given branch took it past the limit, and split, the branches would pass the row's locals between them"
     )]
     fn contact_friction_rows(
         &self,
@@ -3054,8 +3044,8 @@ impl Solver {
         let m = &self.model.m;
         let gams = self.geometric_gams(ev, h, free).1;
         let rescue = self.rescue != Rescue::Off;
-        // each patch's pair at its load's centre and its members' shares (rung AI.8), and
-        // whether it slides, its members' rows then each its own contact's (attempt 2)
+        // each patch's pair at its load's centre and its members' shares (1.24.0), and
+        // whether it slides, its members' rows then each its own contact's
         let slides: Vec<bool> = self
             .patches
             .iter()
@@ -3075,8 +3065,8 @@ impl Solver {
             if patch.is_some_and(|pi| !slides[pi]) {
                 continue;
             }
-            // the contact's normal row's own gam (rung AI.6), its engagement read as that row
-            // reads it; a sliding patch's member's its patch's (rung AI.8)
+            // the contact's normal row's own gam (1.24.0), its engagement read as that row
+            // reads it; a sliding patch's member's its patch's (1.24.0)
             let gam = gams[k];
             let engaged = patch.map_or_else(
                 || {
@@ -3102,7 +3092,7 @@ impl Solver {
                 let row = kb + nk + 2 * k + j;
                 let f = fk[2 * k + j];
                 let null = !free.iter().any(|&fi| jt[fi].abs() > NULL_ROW * scale_g);
-                // (rung AM.9, GitHub #36) a null row a prescribed coordinate moves, at a rate not
+                // (1.27.0, GitHub #36) a null row a prescribed coordinate moves, at a rate not
                 // zero: its rate is given, read over the prescribed columns alone (the free ones'
                 // sub-NULL_ROW leak would give a held drive a full bound at a noise sign)
                 let slip_given = null
@@ -3133,9 +3123,9 @@ impl Solver {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
                 } else if let Some(w) = slip_given {
-                    // (rung AM.9, GitHub #36, triage 0041) a tangent the drives alone move, its
+                    // (1.27.0, GitHub #36, triage 0041) a tangent the drives alone move, its
                     // rate given and not zero: the slip at the given rate's sign, f = -mu lk
-                    // sign(w), as a joint's friction on a given coordinate (rung AF.3, issue
+                    // sign(w), as a joint's friction on a given coordinate (1.21.1, issue
                     // 0008), with its bound's column on the normal's multiplier.  Its force
                     // enters qtot on the prescribed columns, so `commit`'s drive supplies it and
                     // the energy's `in` and `slide` book its work; no free row moves
@@ -3147,7 +3137,7 @@ impl Solver {
                     r[row] = f;
                     jm[row * n + row] = 1.0;
                 } else if det.contact(k, j) {
-                    // a tangent whose rate the other active rows fix (rung AI.7,
+                    // a tangent whose rate the other active rows fix (1.24.0,
                     // `Solver::determined`): the slip at its rate's sign, 0 at rest within the
                     // stick row's own acceptance
                     jm[row * n + row] = 1.0;
@@ -3164,7 +3154,7 @@ impl Solver {
                         jm[row * n + a] = kf * jt[fi];
                     }
                 } else {
-                    // a slip, or (rung AM.3b, `Solver::determined`'s second pass) a row clamped
+                    // a slip, or (1.27.0, `Solver::determined`'s second pass) a row clamped
                     // at its bound, at rest with its rate fixed by the kept rows: at its force's sign
                     let sgn = 1.0f64.copysign(if det.clamped(k, j) { f } else { tr });
                     r[row] = f - sgn * bound;
@@ -3175,8 +3165,8 @@ impl Solver {
         }
     }
 
-    /// Each contact's normal force at the last committed step (N; rung
-    /// Y.3), the model's order: the force on a along the normal, on b
+    /// Each contact's normal force at the last committed step (N;
+    /// 1.15.0), the model's order: the force on a along the normal, on b
     /// against it.
     #[must_use]
     pub fn contact_force(&self) -> &[f64] {
@@ -3184,8 +3174,8 @@ impl Solver {
     }
 
     /// Each contact's friction force on its body a at the last committed
-    /// step (N; rung Y.4), a world vector, `f1 t1 + f2 t2` (the owner's
-    /// ruling 3 (a)); on b it is the opposite.
+    /// step (N; 1.15.0), a world vector, `f1 t1 + f2 t2`; on b it is the
+    /// opposite.
     #[must_use]
     pub fn contact_friction(&self) -> Vec<V3> {
         self.last
@@ -3197,7 +3187,7 @@ impl Solver {
     }
 
     /// Each contact's drawn point at the last committed pose (m, world;
-    /// rung Y.4, the owner's ruling 3 (a)): a's surface point nearest b on a
+    /// 1.15.0): a's surface point nearest b on a
     /// face, the wall point in a bore ([`involve_geom::contact::Gap::p`]).
     #[must_use]
     pub fn contact_point(&self) -> Vec<V3> {
@@ -3205,7 +3195,7 @@ impl Solver {
     }
 
     /// Each inner node's material coordinate's change over the last
-    /// committed step (m, `sidx`'s order; rung AB.5): zero before the
+    /// committed step (m, `sidx`'s order; 1.18.0): zero before the
     /// first step.  The `route_slip` event's input
     /// ([`crate::run::route_slips`]).
     #[must_use]
@@ -3213,20 +3203,20 @@ impl Solver {
         &self.ds
     }
 
-    /// Each contact's gap at the last committed pose (m; rung Y.3), as its
+    /// Each contact's gap at the last committed pose (m; 1.15.0), as its
     /// column reads it ([`ContactEval::column`]).
     #[must_use]
     pub fn contact_gap(&self) -> Vec<f64> {
         self.last.ck.iter().map(|c| c.column).collect()
     }
 
-    /// Each contact at the last committed pose (rung Y.3).
+    /// Each contact at the last committed pose (1.15.0).
     #[must_use]
     pub fn contacts_at(&self) -> &[ContactEval] {
         &self.last.ck
     }
 
-    /// Hands a discarded evaluation's cables to the store (rung AL.8,
+    /// Hands a discarded evaluation's cables to the store (1.26.0,
     /// `Store`): its routes and its segments, each kept only where the
     /// store's slot is empty (at most one evaluation's), the rest dropped
     /// with it.  Called where an evaluation is never read again: the
@@ -3242,14 +3232,14 @@ impl Solver {
         }
     }
 
-    /// Frees the storage the evaluations reuse (rung AL.8, `Store`), for
+    /// Frees the storage the evaluations reuse (1.26.0, `Store`), for
     /// a caller that takes no more steps; a step after it allocates afresh
     /// and fills the store again, its bits the same either way.
     pub fn release_store(&mut self) {
         self.store = Store::default();
     }
 
-    /// Everything at the end of a step (`_evaluate`): tensions, forces,
+    /// Everything at the end of a step: tensions, forces,
     /// and their derivatives over (q, s).  `geo` reuses an evaluation's
     /// route (the lay's); `first` is the lay's own (no strain rate).
     #[expect(
@@ -3291,12 +3281,12 @@ impl Solver {
         let mut segs = Vec::with_capacity(md.cables.len());
         let mut u = 0.0;
         let mut f3 = vec![[0.0; 3]; md.bodies.len()];
-        // per-cable work rows, kept in the solver's store and refilled per cable (rung R.8: the
-        // allocator was a fifth of r4's run, then made once an evaluation; rung AL.8: kept
+        // per-cable work rows, kept in the solver's store and refilled per cable (0.2.0: the
+        // allocator was a fifth of r4's run, then made once an evaluation; 1.26.0: kept
         // across evaluations); each is written in full before it is read
         let st = &mut self.store;
         let (lam_, kk, gh, el) = (&mut st.lam_, &mut st.kk, &mut st.gh, &mut st.el);
-        // a discarded evaluation's segments, whose Vecs this one refills (rung AL.8, `Store`)
+        // a discarded evaluation's segments, whose Vecs this one refills (1.26.0, `Store`)
         let mut spare = std::mem::take(&mut st.segs).into_iter();
         for (ci, (c, gc)) in md.cables.iter().zip(&geo).enumerate() {
             let (k, ea, beta) = (c.k, c.ea, c.beta);
@@ -3326,10 +3316,10 @@ impl Solver {
             empty_for(&mut eps, ell.len());
             eps.extend(ell.iter().zip(&l0).map(|(l, l0)| l / l0 - 1.0));
             // The damping's strain rate is the cord's own: the rate of its stretch past its rest
-            // length, max(eps, 0) (rung S.2, 1.3.0's item 1).  A slack segment's eps < 0 is
+            // length, max(eps, 0) (1.3.0).  A slack segment's eps < 0 is
             // its route shorter than its cord, not a strain, so a segment coming taut in the step
             // has its rate from zero, (eps - max(eps_prev, 0)) / h, and its tension EA eps (1 +
-            // beta / h) is zero at eps = 0 as it comes taut.  Before S.2 the rate was read from
+            // beta / h) is zero at eps = 0 as it comes taut.  Before 1.3.0 the rate was read from
             // the slack eps_prev too, so a segment just taut carried EA beta (0 - eps_prev) / h at
             // eps = 0+ and nothing at eps = 0-: a jump in P across the step's own unknowns.  A
             // node between that segment and a slack one then had no root (its sliding row's P
@@ -3352,7 +3342,7 @@ impl Solver {
             refill(&mut d, k);
             refill(lam_, k);
             refill(kk, k);
-            // the rescue's third pass (rung G.3b) smooths an undamped segment's law at its slack
+            // the rescue's third pass (1.7.1) smooths an undamped segment's law at its slack
             // corner, P = EA max(eps, 0) by mu in N (`smooth_max`); a damped one's is exact
             let mu = if beta == 0.0 { self.smooth } else { 0.0 };
             for j in 0..k {
@@ -3371,8 +3361,8 @@ impl Solver {
                 // the elastic part wherever the cord is stretched, the damping part the rest of P: a
                 // stretched cord relaxing faster than its damping lets it pull (eps > 0, eps + beta
                 // eps' <= 0) carries nothing - the damper takes its elastic part (D = -EA eps), and
-                // the energy it held is booked as the damping's (rung T.1: without this the energy a
-                // cord held when it went slack vanished from the accounts, 7.4e-6 J at one slack)
+                // the energy it held is booked as the damping's (without this the energy a cord
+                // held when it went slack vanished from the accounts, 7.4e-6 J at one slack)
                 let pel = if eps[j] > 0.0 { ea * eps[j] } else { 0.0 };
                 d[j] = p[j] - pel;
                 n[j] = pel * (1.0 + eps[j] / 2.0) + d[j] * (1.0 + eps[j]);
@@ -3395,7 +3385,7 @@ impl Solver {
                     dpdq[j * nq + a] = kk[j] * gh[j * nq + a];
                 }
             }
-            // dP_j / ds_i: L0_j = s_(j+1) - s_j; a closed cord's (rung AB.4) every segment has
+            // dP_j / ds_i: L0_j = s_(j+1) - s_j; a closed cord's (1.18.0) every segment has
             // both its nodes' unknowns, segment n - 1's L0 = s_0 + L - s_(n-1)
             // (`route::rest_length_ds_closed`: +1 at its end node, -1 at its start)
             refill(&mut dpds, k * ns);
@@ -3421,9 +3411,9 @@ impl Solver {
             // The cord wound on a drum is stretched too (frozen at eps_w, the strain it was laid
             // at): its elastic energy EA L0w eps_w^2 / 2 leaves with it as the drum pays out, so the
             // force conjugate to a drum segment's rest length is N + EA eps_w^2 / 2.  Without it the
-            // drum's torque came out T r (1 - eps / 2) instead of the tension's moment T r (rung
-            // T.1's first drum run: 7.4e-4 low at eps 1.5e-3).  A node's force (on s_k, the wound
-            // length unchanged) does not carry it.
+            // drum's torque came out T r (1 - eps / 2) instead of the tension's moment T r (the
+            // first engine's first drum run: 7.4e-4 low at eps 1.5e-3).  A node's force (on s_k,
+            // the wound length unchanged) does not carry it.
             let nq_ = &mut st.nq_;
             copy_into(nq_, &n);
             for dt in &gc.drums {
@@ -3440,14 +3430,14 @@ impl Solver {
                 }
                 qc[a] += -s_p + s_n;
             }
-            // A twisted segment (rung J.3) enters as every segment does, its row of G the helix's
+            // A twisted segment (1.9.0) enters as every segment does, its row of G the helix's
             // dP/dq, and its geometric term T d2P/dq2 is left out of the Jacobian as a span's is:
             // measured on the four twisted ladder cases at h, h/2 and h/4, the term cut Newton's
-            // iterations by 0.33 % at h and removed no halving (the rung's rule kept it at 5 % or
-            // a halving; its record has the table).
+            // iterations by 0.33 % at h and removed no halving (the rule was to keep it at 5 %
+            // or a halving).
             // Kqq -= Gh^T (kk Gh); Kqs -= Gh^T dP/ds: each element's product summed over the
-            // segments in order, then subtracted (rung C.2, `linalg::sub_tn_product`; from R.6 to
-            // C.2 OpenBLAS's dgemm as NumPy's matmul made it)
+            // segments in order, then subtracted (1.4.0, `linalg::sub_tn_product`; from 0.2.0 to
+            // 1.4.0 OpenBLAS's dgemm, as the first engine's matrix product made it)
             sub_tn_product(
                 &mut kqq,
                 k,
@@ -3458,7 +3448,7 @@ impl Solver {
                 |j, b| kk[j] * gh[j * nq + b],
             );
             // dPds is zero outside the cable's own nodes' columns (sidx, a contiguous range): with
-            // Gh finite, only those columns change (rung R.8, a sixth of the product on mk2); a
+            // Gh finite, only those columns change (0.2.0, a sixth of the product on mk2); a
             // non-finite Gh takes the whole product, NaN for NaN
             let cols = c.sidx.first().map_or(0..0, |&s0| s0..s0 + c.sidx.len());
             debug_assert!(c.sidx.iter().enumerate().all(|(t, &i)| i == cols.start + t));
@@ -3476,8 +3466,9 @@ impl Solver {
                 |j, a| gh[j * nq + a],
                 |j, i| dpds[j * ns + i],
             );
-            // float(np.sum(np.where(eps > 0, EA L0 eps^2 / 2, 0))): NumPy's pairwise sum (rung R.6;
-            // a plain running sum differs in the last bit from eight segments on)
+            // the sum over taut segments of EA L0 eps^2 / 2, a pairwise sum as the format's
+            // first writer summed it (0.2.0; a plain running sum differs in the last bit from
+            // eight segments on)
             el.clear();
             el.extend((0..k).map(|j| {
                 if eps[j] > 0.0 {
@@ -3488,13 +3479,13 @@ impl Solver {
             }));
             u += pairwise_sum(el);
             // each span's force on its bodies along its direction, a twisted segment's along its
-            // axis (rung J.3: `CableGeometry::pull`, the span's own u for every other)
+            // axis (1.9.0: `CableGeometry::pull`, the span's own u for every other)
             for sp in &gc.spans {
                 let w = gc.pull(sp);
                 f3[sp.body_a] = add(f3[sp.body_a], scale(p[sp.j], w));
                 f3[sp.body_b] = sub(f3[sp.body_b], scale(p[sp.j], w));
             }
-            // a sleeve's runner block in the cords' force (rung K.3): Q = -sum T_j dP_j/dq, so
+            // a sleeve's runner block in the cords' force (1.10.0): Q = -sum T_j dP_j/dq, so
             // dQ/d(rz) = -sum (kk_j dP_j/d(rz) dP_j/dq + T_j d(dP_j/dq)/d(rz)), dP/dq = c dS/dq + d
             // dphi/dq with dS/dq and dphi/dq free of the runner block (every hinge about u), so
             // the second term is T (dc dS/dq + dd dphi/dq), dc and dd c's and d's change
@@ -3533,7 +3524,7 @@ impl Solver {
                 kk: kk_,
             });
         }
-        // The springs (rung E.2, 1.6.0): P = k (L - L0) + c (L - L_c) / h along the line between
+        // The springs (1.6.0): P = k (L - L0) + c (L - L_c) / h along the line between
         // their ends, L_c the committed length, so the damper's rate is the length's change over
         // the step, as a cord's strain rate is (none at the lay's evaluation), and its work a step
         // c dL^2 / h is never negative (`commit` books it).  Q = -P G, G = dL/dq = dir . (the
@@ -3591,18 +3582,18 @@ impl Solver {
                 });
             }
         }
-        // The force laws (rung AD.3, 1.20.0's item 1; AD.0-derive's section 3): each a force P
+        // The force laws (1.20.0): each a force P
         // along the line between its two points, the spring's kernel unchanged (its ends, dir, G,
         // `qc -= P G`, `kqq -= kk G G^T`, f3), only P(L, L_dot), kk = dP/dL + (dP/dL_dot) / h and
         // the booking its kind's:
-        // - a magnet pulls F(L) (the gap g = L, ruling 4 (a)), kk = dF/dg <= 0 (the step's first
+        // - a magnet pulls F(L) (the gap g = L), kk = dF/dg <= 0 (the step's first
         //   negative stiffness: the inertia's m / h^2 outweighs it at any step the scenes take),
-        //   its potential U(L) in `u` (`elastic`, ruling 5 (a)), dU/dL = F so the record holds it
+        //   its potential U(L) in `u` (`elastic`), dU/dL = F so the record holds it
         //   as a state function; no damper;
         // - a damper pulls c (L - L_c) / h, kk = c / h (none on the lay's evaluation, as the
         //   spring's damper), nothing in `u`, its work c dL^2 / h booked in `commit` as the
         //   spring's damper's;
-        // - a bumper (rung AD.4, AD.0-derive's section 3.3) is the spring's law gated on
+        // - a bumper (1.20.0) is the spring's law gated on
         //   compression and clamped so it never pulls ([`bumper_law`]): its elastic k min(0, L -
         //   L0)^2 / 2 in `u` (convex and C1, so the walk holds it as a cord's), its damping share
         //   P - k (L - L0) booked in `commit`.  The step that strikes it (L_c >= L0 > L) is
@@ -3679,7 +3670,7 @@ impl Solver {
                 });
             }
         }
-        // The joint springs (rung X.4, 1.14.0's item 2; `model::JointSpring`): the point spring's
+        // The joint springs (1.14.0; `model::JointSpring`): the point spring's
         // law on a body's own coordinate, M = k (q - q0) + c dq/dt, its rate the coordinate's
         // change over the step as the point spring's length's is (none at the lay's evaluation),
         // so its generalised force -M on that coordinate alone (G = e_dof) and its stiffness at
@@ -3703,8 +3694,8 @@ impl Solver {
             u += js.k * x * x / 2.0;
             jsprings.push(JointSpringEval { q, m, damp, kk });
         }
-        // a ball's viscous damping on its turn relative to its parent (rung AC.4; Q.7's proposal
-        // for the conical pendulum, MuJoCo's joint `damping` on a ball): -c w on its three
+        // a ball's viscous damping on its turn relative to its parent (1.19.0, for the conical
+        // pendulum; MuJoCo's joint `damping` on a ball): -c w on its three
         // coordinates, its rate that angular velocity along its parent's carried axes (which are
         // orthonormal, so the torque's column k is -c w_k), and -c on dQ/dv's diagonal.  None on
         // any other kind: `Model::new` puts a damping on a ball's turn alone
@@ -3738,16 +3729,16 @@ impl Solver {
         let mut nf = zeros(nfr);
         let mut dnf = zeros(nfr * (nq + ns));
         let mut dnfv = zeros(nfr);
-        // the screw rows a contact pushes (rung AM.10): their push is `system`'s, at the step's
+        // the screw rows a contact pushes (1.27.0): their push is `system`'s, at the step's
         // own normal forces
         let mut tpush = Vec::new();
         for (i, fr) in md.fric.iter().enumerate() {
             let b = &md.bodies[fr.body];
-            // its coordinate: a body of one's `dof`, a joint of more than one's own (rung AC.6)
+            // its coordinate: a body of one's `dof`, a joint of more than one's own (1.19.0)
             let bdof = fr.col(b);
             jf[i * nq + bdof] = 1.0;
             // a parent with a coordinate is a slide on the world: a hinge on the world named as
-            // one is refused by the model (rung S.3, 1.3.0's item 5), so the 0 below is not
+            // one is refused by the model (1.3.0), so the 0 below is not
             // met
             if let Some(pi) = fr.parent {
                 let p = &md.bodies[pi];
@@ -3761,17 +3752,17 @@ impl Solver {
             }
             nf[i] = fr.drag;
             if let Some(th) = &fr.thread {
-                // A screw's thread (rung X.3, 1.14.0's item 1; `model::Thread`): the bound
+                // A screw's thread (1.14.0; `model::Thread`): the bound
                 // mu_eff |N| / sin(lambda) on the slide's row, N the thread's normal force in the
-                // step itself (the owner's ruling 3 (a): the acceleration (v1 - v0) / h, the axial
+                // step itself (the acceleration (v1 - v0) / h, the axial
                 // force F_z of the cords, weight and loads, and the generalised force Q = qc + qe
                 // + qm on the travel, all at the step's end).  As the slide's normal force leaves
                 // out a stop's force, N leaves out the stops', couplings' and loops' multipliers
-                // and the friction rows' own forces (X.0's question d).
+                // and the friction rows' own forces (1.14.0).
                 let ax = b.frame.axis;
                 let ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
-                // a joint spring on the screw (rung X.4) pushes along its axis, -M: an axial
-                // force, so it enters N through F_z as well as through Q (X.0-derive section e:
+                // a joint spring on the screw (1.14.0) pushes along its axis, -M: an axial
+                // force, so it enters N through F_z as well as through Q (derived in 1.14.0:
                 // M cos(lambda) in N in all)
                 let mut fz = dot(ftot, ax);
                 for (js, je) in md.joint_springs.iter().zip(&jsprings) {
@@ -3780,16 +3771,16 @@ impl Solver {
                     }
                 }
                 let mut qd = qc[bdof] + qe[bdof] + qm[bdof];
-                // a contact's push on the screw (rung AJ.11, GitHub #27: a ram's load on the tip,
+                // a contact's push on the screw (1.23.1, GitHub #27: a ram's load on the tip,
                 // which 1.23.0 left out and the thread ran back under) enters F_z along the axis
                 // and Q on the travel, as a bumper's force enters both through f3 and qc.  Since
-                // rung AM.10 (GitHub #35, triage 0040) it is the step's own normal force, with a
+                // 1.27.0 (GitHub #35, triage 0040) it is the step's own normal force, with a
                 // column on each contact's multiplier, which `system` adds where it has them
                 // (`ThreadPush`): N here is the rest, and `system` puts the push in N, the bound
                 // and its columns.  1.23.1 read the push of the step before (`contact_push`), and
                 // a 50 kg ram on a screw of 2.4 kg on its travel cycled that lag
                 let mut pushed = md.contacts.iter().any(|c| c.a == fr.body || c.b == fr.body);
-                // the floor's last try (rung AM.10, attempt 3, `Solver::lag_push`): the push of
+                // the floor's last try (1.27.0, `Solver::lag_push`): the push of
                 // the last committed step, 1.26.0's, no column
                 if pushed && self.push_from == PushFrom::LastStep {
                     pushed = false;
@@ -3819,7 +3810,7 @@ impl Solver {
                         cols: Vec::new(),
                     });
                 }
-                // The bound's derivative (rung E.1's lesson; X.0-derive section d.6): dB = per
+                // The bound's derivative (derived in 1.14.0, as 1.6.0 taught): dB = per
                 // sign(N) dN, dN = (inertia / h + sin tan dqv) dv1 directly (`dnfv`), and through
                 // q1 and s1 sin tan dQ - dF_z / cos, dQ the step's own kqq and kqs rows, dF_z the
                 // cords' and springs' tensions along the axis (their directions' turn left out,
@@ -3857,7 +3848,7 @@ impl Solver {
                             }
                         }
                     }
-                    // and a force law's as a spring's (rung AD.3)
+                    // and a force law's as a spring's (1.20.0)
                     for ((a, b), se) in pair_ends_of(md).zip(springs.iter().chain(&forces)) {
                         let mut cc = 0.0;
                         if a == fr.body {
@@ -3873,7 +3864,7 @@ impl Solver {
                             dnf[i * w + a] += cc * se.kk * se.g[a];
                         }
                     }
-                    // a joint spring on the screw (rung X.4): dF_z = -(k + c / h) dq on its own
+                    // a joint spring on the screw (1.14.0): dF_z = -(k + c / h) dq on its own
                     // coordinate
                     for (js, je) in md.joint_springs.iter().zip(&jsprings) {
                         if js.axial && js.body == fr.body {
@@ -3882,15 +3873,15 @@ impl Solver {
                     }
                 }
             } else if fr.reacts {
-                // A joint whose mu reads its reaction (rung AA.4, 1.17.0: a joint in a chain, a
+                // A joint whose mu reads its reaction (1.17.0: a joint in a chain, a
                 // hinge on the world at a pin radius): the bound's normal force is the joint's
-                // reaction of the last accepted step, as THRUST_LAG's pull is (the owner's ruling
-                // 2 (a): its lag of one step is first order, AA.0's section 5), no `dnf` column
+                // reaction of the last accepted step, as THRUST_LAG's pull is (its lag of one
+                // step is first order), no `dnf` column
                 // with it.  A hinge's radial load at its pin radius and its thrust along its axis
                 // at its bearing's radius; a slide's load across its axis.
                 // (`pin_normal` is empty only in the lay's own evaluation, before the lay's statics
                 // set it, whose friction forces are given, not solved)
-                // A universal's second axis reads its own load (rung AC.6, `pin_normal_b`); a
+                // A universal's second axis reads its own load (1.19.0, `pin_normal_b`); a
                 // ball's load is all radial (`pin_loads`), its row a hinge's with no radius
                 let [radial, axial] = if fr.coord == Some(1) && b.frame.joint == Joint::Universal {
                     self.pin_normal_b.get(fr.body).copied().unwrap_or([0.0; 2])
@@ -3910,7 +3901,7 @@ impl Solver {
                     continue;
                 }
                 let mut ftot = self.add_loads(fr.body, add(f3[fr.body], scale(b.mass, md.g)), t1);
-                // a contact's push on the body (rung AJ.11, GitHub #27): its normal of the last
+                // a contact's push on the body (1.23.1, GitHub #27): its normal of the last
                 // committed step, the part across the axis in the normal force (a presser foot or
                 // a latch pressing the slide, which 1.23.0 left out), no column in `dnf` below:
                 // `e` turns with it, its size does not move with the step's unknowns
@@ -3921,7 +3912,7 @@ impl Solver {
                 let fp = sub(ftot, scale(ax, b.frame.axis));
                 let fpn = norm(fp);
                 nf[i] += fr.mu * fpn;
-                // The bound's derivative (rung E.1, goal-v1.6.0's item 1: the damped catch's
+                // The bound's derivative (1.6.0, for the damped catch's
                 // stick/slip stall).  f_perp's cord part is the sum over the spans on this body of
                 // +-P_j u (the span's direction), so d|f_perp| = e . sum +-u dP_j, e = f_perp /
                 // |f_perp| (u's own turn left out, as the cords' geometric stiffness is everywhere
@@ -3930,7 +3921,7 @@ impl Solver {
                 // pulling 25 degrees across its slide moved the bound by mu sin(25 deg) EA (h +
                 // damping) / L0 per m/s of stretch rate (the unit test below derives it for its
                 // own scene), ff trailed it an iterate behind, the line search took 1e-3 steps, and the
-                // step failed at every halving down to 9.6e-8 s (C.4b's finding).
+                // step failed at every halving down to 9.6e-8 s (found in 1.4.0).
                 if fpn > 0.0 {
                     let e = scale(1.0 / fpn, fp);
                     let w = nq + ns;
@@ -3955,9 +3946,9 @@ impl Solver {
                             }
                         }
                     }
-                    // a spring on the body (rung E.2): its force P dir on its first end and -P dir
+                    // a spring on the body (1.6.0): its force P dir on its first end and -P dir
                     // on its second, dP/dq = kk G, and no material coordinate in it; a force law
-                    // the same (rung AD.3)
+                    // the same (1.20.0)
                     for ((a, b), se) in pair_ends_of(md).zip(springs.iter().chain(&forces)) {
                         let mut c = 0.0;
                         if a == fr.body {
@@ -3991,7 +3982,7 @@ impl Solver {
             s += sf;
             qtot[a] = s;
         }
-        // each runner's forces (rung K.3), the energy record's (`commit`): none without one
+        // each runner's forces (1.10.0), the energy record's (`commit`): none without one
         let runner_f = md
             .runners
             .iter()
@@ -4057,10 +4048,10 @@ impl Solver {
     }
 
     /// The residual R and Jacobian J (row-major) of a step's unknowns x =
-    /// (`v_free`, s, lam, f) (`_system`); every row in N (or N m).
+    /// (`v_free`, s, lam, f); every row in N (or N m).
     #[expect(
         clippy::needless_range_loop,
-        reason = "the index addresses several parallel arrays, as the Python it ports does"
+        reason = "the index addresses several parallel arrays at once"
     )]
     #[expect(
         clippy::similar_names,
@@ -4092,7 +4083,7 @@ impl Solver {
         for (a, &i) in ctx.presi.iter().enumerate() {
             q1[i] = ctx.qp[a];
         }
-        // a ball's and a free body's turn (rung AC.4; AC.0-derive section 5): its rotation
+        // a ball's and a free body's turn (1.19.0): its rotation
         // vector stepped by the left product `exp(h w1) exp(phi0)`, its rate the angular
         // velocity; never prescribed (the reader refuses a drive on either).  `turned` holds each
         // one's start and `J_l(h w1)` for the momentum rows' columns
@@ -4117,24 +4108,24 @@ impl Solver {
         let s1 = &x[nf..nf + ns];
         let lam = &x[nf + ns..nf + ns + nst];
         let ff = &x[nf + ns + nst..nf + ns + nst + nfr];
-        // the runner block (rung K.3): empty without a runner; then the coupling block (rung
-        // U.3), empty without a coupling
+        // the runner block (1.10.0): empty without a runner; then the coupling block
+        // (1.12.0), empty without a coupling
         let rb = nf + ns + nst + nfr;
         let nr = self.rz.len();
         let rz1 = &x[rb..rb + nr];
         let cb = rb + nr;
         let nc = self.model.couplings.len();
         let lc = &x[cb..cb + nc];
-        // the loss block (rung U.4): one unknown a lossy coupling, empty where every mesh is ideal
+        // the loss block (1.12.0): one unknown a lossy coupling, empty where every mesh is ideal
         let lb = cb + nc;
         let nl = self.model.lossy.len();
         let fl = &x[lb..lb + nl];
-        // the loop block (rung W.3): a pin's two multipliers, a slot's one, empty without either;
-        // then the contact block (rung Y.3), one normal force a contact, empty without one, and
-        // after every normal force each contact's two friction forces (rung Y.4)
+        // the loop block (1.13.0): a pin's two multipliers, a slot's one, empty without either;
+        // then the contact block (1.15.0), one normal force a contact, empty without one, and
+        // after every normal force each contact's two friction forces
         let pb = lb + nl;
         let nk = self.model.contacts.len();
-        // the law block (rung Z.3), last: two multipliers a law, then (rung Z.4) after every
+        // the law block (1.16.0), last: two multipliers a law, then after every
         // law's pair each law's friction force; empty without a law
         let nlaw = self.model.laws.len();
         let nw = 3 * nlaw;
@@ -4147,9 +4138,9 @@ impl Solver {
         let ll = &x[wb..wb + 2 * nlaw];
         let lf = &x[wb + 2 * nlaw..];
         let mut ev = self.evaluate(&q1, &v1, s1, lam, ff, rz1, h, ctx.t1, None, false)?;
-        // the couplings' force J^T lc (rung U.3): lc on b's coordinate, -rho lc on a's, in Q
+        // the couplings' force J^T lc (1.12.0): lc on b's coordinate, -rho lc on a's, in Q
         // wherever Q is read (a free coordinate's momentum row, the chain's Kane rows, a given
-        // coordinate's drive force in `commit`); each loss's force on its coordinate (rung U.4)
+        // coordinate's drive force in `commit`); each loss's force on its coordinate
         if nc > 0 {
             for (c, &l) in self.model.couplings.iter().zip(lc) {
                 ev.qtot[c.b] += l;
@@ -4164,7 +4155,7 @@ impl Solver {
             ev.fl = fl.to_vec();
             ev.x = x.to_vec();
         }
-        // the loops' rows at q1 and their force J^T lp in Q, as the couplings' (rung W.3,
+        // the loops' rows at q1 and their force J^T lp in Q, as the couplings' (1.13.0,
         // `crate::loops`): every reader of Q takes the loop's force
         let (phi, jp) = if np > 0 {
             let (phi, jp) = crate::loops::rows(&self.model.loops, &self.model.tree, &ev.joints, nq);
@@ -4178,8 +4169,8 @@ impl Solver {
         } else {
             (Vec::new(), Vec::new())
         };
-        // the contacts at q1 and their force J^T lk in Q, as the loops' (rung Y.3): each found
-        // afresh at every evaluation (Y.0 section 7), the behind flag the step start's
+        // the contacts at q1 and their force J^T lk in Q, as the loops' (1.15.0): each found
+        // afresh at every evaluation, the behind flag the step start's
         if nk > 0 {
             let mut ck = self.contact_evals(&ev.joints);
             self.open_by_flag(&mut ck);
@@ -4188,7 +4179,7 @@ impl Solver {
                     ev.qtot[i] += c.j[i] * l;
                 }
             }
-            // each contact's friction J_t^T fk (rung Y.4), the frame's turn with q in the force
+            // each contact's friction J_t^T fk (1.15.0), the frame's turn with q in the force
             for (c, f) in ck.iter().zip(fk.chunks(2)) {
                 for (jt, &fj) in c.jt.iter().zip(f) {
                     for i in 0..nq {
@@ -4200,12 +4191,12 @@ impl Solver {
             ev.lk = lk.to_vec();
             ev.fk = fk.to_vec();
             // the contacts' push in each pushed thread's bound, at the step's own normal forces
-            // (rung AM.10, `ThreadPush`), before the determined rule and the rows read the bound
+            // (1.27.0, `ThreadPush`), before the determined rule and the rows read the bound
             if !ev.tpush.is_empty() {
                 self.push_threads(&mut ev, lk);
             }
         }
-        // the laws at q1 and their force J^T ll in Q (rung Z.3; Z.0-derive section 3): each row
+        // the laws at q1 and their force J^T ll in Q (1.16.0): each row
         // s l on b's coordinate and -s f'_j l on a's, f'_j its line's slope; a row without a line
         // has no force
         let jw = if nw > 0 {
@@ -4225,7 +4216,7 @@ impl Solver {
                 }
             }
             ev.ll = ll.to_vec();
-            // each law's friction J_t^T lf (rung Z.4; Z.0's section 4.3), on its two coordinates,
+            // each law's friction J_t^T lf (1.16.0), on its two coordinates,
             // and the force's turn with q (the tangent's, through f'' and e and u) in kqq, so the
             // momentum rows' columns carry it, as the law's own f'' term
             let gams = self.law_gams(h, &ctx.free);
@@ -4246,7 +4237,7 @@ impl Solver {
         } else {
             Vec::new()
         };
-        // the active set, for the rescue's search (rung G.3)
+        // the active set, for the rescue's search (1.7.1)
         let rescue = self.rescue != Rescue::Off;
         let hold = matches!(self.rescue, Rescue::Off | Rescue::Hold);
         let mu = self.smooth;
@@ -4254,7 +4245,7 @@ impl Solver {
         let n = x.len();
         let mut r = zeros(n);
         let mut jm = zeros(n * n);
-        // the chain's inertia (rung M.4b): its inertial forces and its mass matrix at q1
+        // the chain's inertia (1.2.0): its inertial forces and its mass matrix at q1
         let mass = if self.model.tree.has_chains() {
             let (inertial, mass) = self.chain_inertia(&ev.joints, &v1, ctx);
             ev.inertial = inertial;
@@ -4263,9 +4254,9 @@ impl Solver {
             Vec::new()
         };
         let m = &self.model.m;
-        // each stop's, contact's and loop row's own gam (rung AI.6)
+        // each stop's, contact's and loop row's own gam (1.24.0)
         let (stop_gam, contact_gam, loop_gam) = self.geometric_gams(&ev, h, free);
-        // the friction rows whose rates the other active rows fix (rung AI.7, `determined`)
+        // the friction rows whose rates the other active rows fix (1.24.0, `determined`)
         let det = self.determined(&ev, ctx, &jp, &jw);
         ev.law_cycle.clone_from(&det.law_cycle);
         let coupled = &self.model.coupled;
@@ -4307,7 +4298,7 @@ impl Solver {
             }
             r[a] = m[i] * (v1[i] - self.v[i]) / h - ev.qtot[i];
             for (b, &k) in free.iter().enumerate() {
-                // d(-Q)/dv = -h dQ/dq (through a turn's J_l, rung AC.4)
+                // d(-Q)/dv = -h dQ/dq (through a turn's J_l, 1.19.0)
                 let kv = -h * turn_col(&ev.kqq[i * nq..(i + 1) * nq], k, &turned);
                 jm[a * n + b] = if a == b {
                     m[i] / h + kv - ev.dqv[i]
@@ -4340,13 +4331,13 @@ impl Solver {
         }
         // node rows (capstan stick / slide), scaled by 1 / gamma into N
         let cd = NODE_DRAG / h;
-        // the pressure that bears on a node (rung K.4, item 3): none without a bears_on
+        // the pressure that bears on a node (1.10.0): none without a bears_on
         let ext = if self.model.bears.is_empty() {
             Vec::new()
         } else {
             self.bearing(&ev, nr)
         };
-        // a node row's two work rows, made once and cleared per node (rung R.8: they were two
+        // a node row's two work rows, made once and cleared per node (0.2.0: they were two
         // allocations per node per evaluation, a tenth of mk2's step)
         let mut drow = zeros(ns);
         let mut dq = zeros(nq);
@@ -4361,9 +4352,9 @@ impl Solver {
                 let ds = s1[i] - self.s[i];
                 // the node's drag (NODE_DRAG) on its slide rate: a sliding node holds P[sa] - e P[sb]
                 // = drag (ds > 0) or P[sb] - e P[sa] = -drag (ds < 0), sa and sb the segments before
-                // and after it ([`Cable::inner_nodes`]: k - 1 and k on an open cord; rung AB.4)
+                // and after it ([`Cable::inner_nodes`]: k - 1 and k on an open cord; 1.18.0)
                 let (pa, pb) = (sg.p[sa], sg.p[sb]);
-                // a node a sleeve's pressure bears on (rung K.4, K.0 §7.3) holds while T_high <= e
+                // a node a sleeve's pressure bears on (1.10.0) holds while T_high <= e
                 // T_low + mu N, mu its own: each side's demand less mu N
                 let bear = ext.iter().find(|x| x.0 == ci && x.1 == k);
                 let (a, b) = match bear {
@@ -4373,14 +4364,14 @@ impl Solver {
                     }
                     None => (pa - e * pb - cd * ds, pb - e * pa + cd * ds),
                 };
-                // a node holds where both its segments carry nothing and one is slack (rung S.2,
-                // `hold_row`); not in the rescue (rung G.3), whose node rows are the capstan law's
+                // a node holds where both its segments carry nothing and one is slack (1.3.0,
+                // `hold_row`); not in the rescue (1.7.1), whose node rows are the capstan law's
                 // everywhere, continuous where a segment crosses slack with the cord still running.
-                // A sleeve's runner holds its material coordinate in every pass (rung K.3: a
-                // material point of the sleeve, ruling (d); its rows are the runner block's), and
-                // so does a toothed wrap (rung AB.4, ruling 3 (a): a timing belt's tooth in its
+                // A sleeve's runner holds its material coordinate in every pass (1.10.0: a
+                // material point of the sleeve; its rows are the runner block's), and
+                // so does a toothed wrap (1.18.0: a timing belt's tooth in its
                 // pulley's groove, the cord a material point of the pulley, whatever the tensions
-                // either side; no tooth skips, out of the batch)
+                // either side; no tooth skips, which 1.18.0 left out)
                 if c.sleeve.is_some() || c.teeth[k] || (hold && hold_row(c, sg, sa, sb)) {
                     r[row] = ds / gam;
                     jm[row * n + nf + i] = 1.0 / gam;
@@ -4392,7 +4383,7 @@ impl Solver {
                     sig.push(u8::from(a1) + 2 * u8::from(a2));
                 }
                 // each corner's max(0, .) and its slope, smoothed by mu (in N, so by gam mu in the
-                // row's length) in the rescue's third pass (rung G.3b), exact everywhere else
+                // row's length) in the rescue's third pass (1.7.1), exact everywhere else
                 let (m1, w1) = smooth_max(ds + gam * a, gam * mu);
                 let (m2, w2) = smooth_max(-ds + gam * b, gam * mu);
                 r[row] = (ds - m1 + m2) / gam;
@@ -4416,7 +4407,8 @@ impl Solver {
                 // The columns that can change: the cable's own nodes' (its dPds rows are zero elsewhere,
                 // so there every term below is +0.0 and the row keeps J's +0.0) - provided gam is
                 // positive and finite and e finite, which a stretched cord's are; otherwise every column,
-                // as written (rung R.8: this was ns columns a node, the cable's K - 1 now; the same bits)
+                // as written (0.2.0: this was ns columns a node, the cable's K - 1 now; the same
+                // bits)
                 let cols = if gam.is_finite() && gam > 0.0 && e.is_finite() {
                     let s0 = c.sidx[0];
                     s0..s0 + c.sidx.len()
@@ -4448,7 +4440,7 @@ impl Solver {
                 for (a_, &fi) in free.iter().enumerate() {
                     jm[row * n + a_] = h * dq[fi] / gam;
                 }
-                // the bound's own derivative (rung K.4; E.1's lesson): a and b each less mu N, so
+                // the bound's own derivative (1.10.0, as since 1.6.0): a and b each less mu N, so
                 // d r = mu (w1 - w2) dN over every unknown N reads, the bearer's cord's included
                 if let Some((_, _, _, gn)) = bear {
                     let cm = c.mu[k] * (w1 - w2);
@@ -4473,7 +4465,7 @@ impl Solver {
         // roundoff gap, g_ref)
         for i in 0..nst {
             let row = nf + ns + i;
-            // the stop's own gam (rung AI.6): over the free coordinates its gap moves
+            // the stop's own gam (1.24.0): over the free coordinates its gap moves
             let gam = stop_gam[i];
             let engaged = ev.g[i] - ctx.gref[i] < gam * lam[i];
             if rescue {
@@ -4494,8 +4486,8 @@ impl Solver {
             let row = nf + ns + nst + i;
             let fr = &self.model.fric[i];
             let b = &self.model.bodies[fr.body];
-            // a joint of more than one coordinate's row: its coordinate's own scale (rung AC.6,
-            // `Model::m`, AC.4's), where a body of one's is its `gmass`
+            // a joint of more than one coordinate's row: its coordinate's own scale (1.19.0,
+            // `Model::m`), where a body of one's is its `gmass`
             let gm = if fr.coord.is_some() {
                 self.model.m[fr.col(b)]
             } else {
@@ -4514,7 +4506,7 @@ impl Solver {
                     1 + u8::from(tr > 0.0)
                 });
             }
-            // the soft mode (rung AI.1, `soft`): r = ff + B phi(v), phi = v / sqrt(v^2 + v_t^2),
+            // the soft mode (1.24.0, `soft`): r = ff + B phi(v), phi = v / sqrt(v^2 + v_t^2),
             // on every row, given and determined ones too (phi(0) = 0 is the held row's zero);
             // columns B phi' J_f on the free rates (the J_f turn left out, as the stick row
             // leaves it), and the bound's own, phi times the slip's (h dnf, dnfv, dnf on s)
@@ -4544,8 +4536,8 @@ impl Solver {
                 continue;
             }
             let given = !free.iter().any(|&fi| ev.jf[i * nq + fi] != 0.0);
-            // a free joint whose rate the other active rows fix (rung AF.6, issue 0009: a
-            // four-bar on a drive, its rocker's drag; rung AI.7, every fixing row: a contact's
+            // a free joint whose rate the other active rows fix (1.21.1, issue 0009: a
+            // four-bar on a drive, its rocker's drag; 1.24.0, every fixing row: a contact's
             // normal, a seated coupling, a law, a stuck row kept before it): its stick would
             // repeat those rows, a singular saddle at rest and at every reversal, so it takes the
             // slip at its rate's sign as a given coordinate's does (`Solver::determined`), and 0
@@ -4563,7 +4555,7 @@ impl Solver {
             {
                 // the joint held (prescribed) at a rate of exactly 0 (a no-back's hold): its
                 // motion is given and still, so its friction does no work and enters no free row -
-                // zero, not undetermined (rung 5.2); a determined row at rest the same (rung AI.7)
+                // zero, not undetermined; a determined row at rest the same (1.24.0)
                 r[row] = ff[i];
                 jm[row * n + row] = 1.0;
             } else if !given && !determined && tr.abs() <= nmax {
@@ -4572,12 +4564,12 @@ impl Solver {
                     jm[row * n + a] = kf * ev.jf[i * nq + fi];
                 }
             } else {
-                // the slip; on a given coordinate moving (rung AF.3, issue 0008, the owner's Q1
-                // (b)) at its given rate's sign, ff = -nmax sign(w): its rate is given, so there is
+                // the slip; on a given coordinate moving (1.21.1, issue 0008) at its given
+                // rate's sign, ff = -nmax sign(w): its rate is given, so there is
                 // no stick to choose, and the drive supplies the friction (`commit`'s drive, m dv/h
                 // - qtot, carries -ff, and the energy's in and slide its work).  On a given row ff
                 // enters qtot on the given columns alone (no free column here), so no free row
-                // moves.  A determined row (rung AF.6: a free coordinate whose rate a pin loop's
+                // moves.  A determined row (1.21.1: a free coordinate whose rate a pin loop's
                 // rows fix) shares this branch, and its ff does enter the free momentum rows: the
                 // pins' reactions carry it, the loop's rows keeping the rates
                 let sgn = if given || determined {
@@ -4587,12 +4579,12 @@ impl Solver {
                 };
                 r[row] = ff[i] - nmax * sgn;
                 jm[row * n + row] = 1.0;
-                // the bound's own derivative (rung E.1, `Eval::dnf`): r = ff - nmax(q1, s1) sign
+                // the bound's own derivative (1.6.0, `Eval::dnf`): r = ff - nmax(q1, s1) sign
                 let w = nq + ns;
                 for (a, &fi) in free.iter().enumerate() {
                     jm[row * n + a] -= sgn * h * ev.dnf[i * w + fi];
                 }
-                // a screw's thread's bound on its own rate directly (rung X.3; zero elsewhere,
+                // a screw's thread's bound on its own rate directly (1.14.0; zero elsewhere,
                 // and skipped there, so no other row's Jacobian moves)
                 let dv = ev.dnfv[i];
                 if dv != 0.0 {
@@ -4604,7 +4596,7 @@ impl Solver {
                 for c in 0..ns {
                     jm[row * n + nf + c] -= sgn * ev.dnf[i * w + nq + c];
                 }
-                // a pushed thread's bound on the contacts' normal forces (rung AM.10)
+                // a pushed thread's bound on the contacts' normal forces (1.27.0)
                 for tp in ev.tpush.iter().filter(|tp| tp.row == i) {
                     for &(k, d) in &tp.cols {
                         jm[row * n + kb + k] -= sgn * d;
@@ -4612,11 +4604,11 @@ impl Solver {
                 }
             }
         }
-        // the runners' rows (rung K.3)
+        // the runners' rows (1.10.0)
         if nr > 0 {
             self.runner_rows(&ev, ctx, rb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
-        // the couplings' rows (rung U.3), then their losses' (rung U.4)
+        // the couplings' rows (1.12.0), then their losses'
         if nc > 0 {
             self.coupling_rows(&ev, ctx, cb, (&mut r, &mut jm), rescue.then_some(&mut sig));
         }
@@ -4629,13 +4621,13 @@ impl Solver {
                 rescue.then_some(&mut sig),
             );
         }
-        // the loops' rows (rung W.3): each the equality phi(q1) / gam, the coupling's at backlash
+        // the loops' rows (1.13.0): each the equality phi(q1) / gam, the coupling's at backlash
         // 0, its columns h J / gam on the free rates (q1 = q0 + h v1); always seated, so no code
         // in the rescue's active set
         if np > 0 {
             for k in 0..np {
                 let row = pb + k;
-                // each loop row's own gam (rung AI.6): over the free coordinates it moves
+                // each loop row's own gam (1.24.0): over the free coordinates it moves
                 let gam = loop_gam[k];
                 r[row] = phi[k] / gam;
                 for (a_, &fi) in free.iter().enumerate() {
@@ -4643,11 +4635,11 @@ impl Solver {
                 }
             }
         }
-        // the contacts' rows (rung Y.3; Y.0 section 3): each the stop's, min(g - g_ref, gam lk) =
+        // the contacts' rows (1.15.0): each the stop's, min(g - g_ref, gam lk) =
         // 0 in N, g_ref the gap the contact held at the step's start where that is within
         // GAP_HOLD; a contact open by its behind flag is lk = 0
         if nk > 0 {
-            // each patch's rows (rung AI.8, `patch`): its members' normal rows its modes
+            // each patch's rows (1.24.0, `patch`): its members' normal rows its modes
             let patch_on: Vec<bool> = self
                 .patches
                 .iter()
@@ -4656,7 +4648,7 @@ impl Solver {
             for (k, c) in ev.ck.iter().enumerate() {
                 let row = kb + k;
                 if self.released.contains(&k) {
-                    // a released member (rung AI.8): open for the step
+                    // a released member (1.24.0): open for the step
                     if rescue {
                         sig.push(0);
                     }
@@ -4670,7 +4662,7 @@ impl Solver {
                     }
                     continue;
                 }
-                // the contact's own gam (rung AI.6): over the free coordinates its gap moves
+                // the contact's own gam (1.24.0): over the free coordinates its gap moves
                 let gam = contact_gam[k];
                 let gref = self.contact_gref(k);
                 let engaged = !c.open && c.gap.g - gref < gam * lk[k];
@@ -4683,7 +4675,7 @@ impl Solver {
                         jm[row * n + a_] = h * c.j[fi] / gam;
                     }
                 } else {
-                    // the open branch at its scale (rung AF.2: the event's tolerance divides by it)
+                    // the open branch at its scale (1.21.1: the event's tolerance divides by it)
                     r[row] = CONTACT_OPEN_SCALE * lk[k];
                     jm[row * n + row] = CONTACT_OPEN_SCALE;
                 }
@@ -4696,7 +4688,7 @@ impl Solver {
                 &mut sig,
             );
         }
-        // the laws' rows (rung Z.3), last
+        // the laws' rows (1.16.0), last
         if nw > 0 {
             self.law_rows(
                 &ev,
@@ -4712,12 +4704,12 @@ impl Solver {
         Ok((r, jm, ev))
     }
 
-    /// The pressure that bears on each node a `bears_on` names (rung K.4,
-    /// goal-v1.10.0's item 3; K.0 §7.3), at the evaluation `ev` (nr runner
+    /// The pressure that bears on each node a `bears_on` names (1.10.0),
+    /// at the evaluation `ev` (nr runner
     /// unknowns): (the node's cable, its node, N, dN over the unknowns), N
     /// the sum of its bearers' pressures on the core, each never negative:
     ///
-    /// - a 1.9.0 twisted segment's whole `N = T r phi^2 / P` (K.0 §4), its
+    /// - a 1.9.0 twisted segment's whole `N = T r phi^2 / P` (1.10.0), its
     ///   gradient `dN = (r phi^2 / P) dT + T ((2 r phi / P) dphi - (r phi^2
     ///   / P^2) dP)` over q, dP the helix's row of g, dphi its shares' (the
     ///   hinges about its axis on its two nodes' chains), dT the segment's
@@ -4796,7 +4788,7 @@ impl Solver {
         out
     }
 
-    /// The runners' rows of the step's system (rung K.3, [`crate::runner`]),
+    /// The runners' rows of the step's system (1.10.0, [`crate::runner`]),
     /// two a runner from row `rb` on, each in N, in the capstan node row's
     /// semi-smooth form (`system`'s node rows, its friction force eliminated
     /// by the massless runner's balance F + f = 0): z's
@@ -4811,7 +4803,7 @@ impl Solver {
     /// the end carries the rest; psi's the same on the arc r dpsi against
     /// `F_t = F_psi / r` and the same mu N, with no end.  Each slip is resisted by
     /// the node drag (`NODE_DRAG / h` times it, a node row's: a = F - mu N -
-    /// cd dz), which is the hold rule (K.0 §6.1): a runner whose two segments
+    /// cd dz), which is the hold rule (1.10.0): a runner whose two segments
     /// carry nothing has the row cd dz alone, so it holds, and the row is
     /// continuous where a segment comes taut (a held branch `dz / gam` there
     /// was not, and its jump stalled a cascade down a stiff sleeve's runners
@@ -4819,7 +4811,7 @@ impl Solver {
     /// min(L0) / `EA` of the runner's two segments, the node row's, at the
     /// lay's rest lengths (a sleeve's).  The bound mu N moves with
     /// the unknowns, and the slip row's Jacobian carries its derivative
-    /// (E.1's lesson).  In the rescue's third pass each corner is smoothed by
+    /// (as since 1.6.0).  In the rescue's third pass each corner is smoothed by
     /// `smooth_max` as a node row's are.
     #[expect(
         clippy::many_single_char_names,
@@ -4917,10 +4909,10 @@ impl Solver {
         }
     }
 
-    /// Coordinate i's momentum row's columns on the coupling block (rung
-    /// U.3): `-J_i` a coupling, `J = dphi/dq` (1 on b's coordinate, `-rho` on
+    /// Coordinate i's momentum row's columns on the coupling block
+    /// (1.12.0): `-J_i` a coupling, `J = dphi/dq` (1 on b's coordinate, `-rho` on
     /// a's), as a stop's column is `-jg_i`: the row is `m dv / h - Q` and Q
-    /// holds `J^T lc`; then on the loss block (rung U.4), -1 where the loss
+    /// holds `J^T lc`; then on the loss block, -1 where the loss
     /// is on coordinate i (`cols` runs from the coupling block to the row's
     /// end).
     fn coupling_cols(&self, i: usize, ctx: &Ctx, cols: &mut [f64]) {
@@ -4942,8 +4934,7 @@ impl Solver {
     }
 
     /// The force each lossy coupling's loss is booked at over the step
-    /// being committed (rung AF.4, 1.21.1's item 3, the owner's Q2 (a);
-    /// [`Solver::fl_book`]), `Model::lossy`'s order.
+    /// being committed (1.21.1; [`Solver::fl_book`]), `Model::lossy`'s order.
     ///
     /// On every step but a catch it is the loss row's own `fl`.  On a
     /// **catch step** of a coupling with backlash the row's force is
@@ -4960,11 +4951,10 @@ impl Solver {
     /// start), and `s` the relative rate's response to a unit mesh force over
     /// the step ([`Solver::mesh_compliance`]), every other row of the step
     /// active: a train, a pin or a cord behind b brings its inertia into s, so
-    /// the impulse that brings it to speed is taken out with b's (attempt 1
-    /// took b's own inertial force alone, and a train behind the catch
-    /// booked the catch's energy as 1.21.0 did: its verifier's 0.165 J
-    /// against 0.0304).  For b alone `s = h / m_b` and `T_reg` is the other
-    /// forces on b.  The booking is `c |s_r T_reg|` (`s_r` `rho` where the
+    /// the impulse that brings it to speed is taken out with b's (b's own
+    /// inertial force alone, tried first, booked a train behind the catch
+    /// the catch's energy as 1.21.0 did: 0.165 J against 0.0304).  For b alone `s = h / m_b` and
+    /// `T_reg` is the other forces on b.  The booking is `c |s_r T_reg|` (`s_r` `rho` where the
     /// loss is on a's coordinate, a's bound `c |rho lc|`, 1 on b's; never
     /// more than the row's own `|f|`, the estimate never adding a loss) times
     /// the move after contact: the step's move of the loss's coordinate less
@@ -4972,7 +4962,7 @@ impl Solver {
     /// relative rate, `(e - phi0) / rel0` within the step, e the edge it ends
     /// on (0 where the step starts seated or opening).  A motor's crank that
     /// crosses the band's last stretch at speed made most of its catch
-    /// step's move before the teeth met (the verifier's motor variant: 1.2e-3
+    /// step's move before the teeth met (a motor variant of the scene: 1.2e-3
     /// rad of the step's 1.2e-3, 1.9e-4 J booked on it at 1.21.0's rule and
     /// 4.5e-5 J at the load without it, 1.9e-8 J a step after); a resting b's
     /// is all after (issue 0012's).  The start rate held to contact leaves an
@@ -4981,14 +4971,13 @@ impl Solver {
     /// moves the relative rate too, so s has it in (`mesh_compliance` keeps
     /// the loss row): held, the loss's share of the impulse read as the force
     /// the mesh passes, and a heavy crank's catch booked 8.8e-5 J against a
-    /// steady 7.3e-7 J (attempt 2's verifier's defect 1; rung AF.4 attempt
-    /// 3).  Where the response cannot be had (the solve singular, s not
+    /// steady 7.3e-7 J (1.21.1).  Where the response cannot be had (the solve singular, s not
     /// positive) the row's own force is booked, as 1.21.0 did.
     ///
     /// The catch test: the band seated at the step's end (the row's own
     /// [`Solver::coupling_seat`] at `q1` and `lc`), and at its start either
     /// open (`|phi|` short of the edge by more than the edge's tolerance,
-    /// `newton_tol gam`, gam the coupling's own (rung AI.6) at the model's
+    /// `newton_tol gam`, gam the coupling's own (1.24.0) at the model's
     /// step, the largest) or with the
     /// mesh's relative rate above what a seated mesh's rows leave it: two
     /// edges' tolerance and phi's rounding over the last step, `(2 newton_tol
@@ -5007,7 +4996,7 @@ impl Solver {
         for (j, &f) in ev.fl.iter().enumerate() {
             let k = self.model.lossy[j];
             let c = &self.model.couplings[k];
-            // the coupling's own gam (rung AI.6): its seat as its row reads it, and its edge's
+            // the coupling's own gam (1.24.0): its seat as its row reads it, and its edge's
             // tolerance at the model's step, as the monitor's (`run::coupling_edge_tol`)
             let gam = gam_coupling((&mt, &groups), h, &ctx.free, c);
             let edge_tol =
@@ -5023,7 +5012,7 @@ impl Solver {
             // open at the start: short of the edge by more than the seated row's tolerance and
             // phi's rounding (a motor's angle of hundreds of radians rounds phi by more than
             // `newton_tol gam`, and a seated step read as open would book its move as an
-            // approach; rung AF.4 attempt 2, the gearbox's measurement)
+            // approach; 1.21.1, the gearbox's measurement)
             let open0 = phi0.abs() < c.beta - edge_tol - round;
             let rel0 = self.v[c.b] - c.rho * self.v[c.a];
             if !open0 && rel0.abs() <= (2.0 * edge_tol + round) / h0 {
@@ -5060,7 +5049,7 @@ impl Solver {
     }
 
     /// The mesh's relative rate's response to its force over the step being
-    /// committed (rung AF.4, attempt 2; [`Solver::loss_booking`]'s `s`), for
+    /// committed (1.21.1; [`Solver::loss_booking`]'s `s`), for
     /// lossy coupling j (`Model::lossy`'s order): `d(v_b - rho v_a) / d lc`
     /// with every other row of the step active, the Delassus operator of a
     /// time-stepping contact solver (Moreau; Acary and Brogliato's `W = H^T
@@ -5070,7 +5059,7 @@ impl Solver {
     /// (f then acts on b beside lc, `loss_booking`'s T = lc + f), one solve
     /// for a unit `lc`.  On a's coordinate the loss row stays the step's own,
     /// so its force follows lc as in the step and its share of the catch's
-    /// impulse on a is in s (rung AF.4 attempt 3).  The stiffness
+    /// impulse on a is in s (1.21.1).  The stiffness
     /// of a cord, a pin's rows, another coupling's rows and the friction rows'
     /// branches are in it as the step had them.
     ///
@@ -5101,9 +5090,8 @@ impl Solver {
         let (_, mut jm, _) = sys.ok()?;
         // the loss row held only where the loss is on b's coordinate (its f acts on b beside lc,
         // `loss_booking`'s T = lc + f); on a's it stays the step's own row, so a slipping loss
-        // follows the unit lc as it did in the step and its impulse on a is in s (rung AF.4
-        // attempt 3, attempt 2's verifier's defect 1: a heavy crank's catch booked 38.6 N m
-        // against the 0.695 the mesh passed)
+        // follows the unit lc as it did in the step and its impulse on a is in s (1.21.1:
+        // without it a heavy crank's catch booked 38.6 N m against the 0.695 the mesh passed)
         let on_b = self.loss_coord(k, ctx) == b;
         for held in [row, lrow] {
             if held == lrow && !on_b {
@@ -5131,17 +5119,16 @@ impl Solver {
         (s.is_finite() && s > 0.0).then_some(s)
     }
 
-    /// The coordinate coupling k's loss acts on at the step (rung U.4): a's,
+    /// The coordinate coupling k's loss acts on at the step (1.12.0): a's,
     /// where a is free; b's where a is given (or held) at the step, since a
-    /// given coordinate's friction enters no free row (rung 5.2) and the
+    /// given coordinate's friction enters no free row and the
     /// loss would be lost ([`Solver::loss_rows`]).
     fn loss_coord(&self, k: usize, ctx: &Ctx) -> usize {
         let c = &self.model.couplings[k];
         if ctx.presi.contains(&c.a) { c.b } else { c.a }
     }
 
-    /// The couplings' loss rows (rung U.4, goal-v1.12.0's item 1, U.0's
-    /// section 5), one a lossy coupling from row `cb + nc` on, each in N (or
+    /// The couplings' loss rows (1.12.0), one a lossy coupling from row `cb + nc` on, each in N (or
     /// N m), after the coupling rows: the mesh's friction, bounded by the
     /// force it transmits, c = 1 / eta - 1 times it, in the friction row's
     /// box form.
@@ -5150,7 +5137,7 @@ impl Solver {
     /// N = c |rho lc|, k = `m_a` / h, the friction row's (`system`'s "slide
     /// friction rows") with its bound moving with the step's own multiplier:
     /// the slip branch `r = f - N sign(tr)` has the column `-sign(tr) c |rho|
-    /// sign(lc)` on lc (rung E.1's lesson: the bound's own derivative).
+    /// sign(lc)` on lc (the bound's own derivative, as since 1.6.0).
     /// Driving from a, a's torque is `rho lc (1 + c)`, so eta of a's power
     /// reaches b; driven from b, a receives `rho lc (1 - c)`, 2 - 1 / eta of
     /// it; at eta <= 1/2 (c >= 1) the stick branch holds `v_a` = 0 under any
@@ -5158,7 +5145,7 @@ impl Solver {
     /// consequence of the bound, not a flag.
     ///
     /// **a given at the step** (a table, a held no-back), b free: a given
-    /// coordinate's friction enters no free row (rung 5.2's `r = f`), so the
+    /// coordinate's friction enters no free row (its row is `r = f`), so the
     /// loss is on b's coordinate, a's bound c |rho L| scaled by 1 / |rho| to
     /// c |L|, L the force the mesh passes to b net of its loss.  On b the
     /// multiplier carries the loss too (b's balance is lc + f + the rest), so
@@ -5172,28 +5159,25 @@ impl Solver {
     /// (`lc - c |lc| <= 0`: a given worm could not lift).  The block in (lc,
     /// f) is `[[-1, -1], [c s, 1 + c s]]`, s = sign(w) sign(L), det -1.
     ///
-    /// **Held downstream** (rung U.4, attempt 2): a sticking stage whose b is
+    /// **Held downstream** (1.12.0): a sticking stage whose b is
     /// the a of a lossy stage sticking with strict slack.  Both stick rows
     /// would hold the same rate twice (`v_b = rho v_a` through the coupling
     /// row), the train held twice over and the split of the holding between
     /// the stages undetermined: the least-norm solve (`SINGULAR_PIVOT`) on
-    /// about every other step of a held two-stage lock (attempt 1's
-    /// verifier's question 2).  The textbook's split is taken instead, as a
-    /// pivoting solver leaves a redundant row out of its basis: the load's
+    /// about every other step of a held two-stage lock.  The textbook's split is taken instead, as
+    /// a pivoting solver leaves a redundant row out of its basis: the load's
     /// torque reaches the stage nearest it first, which holds it, so the
     /// upstream stage's row is `r = f` (f = 0, inside its box; a is held
     /// through its own coupling row).  Strict slack downstream: a stage at
     /// its bound exactly cannot hold alone, and the upstream stick takes the
-    /// rest.  At eta = 1/2 exactly downstream (the bound met), measured by
-    /// rung U.9 (U.4's verifier's note 2) in
+    /// rest.  At eta = 1/2 exactly downstream (the bound met), measured by 1.12.0 in
     /// `a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load`:
     /// with the upstream stage under one half (0.4 / 0.5) the textbook's
     /// split still holds, one least-norm direction a run as at 0.4 / 0.4;
     /// with both at one half (0.5 / 0.5) the split stays least-norm on 207
-    /// of 5000 steps.  So does a motor-loaded held lock (U.4's verifier's
-    /// question 1: a rising torque on a bringing the stage nearest the load
-    /// to its bound).  Both are the owner's ruling on that question: the
-    /// least-norm direction is the per-step path there, at most one a step,
+    /// of 5000 steps.  So does a motor-loaded held lock (a rising torque on
+    /// a bringing the stage nearest the load to its bound).  Both were
+    /// accepted in 1.12.0: the least-norm direction is the per-step path there, at most one a step,
     /// the totals (the output torque, the speed, the loss) determinate and
     /// the split between the stages one admissible one.
     ///
@@ -5217,7 +5201,7 @@ impl Solver {
         let h = ctx.h;
         let nc = self.model.couplings.len();
         let lb = cb + nc;
-        // each coupling's own gam (rung AI.6), its seat read as its row reads it
+        // each coupling's own gam (1.24.0), its seat read as its row reads it
         let mt = self.train_masses(&ctx.free);
         let groups = coord_groups(&self.model);
         let gam = |c: &crate::model::Coupling| gam_coupling((&mt, &groups), h, &ctx.free, c);
@@ -5231,7 +5215,7 @@ impl Solver {
                 r[row] = f;
                 jm[row * n + row] = 1.0;
             } else if let Some(sf) = self.soft {
-                // the soft mode (rung AI.1, `soft`), on every closed row (the held-downstream
+                // the soft mode (1.24.0, `soft`), on every closed row (the held-downstream
                 // rule's f = 0 too: it exists for the box's repeated stick, and the soft row has
                 // 1 on f): r = f + B phi(v_a), v_t a's ([`Solver::coord_lever`]).  a given: the
                 // box's sign(rho v_a) smoothed, r = f + loss |lc + f| sign(rho) phi(v_a), its
@@ -5253,8 +5237,8 @@ impl Solver {
                     jm[row * n + cb + k] = p * c.loss * c.rho.abs() * 1.0f64.copysign(l);
                 }
             } else if det.loss(j) {
-                // held downstream (rung U.4, attempt 2), and with it every loss row whose a's rate
-                // the other active rows fix (rung AI.7, `Solver::determined`): the slip at a's
+                // held downstream (1.12.0), and with it every loss row whose a's rate
+                // the other active rows fix (1.24.0, `Solver::determined`): the slip at a's
                 // rate's sign, 0 at rest within the stick row's own acceptance
                 let kf = mt[c.a].max(1e-12) / h;
                 let v = ev.v1[c.a];
@@ -5308,7 +5292,7 @@ impl Solver {
     }
 
     /// A coupling's `phi = q_b - rho q_a - lay` at `q1` and its piece of the
-    /// mid form at the multiplier `lc` (rung U.3, [`Solver::coupling_rows`]):
+    /// mid form at the multiplier `lc` (1.12.0, [`Solver::coupling_rows`]):
     /// 0 open, -1 seated at the band's bottom edge, 1 at its top, 2 the
     /// equality of backlash 0 (every `lc`).
     fn coupling_seat(c: &crate::model::Coupling, q1: &[f64], lc: f64, gam: f64) -> (f64, i8) {
@@ -5327,17 +5311,16 @@ impl Solver {
         (phi, side)
     }
 
-    /// The couplings' rows of the step's system (rung U.3, goal-v1.12.0's
-    /// item 1, U.0's section 4), one a coupling from row `cb` on, each in N
-    /// (or N m): the band `|phi| <= beta` in mid form,
+    /// The couplings' rows of the step's system (1.12.0), one a coupling from row `cb` on, each in
+    /// N (or N m): the band `|phi| <= beta` in mid form,
     ///
     /// ```text
     /// r = (phi - mid(-beta, phi - gam lc, beta)) / gam,   gam = h^2 / m_row
     /// ```
     ///
     /// (`m_row` the mass of the free coordinate the row moves most, its mass
-    /// over J^2, the larger mass on a tie, each in its own units, rung AI.6's
-    /// `gam_row`; `max(m)` over every coordinate until 1.23.1).
+    /// over J^2, the larger mass on a tie, each in its own units, `gam_row`
+    /// since 1.24.0; `max(m)` over every coordinate until 1.23.1).
     ///
     /// the stop's two branches on one multiplier of either sign: inside the
     /// band `r = lc` (the teeth apart, no force, phi free; `dr/dlc` 1), past
@@ -5347,11 +5330,11 @@ impl Solver {
     /// as a seated stop's is.  At backlash 0 the row is the equality `phi /
     /// gam`, d = 0 at every step, whatever `lc`.
     ///
-    /// Why one row and not two stops (U.0's section 4): the band as two
+    /// Why one row and not two stops (derived in 1.12.0): the band as two
     /// stops, `beta - phi >= 0` and `phi + beta >= 0` each with its own force,
     /// has at backlash 0 two rows `-h J / gam` and `h J / gam` on columns
     /// `+J^T` and `-J^T`, one minus the other, so only the forces' difference
-    /// is determined: the Jacobian singular (U.0's 3 x 3 on `gear_hoist`'s
+    /// is determined: the Jacobian singular (a 3 x 3 on `gear_hoist`'s
     /// numbers, det 0), every step a least-norm direction, and just above
     /// backlash 0 the two rows chattering across a gap of roundoff.  The mid
     /// form's saddle `[[M/h + K, -J^T], [h J / gam, 0]]` has determinant
@@ -5408,10 +5391,10 @@ impl Solver {
         }
     }
 
-    /// One step of h (`_solve`): the evaluation at its end and its
+    /// One step of h: the evaluation at its end and its
     /// context, or None when Newton fails.  The no-back's hold while a
     /// motor's duty is 0: a two-way no-back holds its joint; a one-way
-    /// no-back (rung 5.2) lets it turn the way it frees - the step is
+    /// no-back lets it turn the way it frees - the step is
     /// solved with the joint free, and again held if the joint then turned
     /// the other way (a ratchet: the hold is decided each step, as a
     /// stop's contact is).
@@ -5445,13 +5428,13 @@ impl Solver {
     }
 
     /// One step of h with the coordinates `hold` held where they are
-    /// besides the prescribed ones (`_solve_held`): the predictor, Newton
+    /// besides the prescribed ones: the predictor, Newton
     /// with its backtracking line search.  `t1` is the step's end on the
-    /// run's clock (rung S.1: computed from a count of steps by the caller,
+    /// run's clock (1.3.0: computed from a count of steps by the caller,
     /// not `t + h`).
     #[expect(
         clippy::too_many_lines,
-        reason = "the predictor and Newton's loop in one procedure, as the original's; rung U.3's coupling block took it past the limit by its line"
+        reason = "the predictor and Newton's loop in one procedure; 1.12.0's coupling block took it past the limit by its line"
     )]
     fn solve_held(
         &mut self,
@@ -5477,7 +5460,7 @@ impl Solver {
             vp[i] = (qp[a] - self.q[i]) / h;
         }
         // each stop's held gap (`Solver::stop_gref`) at this attempt's h, and the rows in a hold
-        // whose references the step brings back toward the band (rung AM.4)
+        // whose references the step brings back toward the band (1.27.0)
         self.seat_h = h;
         self.seat_prepare(h);
         let gref: Vec<f64> = (0..self.last.g.len()).map(|i| self.stop_gref(i)).collect();
@@ -5499,7 +5482,8 @@ impl Solver {
         // The predictor: the last step's rates carried on (velocity at its acceleration, every node
         // sliding at its rate, the stop and friction forces as they were).  A node sliding steadily
         // then starts in its sliding state; from rest (v = v0, ds = 0) the semi-smooth Newton
-        // thrashed between stick and the two slides, ~6 iterations a step (rung T.1's tackle).
+        // thrashed between stick and the two slides, ~6 iterations a step (the first engine's
+        // tackle).
         let ratio = if self.h_last == 0.0 {
             0.0
         } else {
@@ -5513,27 +5497,27 @@ impl Solver {
         x.extend(self.s.iter().zip(&self.ds).map(|(s, d)| s + ratio * d));
         x.extend_from_slice(&self.lam);
         x.extend_from_slice(&self.ff);
-        // the runner block (rung K.3) carried on at its last rate, as `s`: empty without a runner
+        // the runner block (1.10.0) carried on at its last rate, as `s`: empty without a runner
         x.extend(self.rz.iter().zip(&self.drz).map(|(z, d)| z + ratio * d));
-        // the coupling block (rung U.3) as it was, as the stops' forces: empty without a coupling;
-        // the loss block (rung U.4) as it was, as the friction's forces: empty without a loss
+        // the coupling block (1.12.0) as it was, as the stops' forces: empty without a coupling;
+        // the loss block as it was, as the friction's forces: empty without a loss
         x.extend_from_slice(&self.lc);
         x.extend_from_slice(&self.fl);
-        // the loop block (rung W.3) as it was, as the couplings': empty without a pin or a slot
+        // the loop block (1.13.0) as it was, as the couplings': empty without a pin or a slot
         x.extend_from_slice(&self.lp);
-        // the contact block (rung Y.3) as it was, as the stops' forces, then its friction forces
-        // (rung Y.4) as the slides' are: empty without a contact
+        // the contact block (1.15.0) as it was, as the stops' forces, then its friction forces
+        // as the slides' are: empty without a contact
         x.extend_from_slice(&self.lk);
         x.extend_from_slice(&self.fk);
-        // the law block (rung Z.3) as it was, as the stops' forces: empty without a law
+        // the law block (1.16.0) as it was, as the stops' forces: empty without a law
         x.extend_from_slice(&self.ll);
-        // its friction forces (rung Z.4) as they were, as the contacts': empty without a law
+        // its friction forces as they were, as the contacts': empty without a law
         x.extend_from_slice(&self.lf);
         if self.rescue == Rescue::Smooth {
             return Ok(self.smooth_newton(x, &ctx)?.map(|e| (e, ctx)));
         }
         let (mut r, mut jm, mut ev) = self.system(&x, &ctx)?;
-        // the iterate of the least residual so far (rung S.3): a Newton that stalls at float64's
+        // the iterate of the least residual so far (1.3.0): a Newton that stalls at float64's
         // floor wanders about it, the line search taking a worse trial at its shortest, and its
         // last iterate can be out of the floor's reach where an earlier one was in it
         // (`accept_stalled`)
@@ -5552,10 +5536,10 @@ impl Solver {
                 best.0 = rmax;
                 best.1.clone_from(&x);
             }
-            // the rescue's Newton (rung G.3) does not chase rows at float64's floor
+            // the rescue's Newton (1.7.1) does not chase rows at float64's floor
             // (`Solver::floor_filter`): its direction is from R with those rows zeroed, and the
             // step is taken once every other row is under newton_tol
-            // and neither does the regularized fallback's (rung AI.2, `Solver::regularize`): at
+            // and neither does the regularized fallback's (1.24.0, `Solver::regularize`): at
             // the halving's floor a contact's or a loop's row stands at float64's floor while the
             // smooth friction rows settle (#21's and #22's minimal scenes stopped there without it)
             let rf = match (self.rescue, self.soft) {
@@ -5574,7 +5558,7 @@ impl Solver {
             if how == How::LeastNorm {
                 self.counters.least_norm += 1;
             }
-            // R . R summed in order (rung C.2)
+            // R . R summed in order (1.4.0)
             let merit = inner(&r, &r);
             let next = self.line_search(&x, &dx, merit, &ctx)?;
             let Some((xn, (rn, jn, evn))) = next else {
@@ -5585,7 +5569,7 @@ impl Solver {
             x = xn;
             r = rn;
             jm = jn;
-            // the iterate's evaluation is never read again (rung AL.8: its storage to the store)
+            // the iterate's evaluation is never read again (1.26.0: its storage to the store)
             let old = std::mem::replace(&mut ev, evn);
             self.recycle(old);
         }
@@ -5596,7 +5580,7 @@ impl Solver {
 
     /// The line search along Newton's direction `dx` from `x`, whose merit
     /// is `merit`: the backtracking ([`Solver::backtrack`]), in the rescue
-    /// after its own search where that finds no trial (rung G.3,
+    /// after its own search where that finds no trial (1.7.1,
     /// [`Solver::rescue_search`]).
     fn line_search(
         &mut self,
@@ -5616,7 +5600,7 @@ impl Solver {
     /// The backtracking line search along Newton's direction `dx` from `x`
     /// (semi-smooth: full steps mostly), on the residual's size against
     /// `merit` (R . R): the last trial it took, which is the next
-    /// iteration's, or None when that one could not be evaluated (rung G.3:
+    /// iteration's, or None when that one could not be evaluated (1.7.1:
     /// taken out of [`Solver::solve_held`] as it was, the rescue's search
     /// before it).
     fn backtrack(
@@ -5633,9 +5617,10 @@ impl Solver {
             // The trial before is never the result once another is evaluated, yet it is held
             // until this one is built, as it always was: released first, it would take one n x n
             // Newton matrix off the peak (the contacts family's at N = 256 fell from 38,378,840
-            // to 27,756,966 B, AL.8's record), which moves the scale ladder's measured heaps
-            // (tests/fixtures/scale/at4gb.csv) and is left to a rung that re-measures them.  Replaced, its
-            // storage goes to the store (rung AL.8, `Store`) at the point it was freed.
+            // to 27,756,966 B, measured in 1.26.0), which moves the scale ladder's measured heaps
+            // (tests/fixtures/scale/at4gb.csv) and is left to a release that re-measures them.
+            // Replaced, its
+            // storage goes to the store (1.26.0, `Store`) at the point it was freed.
             match self.system(&xn, ctx) {
                 Ok((rn, jn, evn)) => {
                     let mn = inner(&rn, &rn);
@@ -5655,7 +5640,7 @@ impl Solver {
         Ok(trial)
     }
 
-    /// The rescue's line search (rung G.3, `Solver::rescue`) along Newton's
+    /// The rescue's line search (1.7.1, `Solver::rescue`) along Newton's
     /// direction `dx` from `x`, whose merit (R . R) is `merit`: the trial it
     /// takes, or None to backtrack as the first solve does.
     ///
@@ -5667,15 +5652,15 @@ impl Solver {
     /// it, with the Jacobian from just past it (the other piece's one-sided
     /// Jacobian, an element of Clarke's generalized Jacobian at the
     /// corner).  The breakpoint step of a piecewise-smooth Newton (PATH's
-    /// path search, Ferris and Munson).  G.2 traced the issue's step
+    /// path search, Ferris and Munson).  1.7.1 traced the issue's step
     /// stalling in a period-2 cycle across a segment's slack corner, each
     /// piece's full step landing on the other and the backtracking
     /// accepting a worse trial at its shortest, and `friction_handover`'s
     /// crawling under the hold rule's jump.  Without the step to the corner
     /// `friction_handover` still stops at 0.6811 s, and without the Jacobian
-    /// from past it the issue's minimal scene at 2.7377 s (G.3's ablation,
-    /// its record).  A watchdog (up to three non-monotone full steps, G.2's
-    /// probe 4) was tried and dropped: no case needed it, and the issue's
+    /// from past it the issue's minimal scene at 2.7377 s (each left out in
+    /// turn in 1.7.1).  A watchdog (up to three non-monotone full steps) was
+    /// tried in 1.7.1 and dropped: no case needed it, and the issue's
     /// scene ran further without it.  None where neither point lowers the
     /// merit: the caller backtracks.
     fn rescue_search(
@@ -5753,7 +5738,7 @@ impl Solver {
         Ok(None)
     }
 
-    /// The rescue's third pass (rung G.3b, `Rescue::Smooth`): a smoothing
+    /// The rescue's third pass (1.7.1, `Rescue::Smooth`): a smoothing
     /// Newton with continuation from the predictor `x`, the evaluation of
     /// the step it solved, or None.
     ///
@@ -5770,7 +5755,7 @@ impl Solver {
     /// `SMOOTH_FLOOR` `newton_tol`.  It starts at the exact residual's
     /// largest row.
     ///
-    /// Why (G.3b's trace, attempt 1): at the issue's stall at 3.431337 s a
+    /// Why (traced in 1.7.1): at the issue's stall at 3.431337 s a
     /// converged cord rests at its slack corner within one double, its node
     /// held on the slack side by the drag alone (`NODE_DRAG / h`, seven to
     /// ten orders under `EA / L0`), so the breakpoint search
@@ -5866,7 +5851,7 @@ impl Solver {
     /// The step a Newton that did not reach `newton_tol` ends with, if any
     /// ([`Solver::floor_accept`]): its last iterate's evaluation `ev` when
     /// that is at float64's floor, else the evaluation at `best` (the
-    /// iterate of the least residual, rung S.3) when that is, else None (the
+    /// iterate of the least residual, 1.3.0) when that is, else None (the
     /// step is halved, or the run stops).  Evaluating `best` again moves the
     /// tangent points' warm start; where it is not taken they are put back,
     /// so the halved step starts as it did before.
@@ -5889,7 +5874,7 @@ impl Solver {
         if self.floor_accept(r, jm, x, &ev, ctx) {
             return Some(ev);
         }
-        // the last iterate's worst row, as the step's stop would name it (rung AJ.1); `best`
+        // the last iterate's worst row, as the step's stop would name it (1.23.1); `best`
         // accepted below leaves it unread
         self.note_stall(r, jm, x, &ev, ctx);
         if best.is_empty() || best == x {
@@ -5905,8 +5890,8 @@ impl Solver {
         None
     }
 
-    /// Telemetry's record of a Newton that did not reach `newton_tol` (rung
-    /// C.2, the fuzz timeout C.1's dispatch found): the step, its largest
+    /// Telemetry's record of a Newton that did not reach `newton_tol`
+    /// (1.4.0, for a fuzz timeout found then): the step, its largest
     /// residual and the row it is on (momentum, node, stop or friction), and
     /// the row nearest failing float64's floor, its ratio to the floor
     /// ([`crate::linalg::floor_ratio`]; at most one is at the floor) and the
@@ -5946,7 +5931,7 @@ impl Solver {
     }
 
     /// The row of the step's system at index `i` of `n` rows, with `free` the step's free
-    /// coordinates (rung AJ.1; the block arithmetic `stall_event` read since rung C.2): its kind,
+    /// coordinates (1.23.1; the block arithmetic `stall_event` read since 1.4.0): its kind,
     /// the word telemetry's `solver.stall` writes (momentum, node, stop, friction, runner,
     /// coupling, coupling loss, loop, contact, contact friction, law, law friction), and its
     /// element by the scene's names: a body (and its coordinate, on a joint of more than one),
@@ -5984,7 +5969,7 @@ impl Solver {
             let b = &md.bodies[f.body];
             ("friction", body(f.col(b)))
         } else if i < nf + ns + nst + nfr + nr {
-            // two unknowns a runner, its z and its psi (rung K.3)
+            // two unknowns a runner, its z and its psi (1.10.0)
             let ru = &md.runners[(i - nf - ns - nst - nfr) / 2];
             ("runner", node(ru.cable, ru.node))
         } else if i < lb - nl {
@@ -5994,7 +5979,7 @@ impl Solver {
             let c = &md.couplings[md.lossy[i - (lb - nl)]];
             ("coupling loss", format!("coupling {:?}", c.name))
         } else if i < kb {
-            // a pin's two rows, a slot's one, pins first (rung W.3)
+            // a pin's two rows, a slot's one, pins first (1.13.0)
             let mut at = lb;
             let lp = md.loops.iter().find(|l| {
                 at += l.rows();
@@ -6011,11 +5996,11 @@ impl Solver {
         } else if i < kb + nk {
             ("contact", format!("contact {:?}", md.contacts[i - kb].name))
         } else if i < wb {
-            // two friction rows a contact, after every normal row (rung Y.4)
+            // two friction rows a contact, after every normal row (1.15.0)
             let c = &md.contacts[(i - kb - nk) / 2];
             ("contact friction", format!("contact {:?}", c.name))
         } else if i < wb + 2 * nw {
-            // two rows a law, its even's then its odd's (rung Z.3)
+            // two rows a law, its even's then its odd's (1.16.0)
             ("law", format!("law {:?}", md.laws[(i - wb) / 2].name))
         } else {
             let k = (i - wb - 2 * nw).min(nw.saturating_sub(1));
@@ -6023,8 +6008,8 @@ impl Solver {
         }
     }
 
-    /// Coordinate `q` by the scene's names (rung AJ.1's words, a function of its own since rung
-    /// AI.4): its body, and its coordinate on a joint of more than one.
+    /// Coordinate `q` by the scene's names (1.23.1's words, a function of its own since
+    /// 1.24.0): its body, and its coordinate on a joint of more than one.
     pub(crate) fn coord_name(&self, q: usize) -> String {
         let md = &self.model;
         let b = &md.bodies[md.dofs[q]];
@@ -6035,7 +6020,7 @@ impl Solver {
         }
     }
 
-    /// The worst row of a Newton that stalled (rung AJ.1): the largest `|r_i|`, the first of
+    /// The worst row of a Newton that stalled (1.23.1): the largest `|r_i|`, the first of
     /// equal ones, as `stall_event` finds it, its kind and element ([`Solver::row_element`]),
     /// and its residual's ratio to its own floor (`crate::linalg::row_floor`, the reach of the
     /// positions in it as `floor_accept` reads it).
@@ -6061,7 +6046,7 @@ impl Solver {
         st
     }
 
-    /// The first row of the loss block (rung U.4) in a step of `nf` free rates: the row
+    /// The first row of the loss block (1.12.0) in a step of `nf` free rates: the row
     /// `Solver::row_element` reads its blocks from.
     fn loss_base(&self, nf: usize) -> usize {
         let md = &self.model;
@@ -6069,19 +6054,19 @@ impl Solver {
     }
 
     /// Whether the loss row `row` (in `Model::lossy`), stalled with residual `r_j`, stands at the
-    /// corner of its box (rung AM.11, GitHub #10, triage 0014; `docs/model.md`, "A self-locking
+    /// corner of its box (1.27.0, GitHub #10, triage 0014; `docs/model.md`, "A self-locking
     /// mesh driven past its hold"): a self-locking mesh's (`c = 1 / eta - 1` over 1, an
     /// efficiency under 1/2: only there does a stuck answer hold `body_a` against a drive that
-    /// turns it the way the load pulls, so only there is there one to leave; attempt 2, the
-    /// verifier's defect 1: its words name what it checks, and a mesh with no friction on
-    /// `body_b` stalls here too), the rigid step's box row on a free a (`Solver::loss_rows`), `r_j` its
+    /// turns it the way the load pulls, so only there is there one to leave; its words name
+    /// what it checks, and a mesh with no friction on `body_b` stalls here too), the rigid step's
+    /// box row on a free a (`Solver::loss_rows`), `r_j` its
     /// stick arm's `kf v_a` or its slip arm's `f - B sign(tr)` to the bit, a's rate not at rest,
     /// and the trial `tr = f - kf v_a` at its bound `B` within a tenth of `r_j`: there the two
     /// arms differ by `| |tr| - B |` alone, so each leaves the residual the other does to a
     /// tenth, and neither arm's Newton step lowers it.  Its body a's name where it does, for
     /// the stop's words ([`Stall::said`]).
     ///
-    /// Measured (rung AM.11's record): the case `coupling_lossy_drag_reversal` stalls on its
+    /// Measured (1.27.0): the case `coupling_lossy_drag_reversal` stalls on its
     /// stick arm with the trial 1.9e-10 inside a bound of 1.23e-3 against a residual of
     /// 2.98e-8; #10's full scene at 1.343513 s with it 6.2e-6 inside 4.22e-2 against 4.51e-3;
     /// the case at `newton_tol` 1e-6 on its slip arm, 1.3e-7 outside against 3.6e-5.
@@ -6108,7 +6093,7 @@ impl Solver {
             .then(|| self.coord_name(cp.a))
     }
 
-    /// Records the stalled Newton's worst row for the stop's message (rung AJ.1), at the
+    /// Records the stalled Newton's worst row for the stop's message (1.23.1), at the
     /// halving's floor outside the rescue alone: the solve `Solver::step_in` stops the run
     /// after.  It reads the iterate and changes nothing the step reads.
     fn note_stall(&mut self, r: &[f64], jm: &[f64], x: &[f64], ev: &Eval, ctx: &Ctx) {
@@ -6119,27 +6104,26 @@ impl Solver {
 
     /// Whether a step that Newton could not bring under `newton_tol` may be
     /// accepted at float64's floor ([`Solver::floor_accept`]): at the
-    /// halving's floor (`floor_ok`, rung M.4a), or (rung S.3, S.2's
-    /// verifier's fault 1) at any depth where a taut segment's cord has a
-    /// damping at least the step (`beta >= h`).  There the cord's stiffness
+    /// halving's floor (`floor_ok`, 1.2.0), or (1.3.0) at any depth where a taut segment's cord
+    /// has a damping at least the step (`beta >= h`).  There the cord's stiffness
     /// in the step, `EA (1 + beta / h) / L0`, is mostly its damping's, and
     /// the tension resolves no finer than that times one double of `s` or
     /// of a body's coordinate: 1.1e-8 N for EA 20000 N, damping 0.02 s, h
     /// 1e-5 s and L0 0.2 m, over `NEWTON_TOL`.  Halving the step multiplies
     /// it by `(1 + 2 beta / h) / (1 + beta / h)`, at least 1.5 where
-    /// `beta >= h` and near 2 where `beta` is many times h (rung S.4:
-    /// written "doubles" before, S.3's verifier's fault 6), so a step
+    /// `beta >= h` and near 2 where `beta` is many times h (an earlier text
+    /// said "doubles"), so a step
     /// stalled there could never converge by halving: it went
     /// down to the halving's floor, where each of its 2^HALVINGS parts had
     /// to be accepted, and the run stopped at the first part whose last
-    /// iterate had wandered out of reach (the verifier's 78 and 103 g over
+    /// iterate had wandered out of reach (1.3.0's checks' 78 and 103 g over
     /// a via, mu 0.1, EA 20000, damping 0.02, step 1e-5, at 0.0103 s; 39 of
     /// its 203 stress cords).  Elsewhere a step is halved first, as before:
     /// an undamped cord's resolution does not grow as the step shrinks, and
     /// mk2's steps at the floor (level 5, its cords undamped) converge when
     /// halved.
     ///
-    /// And (rung C.2, the fuzz timeout C.1's dispatch found) at any depth
+    /// And (1.4.0, for a fuzz timeout found then) at any depth
     /// where a taut segment's tension resolves no finer than `newton_tol`
     /// ([`Solver::coarse_segment`]): one double of a material coordinate at
     /// its ends moves it by `newton_tol` or more, at this step and at every
@@ -6164,21 +6148,21 @@ impl Solver {
     }
 
     /// The engaged gap rows whose value their resolution moves by `newton_tol` or more, as
-    /// indices of the step's system of `n` rows (rung AI.11b, 1.24.0's item 8, bin (a);
+    /// indices of the step's system of `n` rows (1.24.0;
     /// GitHub #28's full scene, exhibit 0032): a stop's, contact's or loop's row is
     /// `(g - g_ref) / gam`, its gap resolving to one double of each of its two world points
     /// and, for a stop's and a contact's, of each coordinate times the gap's rate on it
     /// (`stop_reach`, `contact_reach`; a loop's its two points'), so the row to that over its
     /// own gam, `h^2 / m_row` ([`gam_row`]).  That grows as `1 / h^2` as the step halves, so a
     /// step stalled on such a row at its float floor could never come under `newton_tol` by
-    /// halving: [`Solver::floor_may`] accepts it at the floor at any depth, as rung C.2's
+    /// halving: [`Solver::floor_may`] accepts it at the floor at any depth, as 1.4.0's
     /// coarse segment, where those rows are at their floor and every other row is under
     /// `newton_tol` ([`Solver::coarse_solved`]).  Empty where every engaged gap row resolves
     /// finer, or where the positions' reach is off.
     ///
     /// The scene: #28's gearbox, whose dogs each join the 0.4 kg Output's hinge to a light
     /// gear's on the same axis, so their `|J|` tie and the row's mass is the Output's,
-    /// 3.16e-4 kg m^2 over the lug's 0.013 m squared, 1.87 kg (rung AI.6; 1.23.1 read
+    /// 3.16e-4 kg m^2 over the lug's 0.013 m squared, 1.87 kg (1.24.0; 1.23.1 read
     /// `max(m)`, the Shifter's 0.415 kg).  At its step 2e-5 s, one double of the found points
     /// at x = 0.022 m (3.5e-18 m each) over `gam` = 4e-10 / 1.87 is 3.2e-8 N, over the
     /// default `newton_tol`.  From the dog's catch on, each step stalled there, went down two
@@ -6186,7 +6170,7 @@ impl Solver {
     /// halving's floor, 2^9 x 2^9 times coarser, stood at 1.5 times its floor and the run
     /// stopped at 2.236 s.
     ///
-    /// And (rung AM.6, issue 0006) a law's engaged rows, `(g - g_ref) / gam` with the gap read
+    /// And (1.27.0, issue 0006) a law's engaged rows, `(g - g_ref) / gam` with the gap read
     /// off the line at the coordinates, their reach [`Solver::law_reaches`]'s (both lines' at
     /// a knot where both rows are engaged).  The scene: `escapement_strike`'s at a hundredth
     /// of its step, 1e-6 s, a third of its crossover `sqrt(I |f'| ulp(q_a) / newton_tol)`
@@ -6237,9 +6221,9 @@ impl Solver {
                 out.push(kb + k);
             }
         }
-        // a law's engaged rows (rung AM.6, issue 0006): `(g - g_ref) / gam` from the line's
+        // a law's engaged rows (1.27.0, issue 0006): `(g - g_ref) / gam` from the line's
         // value at the coordinates, its reach `Solver::law_reaches`'s; the masses and groups
-        // their gams read built only with a law (AM.6's verifier's note 9: every scene paid them)
+        // their gams read built only with a law (1.27.0: before, every scene paid them)
         if md.laws.is_empty() {
             return out;
         }
@@ -6257,7 +6241,7 @@ impl Solver {
         out
     }
 
-    /// Whether the step's residual `r` is solved but for coarse gap rows (rung AI.11b): each
+    /// Whether the step's residual `r` is solved but for coarse gap rows (1.24.0): each
     /// of `rows` ([`Solver::coarse_gap_rows`]) within its float64 floor, `FLOOR_ULPS` times
     /// one double's reach of every quantity it depends on (the unknowns' and the positions',
     /// `Solver::fixed_reach`; [`crate::linalg::at_float_floor`]'s measure), and every other
@@ -6296,7 +6280,7 @@ impl Solver {
         })
     }
 
-    /// Stop i's gap's resolution at `ev` in metres (rung AI.11b, `contact_reach`'s for a
+    /// Stop i's gap's resolution at `ev` in metres (1.24.0, `contact_reach`'s for a
     /// stop): one double of each of its two world points, and each coordinate's one double
     /// times the gap's rate on it, `sum_i |J_i| ulp(q1_i)`.
     fn stop_reach(&self, ev: &Eval, i: usize) -> f64 {
@@ -6309,23 +6293,23 @@ impl Solver {
 
     /// The first taut segment (cable, segment) whose tension one double of a
     /// material coordinate at its ends moves, in a row that reads it, by
-    /// `newton_tol` or more (rung C.2, [`Solver::floor_may`]): its rest
+    /// `newton_tol` or more (1.4.0, [`Solver::floor_may`]): its rest
     /// length `L0 = s[j + 1] - s[j]` resolves to `ulp` of the larger end, so
     /// its strain to that over `L0`, and its tension to `EA (1 + beta / h) /
     /// L0` times it; a node either side whose row is the capstan law reads
     /// that tension times its factor `e^(mu theta)` (`P_a - e P_b`), so the
-    /// row resolves to the largest such factor times it (rung AL.6, issue
+    /// row resolves to the largest such factor times it (1.26.0, issue
     /// 0001's cascade: a 7-turn capstan, e = 95, into a 0.14 mm span, EA
     /// 5904 N, resolves to 95 x 4.68e-9 = 4.45e-7 N, 44.5 times
     /// `newton_tol`, with no h in it; measured without e, 4.68e-9 N, the
     /// span read fine and every such step went down the halving tree,
-    /// AL.5's class A, 159 of the exhibit's 413 halvings and 200 of its 284
+    /// the class 1.26.0 called A, 159 of the exhibit's 413 halvings and 200 of its 284
     /// rescues).  A node whose row holds its coordinate (a sleeve's, a
     /// tooth's) reads no tension and weighs nothing; a momentum row reads
     /// the tension once, so the weight is at least 1.  The factor is the
     /// node's whatever its state: a sticking capstan's row is the hold rule,
     /// which reads the tension once, so a segment may be called coarse where
-    /// its row resolves finer than this says (attempt 1's verifier's note 6).
+    /// its row resolves finer than this says.
     /// That only opens the floor's test (`Solver::floor_accept`), which
     /// still holds every row to its own floor or to `newton_tol`; it never
     /// accepts a step by itself.  None where every taut segment resolves
@@ -6362,13 +6346,13 @@ impl Solver {
     }
 
     /// Whether a Newton that did not reach `newton_tol` is accepted all
-    /// the same (rung M.4a): where [`Solver::floor_may`] allows it (at the
-    /// halving's floor, and since rung S.3 on a step a damped cord's
+    /// the same (1.2.0): where [`Solver::floor_may`] allows it (at the
+    /// halving's floor, and since 1.3.0 on a step a damped cord's
     /// stiffness sets), and only when its residual is at float64's floor
     /// ([`crate::linalg::at_float_floor`], the body positions' reach from
     /// [`Solver::fixed_reach`]); counted when it is.
     ///
-    /// Why (N.0's finding 4, the counterweight pushed at 0.7 s): the car
+    /// Why (found in 1.1.0, the counterweight pushed at 0.7 s): the car
     /// lands on its buffer on a slack cord while the counterweight, falling
     /// back, takes the cord taut over the frictionless sheave.  The node's
     /// row is `-P` with the car's segment taut and `ds / gam` with both
@@ -6380,19 +6364,19 @@ impl Solver {
     /// stood on the nearest double (1.54e-8 N) for its 30 iterations and
     /// the run stopped.  Accepted only where the run would otherwise stop,
     /// so no step any run committed then was decided differently: the
-    /// golden digests held (and hold since rung S.3: no golden run stalls
+    /// golden digests held (and hold since 1.3.0: no golden run stalls
     /// on a step with a damped cord taut).
     ///
-    /// And (rung AL.6, issue 0001's cascade) where a coarse segment allows
+    /// And (1.26.0, issue 0001's cascade) where a coarse segment allows
     /// the step ([`Solver::coarse_segment`]), as the rescue's Newton
-    /// accepts it (rung G.3, [`Solver::floor_filter`]): every row at its
+    /// accepts it (1.7.1, [`Solver::floor_filter`]): every row at its
     /// float floor or under `newton_tol`.  `at_float_floor` holds every
     /// row to its own floor, so a row far under the tolerance but over its
     /// floor refused the step: a stop's force of about 1e-24 N against a
     /// floor of 1e-39 N in 541 of the exhibit's 697 failed first solves,
     /// whose capstan rows stood at their 4.45e-7 N floor, each such step
     /// halved and rescued while its rescue took the same iterate.  Asked
-    /// only here, on a Newton that stalled (rung AI.11b's lesson, exhibit
+    /// only here, on a Newton that stalled (learned in 1.24.0 on exhibit
     /// 0033: a floor test asked at every iterate takes steps a converging
     /// Newton would have gone past), and only where a segment is coarse,
     /// so a step no coarse segment explains is halved as before.
@@ -6413,7 +6397,7 @@ impl Solver {
         ok
     }
 
-    /// `r` with every row at float64's floor zeroed (rung G.3, the rescue's
+    /// `r` with every row at float64's floor zeroed (1.7.1, the rescue's
     /// Newton, `Solver::rescue`): a row within `FLOOR_ULPS` times one
     /// double's reach of every quantity it reads (the unknowns', the body
     /// positions' [`Solver::fixed_reach`]; [`crate::linalg::at_float_floor`]'s
@@ -6445,9 +6429,8 @@ impl Solver {
             .collect()
     }
 
-    /// Each row's reach from the body positions (rung M.4b, M.4a's
-    /// verifier's fault 1): how far one double of the world coordinates a
-    /// row is computed from could move it, for
+    /// Each row's reach from the body positions (1.2.0): how far one double of the world
+    /// coordinates a row is computed from could move it, for
     /// [`crate::linalg::at_float_floor`].  A segment's straight part is the
     /// distance between two world points, so its length resolves to no
     /// finer than `ulp` of each end's largest coordinate, `dl`; its tension
@@ -6461,7 +6444,7 @@ impl Solver {
     /// a node with both segments slack, whose row (`ds / gam`: it holds)
     /// jumps to the sliding law's (`cd ds` at a tension of 0, `cd =
     /// NODE_DRAG / h`) where a segment goes taut, has that jump, `|ds| |1 /
-    /// gam - cd|`, as its reach.  That is M.4a's verifier's scene moved 900
+    /// gam - cd|`, as its reach.  That is a scene of 1.2.0's checks moved 900
     /// m: Newton went round between the car's segment taut at 3.5e-6 N and
     /// slack at `EA (eps + beta eps')` = -1.5e-9 N, 1.5e-14 m of `s` apart,
     /// against a tension reach of 5.4e-5 N; the node row read `ds / gam` =
@@ -6469,13 +6452,13 @@ impl Solver {
     /// row, `(g - g_ref) / gam`, moves one double of each face's world
     /// point over `gam`.  The friction rows read velocities and forces, not
     /// positions: 0.  Far from the origin is where this counts (ulp(900 m)
-    /// = 1.1e-13 m against ulp(0.3 m) = 5.6e-17 m).  Since rung AJ.10
+    /// = 1.1e-13 m against ulp(0.3 m) = 5.6e-17 m).  Since 1.23.1
     /// (1.23.1, GitHub #14) a spring and a force law (a magnet, a damper, a
     /// bumper) have a cord's reach on the momentum rows, `|G_i| |kk|` times
     /// one double of each end, kk its stiffness in the step (`force_reach`).
     #[expect(
         clippy::too_many_lines,
-        reason = "every row kind's reach in the system's order; rung AI.6's own gams took it past the limit by its lines"
+        reason = "every row kind's reach in the system's order; 1.24.0's own gams took it past the limit by its lines"
     )]
     fn fixed_reach(&self, ev: &Eval, ctx: &Ctx, n: usize) -> Vec<f64> {
         let md = &self.model;
@@ -6519,11 +6502,11 @@ impl Solver {
             }
             for (k, sa, sb, t) in c.inner_nodes() {
                 let i = c.sidx[t];
-                // a sleeve's runner holds its slot of s (rung K.3): ds / gam, no position in it
+                // a sleeve's runner holds its slot of s (1.10.0): ds / gam, no position in it
                 if c.sleeve.is_some() {
                     continue;
                 }
-                // a toothed wrap's row is the held one in every pass (rung AB.4), as hold_row's
+                // a toothed wrap's row is the held one in every pass (1.18.0), as hold_row's
                 if c.teeth[k] || hold_row(c, sg, sa, sb) {
                     if near_taut(sa) || near_taut(sb) {
                         let gam = sg.l0[sa].min(sg.l0[sb]) / c.ea;
@@ -6536,7 +6519,7 @@ impl Solver {
             }
         }
         self.force_reach(ev, ctx, &mut out);
-        // each row's reach over its own gam (rung AI.6), as the row divides by it
+        // each row's reach over its own gam (1.24.0), as the row divides by it
         let free = &ctx.free;
         let mt = self.train_masses(free);
         let groups = coord_groups(&self.model);
@@ -6546,7 +6529,7 @@ impl Solver {
                 out[nf + ns + i] = self.stop_reach(ev, i) / gam;
             }
         }
-        // a coupling's row (rung U.3): seated (or the equality at backlash 0) it is phi / gam
+        // a coupling's row (1.12.0): seated (or the equality at backlash 0) it is phi / gam
         // less the edge, phi = q_b - rho q_a - lay from the step's end coordinates q1 = q0 + h
         // v1, so it resolves to one double of each q1 and of the lay over gam: q0's reach,
         // which no unknown's covers.  Open, it is lc, an unknown's alone: 0
@@ -6558,7 +6541,7 @@ impl Solver {
                 out[cb + k] = (u(ev.q1[c.b]) + c.rho.abs() * u(ev.q1[c.a]) + u(c.lay)) / gam;
             }
         }
-        // a loop's row (rung W.3): phi / gam from two world points, so one double of each over
+        // a loop's row (1.13.0): phi / gam from two world points, so one double of each over
         // gam, as a seated stop's
         let lb = cb + md.couplings.len() + md.lossy.len();
         let mut row = lb;
@@ -6569,10 +6552,9 @@ impl Solver {
                 row += 1;
             }
         }
-        // a contact's row (rung Y.3), engaged, is (g - g_ref) / gam from its two found points
-        // posed from its bodies' coordinates: one double of each point, and since rung AI.11b one
-        // double of each coordinate times the gap's rate on it, over gam (`contact_reach`;
-        // AI.11b's verifier's minor note 8)
+        // a contact's row (1.15.0), engaged, is (g - g_ref) / gam from its two found points
+        // posed from its bodies' coordinates: one double of each point, and since 1.24.0 one
+        // double of each coordinate times the gap's rate on it, over gam (`contact_reach`)
         for (k, c) in ev.ck.iter().enumerate() {
             let gam = contact_gam[k];
             if self.released.contains(&k) || self.patches.iter().any(|p| p.members.contains(&k)) {
@@ -6582,7 +6564,7 @@ impl Solver {
                 out[row + k] = contact_reach(ev, c) / gam;
             }
         }
-        // a patch's held modes (rung AI.8), engaged, combine their members' gaps by the mode's
+        // a patch's held modes (1.24.0), engaged, combine their members' gaps by the mode's
         // weights over the mode's gam: one double of each member's two found points, weighted;
         // its null modes and an open patch's rows are its forces', an unknown's alone
         for p in &self.patches {
@@ -6594,10 +6576,10 @@ impl Solver {
                 out[row + p.members[s]] = reach;
             }
         }
-        // a law's row (rung Z.3), engaged, is (g - g_ref) / gam from the two coordinates q1 and
+        // a law's row (1.16.0), engaged, is (g - g_ref) / gam from the two coordinates q1 and
         // the line's value there: one double of q_b, of q_a times the line's slope and of the
         // line's value, over gam, as a seated coupling's; at a knot with both rows engaged, both
-        // lines' (rung AM.6, `Solver::law_reaches`)
+        // lines' (1.27.0, `Solver::law_reaches`)
         let wb = n - 3 * md.laws.len();
         for (k, lw) in md.laws.iter().enumerate() {
             let gam = gam_law((&mt, &groups), h, free, lw);
@@ -6610,11 +6592,11 @@ impl Solver {
         out
     }
 
-    /// Law k's two rows' reaches at `ev` (rung AM.6, issue 0006; b's unit, m or rad, before
+    /// Law k's two rows' reaches at `ev` (1.27.0, issue 0006; b's unit, m or rad, before
     /// the row's gam): None for a row not engaged at its compliance `gam` (`g - g_ref < gam
     /// lam`, the step's own test) or with no line; an engaged row's gap `s (q_b - L(q_a))`
     /// resolves to one double of `q_b`, of `q_a` times its line's slope and of the line's
-    /// value, `d_j = ulp(q_b) + |f'_j| ulp(q_a) + ulp(f_j)` (rung Z.3's term of
+    /// value, `d_j = ulp(q_b) + |f'_j| ulp(q_a) + ulp(f_j)` (1.16.0's term of
     /// `Solver::fixed_reach`).  Where both rows are engaged (a follower seated in a valley,
     /// at a convex knot) each row's reach is `d_0 + d_1`: the two rows hold the coordinates
     /// at the meeting point of two lines each computed from its own knot, which resolves no
@@ -6649,15 +6631,15 @@ impl Solver {
     }
 
     /// The springs' and the force laws' part of [`Solver::fixed_reach`]
-    /// (rung AJ.10, 1.23.1, GitHub #14's stiff side): each one's reach on
+    /// (1.23.1, GitHub #14's stiff side): each one's reach on
     /// the free coordinates' momentum rows, added to `out`.
     fn force_reach(&self, ev: &Eval, ctx: &Ctx, out: &mut [f64]) {
-        // the springs and the force laws (rung AJ.10, 1.23.1, GitHub #14's stiff side, triage
-        // 0018): each a force along the line between two world points, so its length resolves
-        // to one double of each end's largest coordinate and its force moves by its stiffness in
-        // the step (`kk`: k + c / h a spring's, c / h a damper's, dF/dL a magnet's, the engaged
-        // piece's a bumper's, 0 open) times that, a coordinate's momentum row by |G_i| times
-        // it, as a cord's.  #14's scene: a 1e5 N s/m damper at the floor's h = 3.91e-7 s is
+        // the springs and the force laws (triage 0018): each a force along the line between two
+        // world points, so its length resolves to one double of each end's largest coordinate and
+        // its force moves by its stiffness in the step (`kk`: k + c / h a spring's, c / h a
+        // damper's, dF/dL a magnet's, the engaged piece's a bumper's, 0 open) times that, a
+        // coordinate's momentum row by |G_i| times it, as a cord's.  #14's scene: a 1e5 N s/m
+        // damper at the floor's h = 3.91e-7 s is
         // 2.6e11 N/m, so one double of its 0.01 m end (1.7e-18 m) is 4.4e-7 N, 44 times the
         // default newton_tol, a reach no row counted before
         let md = &self.model;
@@ -6681,7 +6663,7 @@ impl Solver {
         }
     }
 
-    /// Rung AA.4's in-step loads (the measurement's, [`PinNormalFrom::InStep`]):
+    /// The in-step loads of 1.17.0's measurement ([`PinNormalFrom::InStep`]):
     /// the step `res` re-solved at its own end's pin loads until they hold
     /// to 1e-12 of their size (the lag's gain is 1e-3 on the cases, so a
     /// few passes; at most 50), from the step's warm start `warm0`; the
@@ -6711,10 +6693,10 @@ impl Solver {
     /// One step of h ending at `t1` on the run's clock, halved on a Newton
     /// failure (`step`).  A halved step is two of h / 2, the first ending
     /// at `t + h / 2` from the step's own start and the second at `t1`: no
-    /// time is a running sum (rung S.1).
+    /// time is a running sum (1.3.0).
     ///
     /// A step in which a damped segment comes taut from slack is split at
-    /// that instant (rung P.1, 1.3.1's item 1: `Solver::split_at`):
+    /// that instant (1.3.1: `Solver::split_at`):
     /// its first part ends where the segment's route length reaches its
     /// cord's, at `t + x` from the step's own start, and the remainder at
     /// `t1`, so the clock's count and the frame's time are as unsplit.
@@ -6723,7 +6705,7 @@ impl Solver {
     ///
     /// Newton fails at the smallest step the halving allows.
     pub fn step(&mut self, h: f64, t1: f64, depth: usize) -> Result<(), Error> {
-        // one clock step of the arming spent (rung H.3, `RESCUE_ARMED`)
+        // one clock step of the arming spent (1.7.2, `RESCUE_ARMED`)
         self.armed = self.armed.saturating_sub(1);
         self.soft_armed = self.soft_armed.saturating_sub(1);
         self.step_in(h, t1, depth, &[])
@@ -6735,7 +6717,7 @@ impl Solver {
     /// carry its list.
     #[expect(
         clippy::too_many_lines,
-        reason = "the step's halving tree and its last resorts in one procedure: rung AI.2's regularized fallback, beside the rescue, took it past the limit"
+        reason = "the step's halving tree and its last resorts in one procedure: 1.24.0's regularized fallback, beside the rescue, took it past the limit"
     )]
     fn step_in(
         &mut self,
@@ -6744,7 +6726,7 @@ impl Solver {
         depth: usize,
         done: &[(usize, usize)],
     ) -> Result<(), Error> {
-        // the last commit's rezones (rung AF.5), before this step's first solve; a halved or split
+        // the last commit's rezones (1.21.1), before this step's first solve; a halved or split
         // step's parts find none left
         self.apply_rezone();
         let warm0 = self.warm.clone();
@@ -6752,28 +6734,28 @@ impl Solver {
         self.floor_ok = depth >= HALVINGS;
         self.stall = None;
         // the patches at the step's start and the step solved again where one did not hold
-        // (rung AI.8, `Solver::solve_shaped`)
+        // (1.24.0, `Solver::solve_shaped`)
         let mut res = self.solve_shaped(h, t1, &warm0, floor0);
-        // rung AA.4's measurement (test only): the reaction-read rows' loads solved within the step
+        // 1.17.0's measurement (test only): the reaction-read rows' loads solved within the step
         if self.pin_normal_from == PinNormalFrom::InStep && self.reads_reaction() {
             res = self.settle_and_resolve(res, h, t1, &warm0);
         }
         self.floor_ok = false;
-        // the worst row of this step's own solve, where it stalled at the halving's floor (rung
-        // AJ.1): the stop below names it; the rescue's solves leave it as it is
+        // the worst row of this step's own solve, where it stalled at the halving's floor
+        // (1.23.1): the stop below names it; the rescue's solves leave it as it is
         let stall = self.stall.take();
         let mut res = match res {
             Ok(r) => r,
             Err(Error::Tendon(_)) => None,
             Err(e) => return Err(e),
         };
-        // a step that did not converge carrying a loaded point past its face's border (rung
-        // AI.9, `border`, the owner's ruling Q5 (a)): the point let go at the step's start where
+        // a step that did not converge carrying a loaded point past its face's border
+        // (1.24.0, `border`): the point let go at the step's start where
         // its crossing is there; above the halving's floor the step split at the crossing as at
         // a law's crest, each part one halving deeper (so the splits are bounded as the halvings
         // are) and the two one step of the clock's count; at the floor, solved again with the
         // point let go over the whole step; each solved afresh from the step's start.  Only where
-        // the step did not converge (AI.9's rule R4): a step that solved is never split for a
+        // the step did not converge (1.24.0): a step that solved is never split for a
         // border, so every run that passed its borders runs as it did (`dead_point_rub`'s pad
         // leaving its plate, the latch's nose its tooth)
         if res.is_none()
@@ -6810,18 +6792,18 @@ impl Solver {
                 }
             }
         }
-        // the rescue (rung G.3) where the run would stop for the step's sake alone: a segment
-        // within one step of running out stops it first, as before (rung S.1); not under the
-        // test hook that leaves the positions' reach out (`positions_reach`).  Since rung H.3
+        // the rescue (1.7.1) where the run would stop for the step's sake alone: a segment
+        // within one step of running out stops it first, as before (1.3.0); not under the
+        // test hook that leaves the positions' reach out (`positions_reach`).  Since 1.7.2
         // also at RESCUE_DEPTH or deeper while a rescue that solved has the run armed
         // (`RESCUE_ARMED`): issue 0001's crawl, every leaf of each step's halving tree rescued
-        // (rung AI.2) the regularized fallback after the rescue at the halving's floor, and where a
+        // (1.24.0) the regularized fallback after the rescue at the halving's floor, and where a
         // regularized step that solved has the run armed (`SOFT_ARMED`) at RESCUE_DEPTH too, there
-        // without the rescue first (AI.2's rule R1: #21's minimal 14.4 s with it, 1.63 s without);
+        // without the rescue first (1.24.0: #21's minimal 14.4 s with it, 1.63 s without);
         // the rescue's own arming does not reach the fallback, so a run that is only rescued is as
         // before
         let reach = res.is_none() && self.positions_reach && self.running_out().is_none();
-        // (rung AI.3) never under `strict`: the rigid verdict, the stop below saying so
+        // (1.24.0) never under `strict`: the rigid verdict, the stop below saying so
         let fallback = res.is_none()
             && !self.model.strict
             && (depth >= HALVINGS || (self.soft_armed > 0 && depth >= RESCUE_DEPTH))
@@ -6842,7 +6824,7 @@ impl Solver {
                 }
             }
         }
-        // the regularized fallback (rung AI.2, 1.24.0's item 1) where the rescue failed too: the
+        // the regularized fallback (1.24.0) where the rescue failed too: the
         // step solved again with every friction row on the smooth law, counted; where it fails as
         // well, the stop names both attempts' worst rows
         let mut soft_stall = None;
@@ -6855,7 +6837,7 @@ impl Solver {
                 self.soft_armed = SOFT_ARMED + 1;
             }
         }
-        // the floor's last try (rung AM.10, attempt 3; GitHub #35, triage 0040): a screw whose
+        // the floor's last try (1.27.0; GitHub #35, triage 0040): a screw whose
         // thread a contact pushes, solved with the push of the step before (`Solver::lag_push`),
         // where the step with the push a column of its own, its rescue and its regularized step
         // all failed (a screw lowered through a closed contact past its thread's Painleve bound
@@ -6870,7 +6852,7 @@ impl Solver {
             res = self.lag_push(h, t1, &warm0, fallback)?;
         }
         // a law whose q_a the step carried past a whole piece of its table with the follower below
-        // a knot it passed (rung Z.3, `Solver::law_passed`), or (rung AE.2, issue 0003) past one
+        // a knot it passed (1.16.0, `Solver::law_passed`), or (1.21.0, issue 0003) past one
         // crest with the follower below it, carried into its own piece's line: halved as a step
         // that did not converge, and at the halving's floor the run stops naming it
         if let Some((ev, c)) = &res
@@ -6889,8 +6871,8 @@ impl Solver {
             }
             res = None;
         }
-        // a catch past a law's jam whose stick the step solved past its friction's bound (rung
-        // AM.3c, `Solver::law_catch_past_bound`): halved as a step that did not converge, and at
+        // a catch past a law's jam whose stick the step solved past its friction's bound
+        // (1.27.0, `Solver::law_catch_past_bound`): halved as a step that did not converge, and at
         // the halving's floor the run stops naming it
         if let Some((ev, _)) = &res
             && let Some((name, f, bound)) = self.law_catch_past_bound(ev)
@@ -6909,9 +6891,9 @@ impl Solver {
         }
         if let Some((ev, ctx)) = res {
             // a law's crest crossed by a step whose far row pushes its follower from below that
-            // row's line (rung Z.3, `Solver::law_split`): the step split at the crest, each part a
+            // row's line (1.16.0, `Solver::law_split`): the step split at the crest, each part a
             // step one halving deeper (so the splits are bounded as the halvings are), the two
-            // one step of the clock's count, as P.1's split; at the halving's floor taken whole
+            // one step of the clock's count, as 1.3.1's split; at the halving's floor taken whole
             if depth < HALVINGS
                 && let Some(frac) = self.law_split(&ev, h)
             {
@@ -6928,7 +6910,7 @@ impl Solver {
                 return parts;
             }
             // a segment whose crossing is located within `SPLIT_LEAST` of an end is taken as taut
-            // from that end (rung P.2): the next crossing is looked for without it, and the parts
+            // from that end (1.3.1): the next crossing is looked for without it, and the parts
             // of a split for another carry it as one already placed
             let mut done = done.to_vec();
             while let Some(cross) = self.crossing(&ev, h, &done) {
@@ -6944,14 +6926,14 @@ impl Solver {
                 self.counters.at_floor = floor1;
                 done.push((cross.ci, cross.j));
             }
-            // a spring whose ends went through each other in this step (rung E.2, attempt 2): its
+            // a spring whose ends went through each other in this step (1.6.0): its
             // length is never exactly zero at a solved step, so the guard in `evaluate` alone let
             // such a run go on with the spring's line, and so its force, reversed
             if let Some(msg) = self.spring_crossed(&ev, t1) {
                 return Err(Error::Tendon(msg));
             }
             self.commit(ev, &ctx, h);
-            // a span that went through zero length in this step (rung S.1)
+            // a span that went through zero length in this step (1.3.0)
             if let Some(r) = self.passed_through() {
                 return Err(Error::RanOut(Box::new(r)));
             }
@@ -6959,13 +6941,13 @@ impl Solver {
             Ok(())
         } else {
             if depth >= HALVINGS {
-                // a segment within one step of running out is why (rung S.1)
+                // a segment within one step of running out is why (1.3.0)
                 if let Some(r) = self.running_out() {
                     return Err(Error::RanOut(Box::new(r)));
                 }
-                // the regularized step's own attempt, where it was made (rung AI.2): named after the
+                // the regularized step's own attempt, where it was made (1.24.0): named after the
                 // rigid step's, its worst row in the same words
-                // or, under `strict` (rung AI.3), that it was not tried and why
+                // or, under `strict` (1.24.0), that it was not tried and why
                 let lagged = if lag {
                     "; nor with its screws' threads reading their contacts' push of the step \
                      before"
@@ -6979,9 +6961,8 @@ impl Solver {
                         soft_stall.map_or_else(String::new, |w| w.said())
                     )
                 } else if self.model.strict && self.positions_reach {
-                    // the floor's last try withheld too where it was reachable (rung AM.10,
-                    // attempt 6: attempt 5's verifier's note 6), after the words docs/model.md
-                    // quotes
+                    // the floor's last try withheld too where it was reachable (1.27.0),
+                    // after the words docs/model.md quotes
                     let also = if reach && self.pushes_thread() {
                         STRICT_LAG
                     } else {
@@ -7005,7 +6986,7 @@ impl Solver {
         }
     }
 
-    /// The rescue (rung G.3, issue 0001): the step of h ending at `t1`
+    /// The rescue (1.7.1, issue 0001): the step of h ending at `t1`
     /// solved again where the first solve failed at the halving's floor, so
     /// where the run would otherwise stop ("the step does not converge").
     /// From the same predictor and warm start (`warm0`), in up to three
@@ -7015,11 +6996,11 @@ impl Solver {
     ///   segment crosses slack with the cord still running over the node;
     /// - `Rescue::Hold`: the hold rule as in the first solve (the issue's
     ///   minimal scene stops at 2.73452 s without this pass);
-    /// - `Rescue::Smooth` (rung G.3b): the first pass's rows smoothed, with
+    /// - `Rescue::Smooth` (1.7.1): the first pass's rows smoothed, with
     ///   continuation ([`Solver::smooth_newton`]), where a segment resting at
     ///   its slack corner within a double pins the breakpoint search (the
     ///   issue's minimal scene stops at 3.431337 s without this pass, and
-    ///   `handover_corner` at 0.692223 s).  A rescue G.3's two passes solve is
+    ///   `handover_corner` at 0.692223 s).  A rescue 1.7.1's two passes solve is
     ///   solved as before.
     ///
     /// The first two passes with the breakpoint search ([`Solver::rescue_search`]),
@@ -7028,7 +7009,7 @@ impl Solver {
     /// ([`Solver::floor_filter`]), and `RESCUE_NEWTON` times `newton_max`
     /// iterations.
     ///
-    /// The cause, traced in G.2: where a cord goes slack, or comes taut,
+    /// The cause, traced in 1.7.1: where a cord goes slack, or comes taut,
     /// while it still runs over its nodes, the node rows across a segment's
     /// zero-tension corner are scaled seven to ten orders apart (the drag's
     /// `NODE_DRAG / h` on the slack side, the segment's `EA / L0` on the
@@ -7039,13 +7020,13 @@ impl Solver {
     ///
     /// It acts only where today's solve fails at the floor, so no step any
     /// run commits without it is decided differently, and no golden byte
-    /// moves (ruling 4 of the 1.7.1 batch).  Since rung H.3 (1.7.2) also
+    /// moves (1.7.1's condition for a fix acting only where Newton stalls).  Since 1.7.2 also
     /// above the floor, at `RESCUE_DEPTH` or deeper, where a rescue that
     /// solved has the run armed (`RESCUE_ARMED`): still only in a run that
     /// has already needed it at the floor, so every run that never does
     /// (every golden run) is as before.  Not silent: each rescue is
     /// counted ([`Counters::rescued`], which summary.md and the run's stdout
-    /// line say since rung H.2) and is a `solver.rescue` event under
+    /// line say since 1.7.2) and is a `solver.rescue` event under
     /// `INVOLVE_TELEMETRY` (the step's start and length, whether it was
     /// solved, the passes and the Newton iterations it spent: `passes` 3 is
     /// the smoothing's, counted in [`Counters::smoothed`] too); a step it
@@ -7097,14 +7078,14 @@ impl Solver {
         Ok(res)
     }
 
-    /// The earliest crossing in a solved step of h (rung P.1): a segment of a
+    /// The earliest crossing in a solved step of h (1.3.1): a segment of a
     /// damped cord (`damping > 0`) slack at the step's start (its strain
     /// `eps_prev < 0`) and taut at its end by more than the solve resolves
-    /// (`eps > SPLIT_STRAIN newton_tol / EA`, rung P.2), not yet split for
+    /// (`eps > SPLIT_STRAIN newton_tol / EA`, 1.3.1), not yet split for
     /// `SPLITS_PER_SEGMENT` times in this step (`done`); the step is long
     /// enough for two parts of `SPLIT_LEAST` of the scene's step.  Whether
     /// its instant lies that far from both ends is judged on the instant
-    /// located, not on this estimate (rung P.2, P.1's verifier's fault 3: a
+    /// located, not on this estimate (1.3.1: a
     /// crossing at 0.995 of a step whose estimate fell past the floor was
     /// left unsplit, its first catch 387 N where the split gives 1184 N).
     /// The instant, first estimated: linear in the gap along its rate at the
@@ -7122,8 +7103,8 @@ impl Solver {
     /// over the step has the law's own pull at its end.  The Kelvin-Voigt
     /// law's damper jumps there by `c v`, and the step ramped it in over the
     /// part of the step after the contact (`(eps - max(eps_prev, 0)) / h`,
-    /// rung S.2): under-resolved where `m / c` is a few steps (S.2's
-    /// verifier's fault 2: 9 to 29 % low, under half where a step or less).
+    /// 1.3.0): under-resolved where `m / c` is a few steps (9 to 29 % low,
+    /// under half where a step or less).
     /// mk2's cords are undamped: its level 5 runs meet no split.
     fn crossing(&self, ev: &Eval, h: f64, done: &[(usize, usize)]) -> Option<Crossing> {
         let least = SPLIT_LEAST * self.model.h;
@@ -7135,8 +7116,8 @@ impl Solver {
             if c.beta <= 0.0 {
                 continue;
             }
-            // a crossing the solve resolves: the unsplit end's strain over newton_tol / EA (rung
-            // P.2, SPLIT_STRAIN); a segment exactly at its rest length at the step's start starts at
+            // a crossing the solve resolves: the unsplit end's strain over newton_tol / EA (1.3.1,
+            // SPLIT_STRAIN); a segment exactly at its rest length at the step's start starts at
             // the contact, and the step is already the remainder
             let resolved = SPLIT_STRAIN * self.model.newton_tol / c.ea;
             for (j, (&e0, &e1)) in self.eps_prev[ci].iter().zip(&ev.segs[ci].eps).enumerate() {
@@ -7177,23 +7158,23 @@ impl Solver {
         best
     }
 
-    /// A step of h split at the instant `cross`'s segment comes taut (rung
-    /// P.1, 1.3.1's item 1): the instant located by [`Solver::locate`],
+    /// A step of h split at the instant `cross`'s segment comes taut
+    /// (1.3.1): the instant located by [`Solver::locate`],
     /// then the step's first part to it and the remainder to `t1`, each a
     /// step of its own ([`Solver::step_in`]: halved if it fails, as any step
     /// is, and the remainder split again where another segment comes taut),
     /// with the segment in `done`.  None where the instant lies within
-    /// `SPLIT_LEAST` of the scene's step of either end of the step (rung P.2,
-    /// P.1's verifier's fault 3: judged on the located instant, whatever the
+    /// `SPLIT_LEAST` of the scene's step of either end of the step (1.3.1:
+    /// judged on the located instant, whatever the
     /// first estimate): the caller takes the step whole, as solved.
     ///
     /// Why: in the remainder the segment starts at its rest length, so the
-    /// damping's rate `(eps - max(eps_prev, 0)) / h` (rung S.2) is the
+    /// damping's rate `(eps - max(eps_prev, 0)) / h` (1.3.0) is the
     /// contact's own, and backward Euler's damper pulls `c v1` from the first
     /// step after the contact: the Kelvin-Voigt law's jump where it happens.
     /// The unsplit step ramped the damper in over the part of the step after
     /// the contact, its first-step pull about `c v` times that part's share
-    /// (S.2's verifier's model of the step, a script not kept).
+    /// (a model of the step made in 1.3.0).
     fn split_at(
         &mut self,
         h: f64,
@@ -7245,34 +7226,33 @@ impl Solver {
     }
 
     /// The instant within a step of h (from its start) at which `cross`'s
-    /// segment comes taut, its strain's root (rung P.1; rung P.2, P.1's
-    /// verifier's fault 1): the latest point found on the slack side (the
+    /// segment comes taut, its strain's root (1.3.1): the latest point found on the slack side (the
     /// segment's strain at the first part's end within the solve's
-    /// resolution of zero or under it, rung P.3) of a bracket on the
+    /// resolution of zero or under it, 1.3.1) of a bracket on the
     /// root, which is located when the bracket is `SPLIT_TOL` of the step
     /// wide.  Each solve is of the first part from the step's start (the warm
     /// start and the float floor's count put back after it: nothing is
     /// committed); a solve that fails is taken as past the root (it bounds
     /// the bracket from above), and one whose strain is within the solve's
-    /// resolution as short of it (rung P.3).  The first at
+    /// resolution as short of it (1.3.1).  The first at
     /// [`Solver::crossing`]'s estimate (`cross.at`); each after it at the
     /// root [`Bracket::predict`] gives (the quadratic through the slack
     /// side's points, the step's start and the two latest slack points or
     /// the start, its rate and the latest one; the taut side's secant after
-    /// a taut solve or where the slack side is flat, rung C.2) where that
+    /// a taut solve or where the slack side is flat, 1.4.0) where that
     /// falls inside the bracket; with no slack point yet, short of the
     /// latest taut one by a back-off that grows eight times a solve; else
     /// the bracket's middle; the prediction aimed a quarter of the tolerance
     /// past the root after a slack point and short of it after a taut one
     /// (eight times farther for each further solve on the same side since
-    /// C.2: [`Bracket::offset`]), so a good prediction closes the bracket in
-    /// two solves (rung P.2; P.1 aimed the secant through the two latest
+    /// 1.4.0: [`Bracket::offset`]), so a good prediction closes the bracket in
+    /// two solves (1.3.1, which aimed the secant through the two latest
     /// slack points, then regula falsi with Illinois' halving).
     /// Where the last two solves did not together halve the bracket, the
-    /// next is at its middle (rung C.2, [`Halving`]), so any three solves
+    /// next is at its middle (1.4.0, [`Halving`]), so any three solves
     /// halve it at least once and `SPLIT_ITERS` solves locate any instant to
-    /// `SPLIT_TOL` (rung C.2b: C.2 wrote every second solve, and a cap of
-    /// 42 that a creeping adversary leaves 6.1e-5 of the step wide); before C.2 the
+    /// `SPLIT_TOL` (1.4.0, which first wrote every second solve, and a cap of
+    /// 42 that a creeping adversary leaves 6.1e-5 of the step wide); before 1.4.0 the
     /// cap was 8 and 596 of the 3,459 splits of v1.5's sweeps ended at it
     /// with the bracket up to 0.032 of the step.  `iters` solves at most
     /// (`SPLIT_ITERS`; a test asks fewer, and then the bracket may be wider
@@ -7287,17 +7267,15 @@ impl Solver {
     /// stays slack (the bodies' own motion: backward Euler's free step is
     /// quadratic in its length), and bends past the root where the ramped
     /// damper pulls, so the slack side's points extrapolate well and the
-    /// taut side's do not.  P.1 judged the instant on the strain over the
+    /// taut side's do not.  1.3.1 judged the instant on the strain over the
     /// bracket's secant slope, which is the slack side's: on a flat taut side
     /// (`damping / step` 20000) a taut point with a small strain passed, the
-    /// instant 7.6e-4 of a step late at the cap (P.1's verifier,
-    /// `probe/taut.py`).  The width bounds the instant whatever either
-    /// side's slope.  A first part ending a hair before the contact also
+    /// instant 7.6e-4 of a step late at the cap (a probe in 1.3.1).  The width bounds the instant
+    /// whatever either side's slope.  A first part ending a hair before the contact also
     /// keeps clear of the tension law's corner (the segment exactly at its
     /// rest length beside a node switching from held to sliding), where 24
-    /// of P.1's 525 stress-cord first parts failed and were halved (the
-    /// verifier's variant B, landing on the slack side: the halvings back
-    /// to S.3's count).
+    /// of 1.3.1's 525 stress-cord first parts failed and were halved (ending
+    /// on the slack side brings the halvings back to 1.3.0's count).
     fn locate(
         &mut self,
         h: f64,
@@ -7313,7 +7291,7 @@ impl Solver {
         let mut br = Bracket::new(h, cross);
         let mut x = cross.at.clamp(least, h - least);
         let mut solves = 0;
-        // the bracket's halving, the cap's derivation (rung C.2; `Halving` since C.2b)
+        // the bracket's halving, the cap's derivation (1.4.0, `Halving`)
         let mut halving = Halving::new(h);
         while solves < iters {
             solves += 1;
@@ -7345,10 +7323,10 @@ impl Solver {
             }
             // the next solve: past the predicted root after a slack point, short of it after a taut
             // or failed one (`Bracket::offset`), inside the bracket; at its middle where the last
-            // two solves did not together halve it (rung C.2, `Halving`), or where the aim falls
+            // two solves did not together halve it (1.4.0, `Halving`), or where the aim falls
             // outside it.  A middle clamped to the floor still halves: it is clamped only where the
             // bracket is narrower than two floors with an end within one of the step's, so the
-            // solve leaves at most half of it (rung C.2b)
+            // solve leaves at most half of it (1.4.0)
             let width = br.hi.0 - br.lo.0;
             let must = halving.after(width);
             let root = br.predict(cross);
@@ -7364,8 +7342,8 @@ impl Solver {
             }
             x = next;
         }
-        // the latest slack-side point, where it leaves both parts `SPLIT_LEAST` at least (rung
-        // P.2, P.1's verifier's fault 3: the floor judged on the located instant, not on the
+        // the latest slack-side point, where it leaves both parts `SPLIT_LEAST` at least
+        // (1.3.1: the floor judged on the located instant, not on the
         // first estimate); none where it is nearer either end (no slack point past the floor
         // from the start, or one within it of the end)
         let width = br.hi.0 - br.lo.0;
@@ -7373,22 +7351,22 @@ impl Solver {
         (at, br.lo.1, solves, width)
     }
 
-    /// The step's results made the state (`_commit`): the energy accounts
+    /// The step's results made the state: the energy accounts
     /// (the step's end values times its increments), the drives' forces,
     /// the predictor's rates, the strains and the branch references.
     #[expect(
         clippy::too_many_lines,
-        reason = "one procedure in the order of the original it ports, and the runners' booking \
-                  (rung K.3) beside the nodes'"
+        reason = "one procedure in the order the accounts are made, and the runners' booking \
+                  (1.10.0) beside the nodes'"
     )]
     fn commit(&mut self, ev: Eval, ctx: &Ctx, h: f64) {
-        // each law's references at this step (rung AM.3b), read before the state moves on: the
+        // each law's references at this step (1.27.0), read before the state moves on: the
         // open test's reach is measured from them
         let law_refs: Vec<f64> = (0..self.model.laws.len())
             .map(|k| self.law_gref(k, 0).abs().max(self.law_gref(k, 1).abs()))
             .collect();
         let nq = self.model.nq();
-        // every body's momentum at the step's start, for the joints' reactions (rung AA.3), read
+        // every body's momentum at the step's start, for the joints' reactions (1.17.0), read
         // before the state moves on; none on a model that computes no reactions
         let mom0 = self
             .model
@@ -7396,14 +7374,14 @@ impl Solver {
             .then(|| self.momenta_every(&self.last.joints, &self.v));
         let mut dq: Vec<f64> = (0..nq).map(|i| ev.q1[i] - self.q[i]).collect();
         // a ball's and a free body's turn moved h w1 (`log(R1 R0^T)`, while h |w1| < pi), which
-        // q1 - q0 is not across the logarithm's branch (rung AC.4; AC.0-derive section 5)
+        // q1 - q0 is not across the logarithm's branch (1.19.0)
         for t in self.model.turn_starts() {
             for (d, v) in dq[t..t + 3].iter_mut().zip(&ev.v1[t..t + 3]) {
                 *d = h * v;
             }
         }
         // the prescribed coordinates' drive force (a coordinate in a chain: its inertial force
-        // less Q, as its momentum row; rung M.4b)
+        // less Q, as its momentum row; 1.2.0)
         let drive: Vec<f64> = (0..nq)
             .map(|i| {
                 if self.model.coupled[i] {
@@ -7413,8 +7391,8 @@ impl Solver {
                 }
             })
             .collect();
-        // drive[presi] . dq[presi] + (Qe + Qm) . dq, each summed in order (rung C.2; from R.6 to
-        // C.2 NumPy's 1-D dot as OpenBLAS's ddot sums it)
+        // drive[presi] . dq[presi] + (Qe + Qm) . dq, each summed in order (1.4.0; from 0.2.0 to
+        // 1.4.0 the first engine's 1-D dot, as OpenBLAS's ddot sums it)
         let dp: Vec<f64> = ctx.presi.iter().map(|&i| drive[i]).collect();
         let qp: Vec<f64> = ctx.presi.iter().map(|&i| dq[i]).collect();
         let e_in = inner(&dp, &qp);
@@ -7423,7 +7401,7 @@ impl Solver {
         self.e_in += e_in + e_ext;
         for (ci, c) in self.model.cables.iter().enumerate() {
             let sg = &ev.segs[ci];
-            // a sleeve's runners hold their material coordinates (rung K.3): no node slides
+            // a sleeve's runners hold their material coordinates (1.10.0): no node slides
             for (_, sa, sb, t) in c.inner_nodes().filter(|_| c.sleeve.is_none()) {
                 let i = c.sidx[t];
                 let ds = ev.s1[i] - self.s[i];
@@ -7433,7 +7411,7 @@ impl Solver {
                 self.node_terms.add(&terms);
             }
             // the damping's work over the stretch the step made, from the strain it started at: a
-            // rezone's where one set it (rung AF.5), the last step's end elsewhere
+            // rezone's where one set it (1.21.1), the last step's end elsewhere
             let start = |j: usize| {
                 self.eps_rezoned
                     .iter()
@@ -7445,11 +7423,10 @@ impl Solver {
                 .collect();
             self.e_damp += pairwise_sum(&terms);
         }
-        // the runners' slips (rung K.3; the booking rung K.9's, the owner's ruling (a) of
-        // 2026-12-01), booked as `node`.  Each of a runner's two rows is a Coulomb box on mu N
-        // with the node drag (`runner_rows`), so the work a slip does against it over the step
-        // is the row's force times the slip, `(mu N + cd |dx|) |dx|`: z's on dz, psi's on the
-        // arc r dpsi, N the step's end.  K.3 booked the elastic energy the runners' move
+        // the runners' slips (1.10.0), booked as `node`.  Each of a runner's two rows is a Coulomb
+        // box on mu N with the node drag (`runner_rows`), so the work a slip does against it over
+        // the step is the row's force times the slip, `(mu N + cd |dx|) |dx|`: z's on dz, psi's on
+        // the arc r dpsi, N the step's end.  1.10.0 booked the elastic energy the runners' move
         // releases at the step's end coordinates, U(q1, rz0) - U(q1, rz1), which is that work
         // plus the move's Bregman gap; the gap belongs to the balance as every elastic gap of
         // the step does (ladders.rs, "The energy bound"), and booked as `node` it took the
@@ -7458,7 +7435,7 @@ impl Solver {
         // work), as no case before it, every one of whose runners held its angle, could show.
         // The release stays where a runner starts the step out of its box (a smooth sleeve's
         // at its lay, `sleeve_bunch`): its move then is not a slip at the bound but a jump to
-        // balance whose energy no row's force measures, and the sleeve books K.3's release
+        // balance whose energy no row's force measures, and the sleeve books 1.10.0's release
         // that step.  Out of the box is past its bound, the drag at the last step's slip and
         // four `newton_tol` (the row's residual is a force), and not held at its track's end.
         if !self.model.runners.is_empty() {
@@ -7515,11 +7492,11 @@ impl Solver {
                 };
             }
         }
-        // the springs' dampers (rung E.2): c (L - L_c) / h times L - L_c, each never negative
+        // the springs' dampers (1.6.0): c (L - L_c) / h times L - L_c, each never negative
         for (se, lc) in ev.springs.iter().zip(&self.spring_len) {
             self.e_damp += se.damp * (se.len - lc);
         }
-        // the force laws' dampers (rung AD.3): c (L - L_c) / h times L - L_c, each never
+        // the force laws' dampers (1.20.0): c (L - L_c) / h times L - L_c, each never
         // negative; a magnet books nothing here (its potential is in `elastic`); a bumper's
         for ((fl, se), lc) in self
             .model
@@ -7528,17 +7505,17 @@ impl Solver {
             .zip(&ev.forces)
             .zip(&self.force_len)
         {
-            // the bumper's (rung AD.4) its damping share, c dL^2 / h engaged, k (L0 - L) dL
+            // the bumper's (1.20.0) its damping share, c dL^2 / h engaged, k (L0 - L) dL
             // clamped, each never negative ([`bumper_law`])
             if matches!(fl.law, PairLaw::Damper { .. } | PairLaw::Bumper { .. }) {
                 self.e_damp += se.damp * (se.len - lc);
             }
         }
-        // the joint springs' dampers (rung X.4): c dq / h times dq, each never negative
+        // the joint springs' dampers (1.14.0): c dq / h times dq, each never negative
         for (js, je) in self.model.joint_springs.iter().zip(&ev.jsprings) {
             self.e_damp += je.damp * dq[js.dof];
         }
-        // a ball's damping on its turn (rung AC.4): c w1 times its turn h w1, never negative
+        // a ball's damping on its turn (1.19.0): c w1 times its turn h w1, never negative
         for &(t, c) in &self.model.turn_damping {
             for (v, d) in ev.v1[t..t + 3].iter().zip(&dq[t..t + 3]) {
                 self.e_damp += c * v * d;
@@ -7556,7 +7533,7 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
-        // the contacts' friction (rung Y.4; Y.0's section 11: `slide`, sliding between two
+        // the contacts' friction (1.15.0: `slide`, sliding between two
         // bodies' surfaces), each row's force times its slip over the step, -f (J_t . dq), as a
         // friction row's; none without a contact
         if !ev.ck.is_empty() {
@@ -7569,7 +7546,7 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
-        // the laws' friction (rung Z.4; Z.0's section 7: `slide`, b's point sliding on a's
+        // the laws' friction (1.16.0: `slide`, b's point sliding on a's
         // surface), each its force times its slip over the step, -f (J_t . dq), as a contact's;
         // none without a law with friction
         if ev.slip.iter().any(Option::is_some) {
@@ -7585,9 +7562,9 @@ impl Solver {
                 .collect();
             self.e_slide += pairwise_sum(&terms);
         }
-        // the couplings' losses (rung U.4, U.0's section 6: `slide`, the mesh a pair of joints'
+        // the couplings' losses (1.12.0: `slide`, the mesh a pair of joints'
         // friction), each its force times its coordinate's move, as a friction row's -f (jf . dq)
-        // at the force `loss_booking` gives (rung AF.4: a catch step's at the load the mesh passes,
+        // at the force `loss_booking` gives (1.21.1: a catch step's at the load the mesh passes,
         // its impulse left in the balance), the same force `LossBook` books
         let fl_book = self.loss_booking(&ev, ctx, h, &dq);
         if !fl_book.is_empty() {
@@ -7637,23 +7614,23 @@ impl Solver {
         self.lp.clone_from(&ev.lp);
         self.ll.clone_from(&ev.ll);
         self.lf.clone_from(&ev.lf);
-        // the contacts' forces and behind flags (rung Y.3; Y.0 5.0, rule 3) at the accepted pose:
+        // the contacts' forces and behind flags (1.15.0, the behind rule) at the accepted pose:
         // set beyond the extent more than H behind the plane, kept while the core is more than H
         // behind the plane or the patch overlaps the face by more than H, cleared only where both
         // are within H; none without a contact
         if !ev.ck.is_empty() {
             self.lk.clone_from(&ev.lk);
             self.fk.clone_from(&ev.fk);
-            // (rung AI.9) a flag set at a border kept as `Solver::keep_behind` says
+            // (1.24.0) a flag set at a border kept as `Solver::keep_behind` says
             self.keep_behind(&ev);
-            // (rung AM.12) a face let go at a handover's crossing kept as `Solver::keep_handed`
+            // (1.27.0) a face let go at a handover's crossing kept as `Solver::keep_handed`
             // says
             self.keep_handed(&ev);
         }
         // before the time moves on: the loads in the bearing's pull are read at the step's start,
-        // as _commit calls _set_thrust before the time moves
+        // as the commit has always set it before the time moves
         self.set_thrust(&ev);
-        // a closed cord's slipping wraps keep their markers' place on the arc (rung AF.5): found
+        // a closed cord's slipping wraps keep their markers' place on the arc (1.21.1): found
         // here against the step's start, applied before the next step
         self.rezones = self.rezone(&ev);
         self.eps_rezoned.clear();
@@ -7671,7 +7648,7 @@ impl Solver {
             .zip(&ev.geo)
             .map(|(c, g)| g.commit_refs(&c.nodes))
             .collect();
-        // the step's end as its caller reckoned it on the run's clock (rung S.1), not t + h
+        // the step's end as its caller reckoned it on the run's clock (1.3.0), not t + h
         self.t = ctx.t1;
         self.free.clone_from(&ctx.free);
         self.counters.steps += 1;
@@ -7682,12 +7659,12 @@ impl Solver {
             .map(|sg| (sg.ell.clone(), sg.l0.clone()))
             .collect();
         self.prev_spans = self.last.geo.iter().map(|g| g.spans.clone()).collect();
-        // each law's open or closed at the step's end (rung Z.4): its spells found at the step,
+        // each law's open or closed at the step's end (1.16.0): its spells found at the step,
         // so a count does not depend on the output rate; none without a law
         if !ev.law.is_empty() {
-            // each law's reach on its own rows' gam (rung AI.6, GitHub #13's rule on #17's
+            // each law's reach on its own rows' gam (1.24.0, GitHub #13's rule on #17's
             // scale), over the coordinates this step left free, as its rows read it, past the
-            // larger of its two rows' references at the step (rung AM.3b): an engaged row
+            // larger of its two rows' references at the step (1.27.0): an engaged row
             // converges within newton_tol gam of its reference, not of 0, so a reference held at
             // 1.4e-14 left GitHub #33's gear, loaded at 0.519 N m, at 2.438e-12 rad against a reach
             // of 2.434e-12 at newton_tol 1e-8, read open for one step
@@ -7701,15 +7678,14 @@ impl Solver {
             self.law_watch
                 .step(self.t, (&ev.law, &ev.ll), &ev.q1, &self.model.laws, rule);
         }
-        // the joints' reactions at the step's end (rung AA.3), the loads read at t1
+        // the joints' reactions at the step's end (1.17.0), the loads read at t1
         self.set_reactions(&ev, mom0.as_deref(), h, ctx.t1);
-        // the step before's evaluation is read no more (rung AL.8: its storage to the store)
+        // the step before's evaluation is read no more (1.26.0: its storage to the store)
         let old = std::mem::replace(&mut self.last, ev);
         self.recycle(old);
     }
 
-    /// Rung AF.5 (1.21.1's item 4, issue 0007; the owner's ruling Q3 (a)):
-    /// the rezone of a closed cord's wraps that slid over the step just
+    /// 1.21.1 (issue 0007): the rezone of a closed cord's wraps that slid over the step just
     /// solved, found at its commit ([`Rezone`]) and applied before the next
     /// step ([`Solver::apply_rezone`]).  A wrap's marker, the boundary
     /// between its two segments, is a point of the pulley (`route::wrap`'s
@@ -7719,7 +7695,7 @@ impl Solver {
     /// that slips, the marker would sweep the belt's material from one span
     /// into the other: 1.21.0's belt held still by a fixed pulley moved
     /// 0.211 m of rest length from its slack span to its tight one in 2 s,
-    /// its grip falling from 5.85 to 4.48 N (AF.0-derive section 4).
+    /// its grip falling from 5.85 to 4.48 N (derived in 1.21.1).
     ///
     /// So a node that slid ([`node_slid`]) has its marker put back at the
     /// fraction of its arc it stood at the step's start, f0 = (tm - tin0) /
@@ -7741,7 +7717,7 @@ impl Solver {
     /// slides under it the whole arc, the tension difference times the
     /// surface's travel).  It is booked at the node: 0007's books read a
     /// balance of 2.24e-3 J at 2 s without it, Delta eps / 2 of the slip's
-    /// work (AF.5's record).
+    /// work (measured in 1.21.1).
     ///
     /// The committed step stays the solve's, every column of its frame
     /// with it; the relabelling is between steps.  The strain the damping's
@@ -7756,7 +7732,7 @@ impl Solver {
     /// grip's travel at one segment's strain would put that strain's
     /// difference times the travel into the rest lengths.  A node that
     /// grips is never rezoned, so a belt that never slips keeps its bits.
-    /// The open cords' wraps are not rezoned (the owner's ruling Q3 (a):
+    /// The open cords' wraps are not rezoned (1.21.1 fixed closed belts only:
     /// `docs/model.md`'s 'A belt's slip' names their limit).
     fn rezone(&self, ev: &Eval) -> Vec<Rezone> {
         let tol = self.model.newton_tol;
@@ -7835,7 +7811,7 @@ impl Solver {
         out
     }
 
-    /// Rung AF.5: the rezones the last commit found ([`Solver::rezone`]),
+    /// 1.21.1: the rezones the last commit found ([`Solver::rezone`]),
     /// applied before the next step's first solve (once, whether it is then
     /// halved or split): each node's material offset and committed marker
     /// angle, and the energy the remap released booked at the nodes.
@@ -7855,20 +7831,20 @@ impl Solver {
 
     /// The message stopping a run whose spring's ends went through each
     /// other in the solved step `ev` to t1, if one did: its line reversed,
-    /// the rule `passed_through` applies to a span (rung S.1).
+    /// the rule `passed_through` applies to a span (1.3.0).
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
         reason = "a negated comparison stops on NaN too"
     )]
     fn spring_crossed(&self, ev: &Eval, t1: f64) -> Option<String> {
-        // A spring has no contact at zero length (rung E.2, attempt 2).  Its line from its first
+        // A spring has no contact at zero length (1.6.0).  Its line from its first
         // end to its second, dir, turns continuously while its length stays above zero; a step
         // that takes its ends through each other reverses it.  So a solved step whose dir has a
         // dot product <= 0 with the committed one (a quarter turn or more in one step, which a
         // spring sweeping past its other end without meeting it takes only at a step far too
         // long for its motion) stops the run naming the spring, rather than going on with its
         // force pointing the other way.
-        // A force law (rung AD.3) the same: its line reversed is its ends gone through each
+        // A force law (1.20.0) the same: its line reversed is its ends gone through each
         // other, a magnet's two faces or a damper's two ends, which the law does not hold.
         let spring = self
             .model
@@ -7895,9 +7871,8 @@ impl Solver {
         ))
     }
 
-    /// The segment the last step ran out, if any (rung S.1, 1.3.0's item
-    /// 3): a span whose direction reversed over the step (its end passed
-    /// through the node it was drawn up to: the cord through the hole), or
+    /// The segment the last step ran out, if any (1.3.0): a span whose direction reversed over the
+    /// step (its end passed through the node it was drawn up to: the cord through the hole), or
     /// whose length went to exactly zero: the spans before the step
     /// (`prev_spans`) against those after it (`last`).  A span turning
     /// through more than a right angle in one step is one whose end went
@@ -7905,7 +7880,7 @@ impl Solver {
     /// whose end passes the post's tangent point, keeps its direction
     /// (its tangent point moves round the post ahead of it) and is not one.
     ///
-    /// And (rung S.2, S.1's verifier's fault 2) a span pointing against its
+    /// And (1.3.0) a span pointing against its
     /// direction at its longest (`span_ref`) while it is shorter than
     /// `RUN_OUT_PASS` of that length: its end went past its node, beside
     /// it, over several steps (an end a few millimetres beside its via, the
@@ -7940,7 +7915,7 @@ impl Solver {
         None
     }
 
-    /// Each span's reference for [`Solver::passed_through`] (rung S.2):
+    /// Each span's reference for [`Solver::passed_through`] (1.3.0):
     /// its direction and length now where it is longer than its reference
     /// (or has none), else the reference kept.
     fn track_spans(&mut self) {
@@ -7959,9 +7934,8 @@ impl Solver {
         }
     }
 
-    /// The segment about to run out when a step has failed at the
-    /// halving's floor (rung S.1, 1.3.0's item 3; attributed by the straight
-    /// span since rung S.2, S.1's verifier's fault 1): one whose straight
+    /// The segment about to run out when a step has failed at the halving's floor (1.3.0,
+    /// attributed by the straight span): one whose straight
     /// span, or whose rest length, shrinking at its rate over the last
     /// committed step, reaches zero within `RUN_OUT_STEPS` steps of `h`
     /// (the scene's step).  The soonest such, if any.  A tail end drawn up
@@ -8007,7 +7981,7 @@ impl Solver {
     /// The run-out of cable `ci`'s segment `j` at the last committed step.
     fn run_out(&self, ci: usize, c: &Cable, j: usize, step_failed: bool) -> RunOut {
         // the node it ran out at: the one that is not an end, the later when neither is (a
-        // closed cord's last segment's later node is node 0, rung AB.4; on an open cord
+        // closed cord's last segment's later node is node 0, 1.18.0; on an open cord
         // (j + 1) % n is j + 1)
         let later = (j + 1) % c.nodes.len();
         let node = if c.types[later] == "end" { j } else { later };
@@ -8030,7 +8004,7 @@ impl Solver {
         }
     }
 
-    /// Steps of h to `t_end`, landing on it (`advance`; rung S.1, the
+    /// Steps of h to `t_end`, landing on it (`advance`; 1.3.0, the
     /// clock as a count of steps: [`Solver::advance_until`]).
     ///
     /// # Errors
@@ -8043,13 +8017,13 @@ impl Solver {
 
     /// [`Solver::advance`], calling `on_step(self)` after every committed
     /// step: a `Some(reason)` stops there, before `t_end`, and is returned
-    /// (rung V.4: an interruption or a cap between two steps).  The steps
+    /// (1.0.0: an interruption or a cap between two steps).  The steps
     /// are [`Solver::advance`]'s: the hook only reads.
     ///
-    /// The clock is a count (rung S.1, 1.3.0's item 2): from the time `t0`
+    /// The clock is a count (1.3.0): from the time `t0`
     /// it starts at, the interval to `t_end` is [`steps_to`]'s `n` steps,
     /// step `i`'s end at `t0 + i h` computed from the count and the last
-    /// one's at `t_end` itself.  Before S.1 the time was a running sum of
+    /// one's at `t_end` itself.  Before 1.3.0 the time was a running sum of
     /// the steps and each step `min(h, t_end - t)`: after 70,100 steps of
     /// 1e-4 s the sum fell 7.01e-12 s short of the frame at 7.01 s, more
     /// than the loop's 1e-12 of it, and a remainder step of that length
@@ -8084,7 +8058,7 @@ impl Solver {
             };
             let ln = self.counters.least_norm;
             self.step(hi, t1, 0)?;
-            // the closed loops' singular watch (rung W.4): nothing for a model without a loop
+            // the closed loops' singular watch (1.13.0): nothing for a model without a loop
             if !self.loop_watch.sets.is_empty() {
                 let taken = self.counters.least_norm > ln;
                 self.loop_watch
@@ -8097,8 +8071,8 @@ impl Solver {
         Ok(None)
     }
 
-    /// The kinetic energy (J), `0.5 sum(m v v)`; with serial joints (rung
-    /// M.4b) a chain's bodies' own, `0.5 sum(m |v_c|^2 + w . Iw w)`, in
+    /// The kinetic energy (J), `0.5 sum(m v v)`; with serial joints
+    /// (1.2.0) a chain's bodies' own, `0.5 sum(m |v_c|^2 + w . Iw w)`, in
     /// place of its coordinates' terms.
     #[must_use]
     pub fn kinetic(&self) -> f64 {
@@ -8125,7 +8099,7 @@ impl Solver {
         0.5 * pairwise_sum(&t)
     }
 
-    /// Each body's [`Momentum`] at `joints` and the rates v (rung M.4b):
+    /// Each body's [`Momentum`] at `joints` and the rates v (1.2.0):
     /// zero for a body in no chain.
     fn momenta(&self, joints: &Joints, v: &[f64]) -> Vec<Momentum> {
         let md = &self.model;
@@ -8152,7 +8126,7 @@ impl Solver {
     }
 
     /// A chain's inertial forces at the step's end and its mass matrix
-    /// (rung M.4b, serial joints): for each coordinate i, Kane's sum over
+    /// (1.2.0, serial joints): for each coordinate i, Kane's sum over
     /// the bodies it moves of `Jc_i . (p1 - p0) / h + Jw_i . (L1 - L0) / h`,
     /// `Jc_i` the velocity of the body's centre of mass and `Jw_i` its
     /// angular velocity per unit rate of i at q1, `p` and `L` its linear
@@ -8166,8 +8140,8 @@ impl Solver {
     /// exact residual, so a step reaches the same root, in as many Newton
     /// iterations as an exact Jacobian's to 1.3 % on the calibrations and
     /// the elbow example, and 42-46 % more on a fast large swing (2.83
-    /// against 2.00 a step on a 1.6 rad two-link swing; M.4b's verifier,
-    /// its report's 2.2).  Coordinates in no chain are left at zero (their
+    /// against 2.00 a step on a 1.6 rad two-link swing; measured in
+    /// 1.2.0).  Coordinates in no chain are left at zero (their
     /// rows are `m dv / h`).
     fn chain_inertia(&self, joints: &Joints, v1: &[f64], ctx: &Ctx) -> (Vec<f64>, Vec<f64>) {
         let md = &self.model;
@@ -8188,8 +8162,8 @@ impl Solver {
             cols.clear();
             for &a in md.tree.chain(b.i) {
                 // a joint of more than one coordinate pushes each of its columns, in its
-                // coordinates' order, where a body of one pushes its one (rung AC.4; AC.0-derive
-                // section 6, item 3: the sums' order for every chain of before is unchanged)
+                // coordinates' order, where a body of one pushes its one (1.19.0: the sums'
+                // order for every chain of before is unchanged)
                 let fa = &md.bodies[a].frame;
                 if fa.joint.n() > 1 {
                     for k in 0..fa.joint.n() {
@@ -8238,22 +8212,22 @@ impl Solver {
     /// Each body's motor torque for the trajectory (`state()`'s
     /// `motor_torque`): a hinge's drive force (a motor's torque, or the
     /// torque prescribing it), a screw's on its turn (its drive force on
-    /// the travel over its turn per metre; rung X.3), 0 on slides and fixed
+    /// the travel over its turn per metre; 1.14.0), 0 on slides and fixed
     /// bodies.
-    /// trajectory.npz itself is written from rung R.5 on.
+    /// trajectory.npz itself is written from 0.2.0 on.
     #[must_use]
     pub fn motor_torque(&self) -> Vec<f64> {
         let md = &self.model;
         md.bodies
             .iter()
             .map(|b| match b.dof() {
-                // a screw's drive force is on its travel, k tau: its torque is that over k (rung
-                // X.3)
+                // a screw's drive force is on its travel, k tau: its torque is that over k
+                // (1.14.0)
                 Some(i) if b.turn().is_some() => {
                     self.drive_force.as_ref().map_or(0.0, |d| d[i]) / b.turn().unwrap_or(1.0)
                 }
                 // a joint of more than one coordinate: no motor, and its drives' forces are its
-                // coordinates' columns of `drive` (rung AC.4, the owner's ruling 5 (a))
+                // coordinates' columns of `drive` (1.19.0)
                 Some(_) if b.frame.joint.n() > 1 => 0.0,
                 Some(i) if !b.is_slide() => self.drive_force.as_ref().map_or(0.0, |d| d[i]),
                 _ => 0.0,
@@ -8266,7 +8240,7 @@ impl Solver {
     /// for a body with no motor and at the first frame.  It is
     /// [`Solver::motor_torque`] wherever the joint is free; while a no-back
     /// holds the joint (the duty 0) that reads the hold's reaction and this
-    /// the motor's own, 0 at rest (rung S.4, S.3's verifier's fault 1).
+    /// the motor's own, 0 at rest (1.3.0).
     #[must_use]
     pub fn motor_applied(&self) -> Vec<f64> {
         let md = &self.model;
@@ -8280,11 +8254,11 @@ impl Solver {
     }
 
     /// Each body's motor current (A) for the trajectory and the
-    /// `motor_current` monitor (rung S.3, 1.3.0's item 6): a motor's
+    /// `motor_current` monitor (1.3.0): a motor's
     /// with a current line ([`crate::model::Motor::current`]) at its own
-    /// torque ([`Solver::motor_applied`], never a no-back's hold: rung S.4)
+    /// torque ([`Solver::motor_applied`], never a no-back's hold: 1.3.0)
     /// and its duty table's value now; NaN for every other body (no motor,
-    /// or a motor that declares no current line), as every run before S.3
+    /// or a motor that declares no current line), as every run before 1.3.0
     /// wrote it.  At the first frame the torque reads 0 (the laid state is
     /// unsolved), so the current is the no-load current while the duty is
     /// not 0; while a no-back holds the joint the duty is 0 and the motor's
@@ -8318,7 +8292,7 @@ impl Solver {
             t: self.t,
             q: self.q.clone(),
             v: self.v.clone(),
-            // the material coordinate at each node (rung AF.5: a slipping belt's wrap adds its
+            // the material coordinate at each node (1.21.1: a slipping belt's wrap adds its
             // rezones' offset, so the column moves by the belt's own motion), and the slide,
             // how far the cord has slid over the node, s less its lay (the offset not in it)
             s: self
@@ -8355,8 +8329,7 @@ impl Solver {
     }
 }
 
-/// The laws in the step (rung Z.3, 1.16.0; goal-v1.16.0's item 1, Z.0's
-/// derivation sections 3 and 3.2): each law two rows of the stop's form in
+/// The laws in the step (1.16.0): each law two rows of the stop's form in
 /// the last block of x, its even piece's line's and its odd's
 /// ([`crate::law`]'s module doc).
 impl Solver {
@@ -8372,7 +8345,7 @@ impl Solver {
     /// Each law row's Jacobian over its two coordinates, (`dg/dq_a`,
     /// `dg/dq_b`) = (`-s f'_j`, s), a law's even row then its odd; (0, 0)
     /// for a row without a line, which has no force.  The force on the
-    /// coordinates is `J^T l` (Z.0 section 3: `s l` on b, `-s f' l` on a).
+    /// coordinates is `J^T l` (`s l` on b, `-s f' l` on a).
     fn law_jacobians(&self, at: &[crate::law::LawAt]) -> Vec<(f64, f64)> {
         self.model
             .laws
@@ -8384,8 +8357,8 @@ impl Solver {
             .collect()
     }
 
-    /// The law block's columns of coordinate i's momentum row (rung Z.3):
-    /// the row holds -Q, so each law row's column is `-J_i`; and (rung Z.4)
+    /// The law block's columns of coordinate i's momentum row (1.16.0):
+    /// the row holds -Q, so each law row's column is `-J_i`; and
     /// each law's friction force's, `-J_t[i]`, after every law's pair.
     fn law_cols(
         &self,
@@ -8415,7 +8388,7 @@ impl Solver {
         }
     }
 
-    /// The row each law's contact is on (rung Z.4, attempt 3): `Some(j)`
+    /// The row each law's contact is on (1.16.0): `Some(j)`
     /// where row j alone is engaged, by the test [`Solver::law_rows`] makes
     /// (`g - g_ref < gam l`, with `gam`; a committed state, without one, by
     /// its multiplier `l > 0`), else None.
@@ -8429,15 +8402,15 @@ impl Solver {
     /// between iterates (the stick row's (0.461, 0.400) to (0.0089,
     /// -0.799)) while the normal stayed on the face, and Newton went round
     /// three iterates at every h down to the halvings' floor (`ratchet_hold`
-    /// with mu 0.1 at 7 N, t = 0.1584 s; attempt 3's sweep, 5 of 186 runs).
+    /// with mu 0.1 at 7 N, t = 0.1584 s; a sweep in 1.16.0, 5 of 186 runs).
     ///
     /// Both engaged (a convex knot), None, but in the regularized step
-    /// (rung AI.2, `soft`): there the row the step enters, or on a knot
+    /// (1.24.0, `soft`): there the row the step enters, or on a knot
     /// it starts on the row carrying the larger contact force
     /// ([`Solver::knot_on`]), so the friction the step keeps on at
     /// the knot ([`Solver::law_rows`]) slips along it (#19's jam: the
     /// face's, whose friction holds the pawl, not the crest's flat).
-    /// Each stop's, contact's and loop row's own gam at the step h (rung AI.6, `gam_row`), in
+    /// Each stop's, contact's and loop row's own gam at the step h (1.24.0, `gam_row`), in
     /// the model's order: (stops, contacts, loop rows).  Each row's `J` is read at the step's
     /// start (the last committed evaluation's, as `g_ref` is), so a row's gam is one number over
     /// the step's Newton and the row's Jacobian, `h J / gam`, is its exact derivative; `ev`'s,
@@ -8484,7 +8457,7 @@ impl Solver {
         (stops, contacts, loops)
     }
 
-    /// Each coordinate's train mass over the free coordinates `free` (rung AI.6, what
+    /// Each coordinate's train mass over the free coordinates `free` (1.24.0, what
     /// `gam_row` reads): its own generalized mass, and where a mesh without backlash ties it to
     /// others (a coupling at backlash 0, `q_b = rho q_a + lay` at every step: the two one
     /// coordinate), the train's inertia reflected onto it, `sum_k m_k (dq_k / dq_i)^2` over
@@ -8530,7 +8503,7 @@ impl Solver {
         std::borrow::Cow::Owned(out)
     }
 
-    /// Each law's rows' compliance at the step h over the free coordinates `free` (rung AI.6,
+    /// Each law's rows' compliance at the step h over the free coordinates `free` (1.24.0,
     /// `gam_law`), in the model's order.
     fn law_gams(&self, h: f64, free: &[usize]) -> Vec<f64> {
         let mt = self.train_masses(free);
@@ -8542,9 +8515,9 @@ impl Solver {
             .collect()
     }
 
-    /// Law k's rows' compliance at the step h (rung AI.6, 1.24.0's item 8; GitHub #13's
+    /// Law k's rows' compliance at the step h (1.24.0; GitHub #13's
     /// reach): `h^2` over its follower's mass (b's, or a's where the step gives b), or for a
-    /// law with friction over the heavier of its two coordinates' masses (rung AM.3: `gam_law`)
+    /// law with friction over the heavier of its two coordinates' masses (1.27.0: `gam_law`)
     /// as the last committed step left the coordinates free (kg or kg m^2), as its rows read
     /// it; `h^2 / max(m)`
     /// for a law both of whose coordinates are given.  What the monitor's `law_open` reach
@@ -8564,7 +8537,7 @@ impl Solver {
         )
     }
 
-    /// Contact k's normal row's compliance at the step h (rung AM.13, as [`Solver::law_gam`]
+    /// Contact k's normal row's compliance at the step h (1.27.0, as [`Solver::law_gam`]
     /// is a law's): `h^2` over the mass of the coordinate its gap moves most (`gam_row` on the
     /// contact's normal Jacobian at the last committed step), among those that step left free,
     /// as its row reads it; `h^2 / max(m)` where the contact moves none or there is no such
@@ -8584,7 +8557,7 @@ impl Solver {
         )
     }
 
-    /// Contact k's zero (N; rung AM.13, GitHub #42, triage 0048): the normal force above which
+    /// Contact k's zero (N; 1.27.0, GitHub #42, triage 0048): the normal force above which
     /// `contact_close` judges it closed, the force the step's rate resolution puts through the
     /// touch, `law_reach(newton_tol, gam) / gam = GAP_HOLD / gam + newton_tol`, `gam` its row's
     /// compliance at the scene's step ([`Solver::contact_gam`]).
@@ -8595,7 +8568,7 @@ impl Solver {
     /// rate to that over h, and the force that rate puts through the touch's mass in one step,
     /// `m (reach / h) / h = reach / gam`, is a force the step cannot tell from no load.  Until
     /// 1.26.0 the zero was the open row's alone, [`contact_force_tol`] (`newton_tol /
-    /// CONTACT_OPEN_SCALE`, rung AF.2), which an engaged row's solved force passes on the step's
+    /// CONTACT_OPEN_SCALE`, 1.21.1), which an engaged row's solved force passes on the step's
     /// noise: #42's gripper pad, touching a 2.86 g block with no load, read 3.95e-8 N for one
     /// step (its pinion settling on its motor's no-load speed, its rate's residual passed
     /// through the rack onto the block) and wrote a close and an open over the 1e-8 N zero,
@@ -8643,7 +8616,7 @@ impl Solver {
         }
     }
 
-    /// Coupling k's row's compliance at the step h (rung AI.6): `h^2` over the mass of the
+    /// Coupling k's row's compliance at the step h (1.24.0): `h^2` over the mass of the
     /// coordinate its row moves most (`gam_row`: the one of larger |J|, its mass over J^2, the
     /// larger mass on a tie) among those the last committed step left free, as its row reads
     /// it; what the
@@ -8696,7 +8669,7 @@ impl Solver {
             .collect()
     }
 
-    /// The row law k's friction rides at a convex knot in the regularized step (rung AI.2),
+    /// The row law k's friction rides at a convex knot in the regularized step (1.24.0),
     /// both rows engaged: the row the step enters, where one row was open at the step's start
     /// and the other was not (its line, extended to the start's `q_a`, more than `GAP_HOLD`
     /// from b's start); else, a knot the step starts on, the row carrying the larger contact
@@ -8710,8 +8683,8 @@ impl Solver {
     /// line's friction bounded by its own normal force) with one friction unknown, put on
     /// the line that carries the contact.
     ///
-    /// Why both parts (attempt 3, traced on GitHub #19's jam): the larger multiplier alone
-    /// (attempt 2's rule) put the friction on the flat's line at the step's first iterate,
+    /// Why both parts (traced on GitHub #19's jam): the larger multiplier alone
+    /// (an earlier rule) put the friction on the flat's line at the step's first iterate,
     /// its multipliers the step before's (the seated flat's 0.0024 against the face's 0), and
     /// Newton went to a pawl rising against a pulling flat (multipliers about -2.5 and +2.5)
     /// and cycled there: the jam stopped at 1, 2, 3, 3.5, 4.1 and 6 N.  The margin's gap
@@ -8720,8 +8693,8 @@ impl Solver {
     /// face's (2.99 against 2.62 at mu 0.2), while the face's kappa is 10.76 times the flat's,
     /// so the contact is the face's: `kappa` weighs it.
     ///
-    /// Why the entered row first (attempt 4, traced on the same jam with the face's mu 1.5,
-    /// which attempt 3's verifier found stopping from mu 1.1 to 2): there the face's friction
+    /// Why the entered row first (traced on the same jam with the face's mu 1.5, where the
+    /// force rule alone stopped from mu 1.1 to 2): there the face's friction
     /// pulls the pawl down so hard (`mu kappa |J_t[b]|` = mu x 10.71) that the flat's push
     /// balancing it carries the larger contact force at the solved knot (kappa l: 100 x 40
     /// against the face's 1076 x 2.66), so the force rule put the friction on the flat's line
@@ -8731,7 +8704,7 @@ impl Solver {
     /// step enters does not change along Newton's path: it is read from the step's start.
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols (Z.0-derive section 4): k the law, a its table's place, q, e, u, p, l"
+        reason = "the derivation's symbols (1.16.0): k the law, a its table's place, q, e, u, p, l"
     )]
     fn knot_on(
         &self,
@@ -8781,8 +8754,8 @@ impl Solver {
         usize::from(force(1) > force(0))
     }
 
-    /// Each law's friction geometry at `joints` ([`crate::law::Slip`], rung
-    /// Z.4), from the line its contact is on (`on`, [`Solver::law_contact_rows`]:
+    /// Each law's friction geometry at `joints` ([`crate::law::Slip`],
+    /// 1.16.0), from the line its contact is on (`on`, [`Solver::law_contact_rows`]:
     /// the engaged row's; else the table at `at`, the piece holding `q_a`):
     /// its f' and f''.  None for a law without friction.  b's point in the world, e
     /// and u its two bodies' columns of their coordinates there (a chained
@@ -8842,10 +8815,10 @@ impl Solver {
 
     /// Law k's row j's `g_ref`: its gap at the last committed step where
     /// that is within `GAP_HOLD`, else 0 (the stop's, a seated law holding
-    /// its roundoff gap); and (rung AM.3b) its gap there whatever its size
+    /// its roundoff gap); and (1.27.0) its gap there whatever its size
     /// where the row was in a cycle at that step (`Eval::law_cycle`).
     ///
-    /// Why the cycle's hold (rung AM.3b, GitHub #33's wringer): a law row
+    /// Why the cycle's hold (1.27.0, GitHub #33's wringer): a law row
     /// whose rate the other active rows and the stuck rows also fix (the
     /// top roller's gear, its rate held as well by the roller's stuck
     /// tangent on the cloth, the cloth's by the bottom roller's, the bottom
@@ -8858,7 +8831,7 @@ impl Solver {
     /// 1/h^2.  Its drift is the stuck rows' (Newton's acceptance of their
     /// rates), so the stuck rows keep it.
     ///
-    /// And (rung AM.4, GitHub #38's lock) a loaded row's gap past `GAP_HOLD`
+    /// And (1.27.0, GitHub #38's lock) a loaded row's gap past `GAP_HOLD`
     /// in a hold outside such a cycle (`seat::Seat`): brought back toward the
     /// band by at most the step's reach on the row ([`seated_gref`]), never
     /// snapped.
@@ -8880,7 +8853,7 @@ impl Solver {
             })
     }
 
-    /// The laws' rows of the step's system (rung Z.3; Z.0 section 3), two a
+    /// The laws' rows of the step's system (1.16.0), two a
     /// law from row `wb` on, each the stop's in N (or N m): `min(g - g_ref,
     /// gam l) = 0`, engaged `r = (g - g_ref) / gam` with columns `h J /
     /// gam` on the free rates (`q1 = q0 + h v1`; a given coordinate has
@@ -8899,10 +8872,10 @@ impl Solver {
     ) {
         let n = r.len();
         let h = ctx.h;
-        // each law's own gam (rung AI.6), over the coordinates the step leaves free
+        // each law's own gam (1.24.0), over the coordinates the step leaves free
         let gams = self.law_gams(h, &ctx.free);
         let nlaw = self.model.laws.len();
-        // the friction rows' k along the step start's slip (rung Z.4): none without friction
+        // the friction rows' k along the step start's slip (1.16.0): none without friction
         let start = if ev.slip.iter().any(Option::is_some) {
             let on =
                 self.law_contact_rows(&self.last.joints, &self.last.law, &self.q, &self.ll, None);
@@ -8942,11 +8915,11 @@ impl Solver {
                 sig.extend_from_slice(&at.at.piece.to_le_bytes());
             }
             let row = wb + 2 * nlaw + k;
-            // seated in a valley (both rows engaged: rung Z.4, attempt 2) the two lines lock both
+            // seated in a valley (both rows engaged: 1.16.0) the two lines lock both
             // coordinates, so a friction row on them is a third constraint on two (ratchet_hold's
             // pawl with mu: a least-norm direction each step and the hold pawl let go): open there,
             // the two normals carrying the contact's whole force.  Not in the regularized step
-            // (rung AI.2, `soft`): its friction row has 1 on f, a function of the rate and not a
+            // (1.24.0, `soft`): its friction row has 1 on f, a function of the rate and not a
             // third constraint, so it stays on, along the row the step enters or, on a knot it starts
             // on, the one carrying the larger contact force (`on`, `Solver::knot_on`), and
             // bounded by that row's alone.  GitHub #19's jam: the
@@ -8966,12 +8939,12 @@ impl Solver {
         }
     }
 
-    /// Law k's friction row (rung Z.4; Z.0's section 4.3), row `row` of the
+    /// Law k's friction row (1.16.0), row `row` of the
     /// step's system, its unknown the friction force f (N along the slip's
-    /// tangent on b), the contacts' box (rung Y.4, Alart and Curnier's
+    /// tangent on b), the contacts' box (1.15.0, Alart and Curnier's
     /// `f = clip(f - k v_t, -B, B)`) on the law's one slip direction:
     ///
-    /// - **the bound `B = mu kappa (l_0 + l_1)`** (Z.0's M2): mu times the
+    /// - **the bound `B = mu kappa (l_0 + l_1)`** (1.16.0): mu times the
     ///   contact's normal force, `kappa` times the law's multiplier, not mu
     ///   times the multiplier (`law_wedge` reads the difference);
     /// - **open** (`r = f`): no normal row engaged at the iterate, or `B <=
@@ -8986,10 +8959,10 @@ impl Solver {
     ///   form, [`crate::law::slip`]);
     /// - **slip**: `r = f - sgn B`, 1 on f, `-sgn mu kappa` on each normal
     ///   multiplier and `-sgn mu (l_0 + l_1) h dkappa/dq` on the free rates
-    ///   (E.1's lesson, Z.0 4.3: the bound's q column, through f'' and the
-    ///   point's turn).
+    ///   (the bound's own derivative, as since 1.6.0: its q column, through f'' and
+    ///   the point's turn).
     ///
-    /// In the regularized step (rung AI.2) at a convex knot, both rows
+    /// In the regularized step (1.24.0) at a convex knot, both rows
     /// engaged, `on` names the row the friction is on ([`Solver::knot_on`]:
     /// the row the step enters, else the larger contact force), and the bound is that row's
     /// alone, `mu kappa l_on`; None elsewhere, where the open row's
@@ -9000,7 +8973,7 @@ impl Solver {
     /// without friction, which adds nothing to it.
     #[expect(
         clippy::many_single_char_names,
-        reason = "the symbols of the derivation it implements (Z.0 section 4.3: r, f, k, h, n)"
+        reason = "the symbols of the derivation it implements (1.16.0's: r, f, k, h, n)"
     )]
     fn law_friction_row(
         &self,
@@ -9039,7 +9012,7 @@ impl Solver {
             return Some(3);
         }
         let wb = n - 3 * self.model.laws.len();
-        // the soft mode (rung AI.1, `soft`), in place of the box and of the kinematic cap alike
+        // the soft mode (1.24.0, `soft`), in place of the box and of the kinematic cap alike
         // (its row has 1 on f, so the one-free case is regular too): r = f + B phi(v_t), v_t the
         // slip's rate at the law's point (lever 1), columns B phi' (J_t + h (dJ_t/dq) . v1) on
         // the free rates (the turn in, as the stick row has it), and the bound's own, phi times
@@ -9062,7 +9035,7 @@ impl Solver {
             }
             return Some(0);
         }
-        // one coordinate free, the other given (rung Z.4, attempt 2): the kinematic slip's
+        // one coordinate free, the other given (1.16.0): the kinematic slip's
         // capped viscous row, `r = f - clip(-k v_s, -B, B)` (below), in place of the box
         if let (Some(cf), None) | (None, Some(cf)) = (at(0), at(1)) {
             let i = usize::from(at(0).is_none());
@@ -9074,7 +9047,7 @@ impl Solver {
             ));
         }
         let sgn = 1.0f64.copysign(tr);
-        // a catch past the jam (rung AM.3c, GitHub #32): the law open at the step's start (its
+        // a catch past the jam (1.27.0, GitHub #32): the law open at the step's start (its
         // multipliers the last committed step's, both 0) and the slip the trial points to one
         // whose friction at its bound turns the row's push around, `slip_weff` not above 0
         // (Painleve's inconsistent slip), read on the step start's slip as k is, so the rule
@@ -9121,9 +9094,8 @@ impl Solver {
     }
 
     /// Law k's friction row where one of its two coordinates alone is free
-    /// (rung Z.4, attempt 2; `.external/handoff/notes.md`), coordinate `i`
-    /// (0 `q_a`, 1 `q_b`) at column `cf` of the free rates, the other `o`
-    /// given (driven, held or fixed): the regularized Coulomb law on the
+    /// (1.16.0), coordinate `i` (0 `q_a`, 1 `q_b`) at column `cf` of the free
+    /// rates, the other `o` given (driven, held or fixed): the regularized Coulomb law on the
     /// kinematic slip, `f = clip(-k v_s, -B, B)`, as the row `r = f -
     /// clip(-k v_s, -B, B)`.
     ///
@@ -9132,7 +9104,7 @@ impl Solver {
     /// system is singular, and Newton holds the follower at the stick rate
     /// against its gap (`ratchet_clicks` with mu 0.05 stopped at t = 0.188 s,
     /// the pawl at the tip's rolling rate -4.0 rad/s where the back asks
-    /// +1.2: rung Z.4's first verify, defect 1). There the slip is
+    /// +1.2, found in 1.16.0). There the slip is
     /// kinematic: with the normal's rate taken out, `v_s = v_t - (J_t[i] /
     /// J_n[i]) J_n v = w v_o`, `w = T` for b free and `T / f'` for a free
     /// (`J_n = s (-f', 1)`, `T = J_t[a] + f' J_t[b]`), independent of the
@@ -9152,7 +9124,7 @@ impl Solver {
     /// 1 and 2 the two slips, as the box's.
     #[expect(
         clippy::many_single_char_names,
-        reason = "the symbols of the derivation it implements (Z.0 section 4.3: r, f, k, h, n, i)"
+        reason = "the symbols of the derivation it implements (1.16.0's: r, f, k, h, n, i)"
     )]
     fn law_friction_kinematic(
         &self,
@@ -9163,7 +9135,7 @@ impl Solver {
     ) -> u8 {
         let n = r.len();
         let l = &self.model.laws[k];
-        // the line the contact is on (rung Z.4, attempt 3: `Solver::law_contact_rows`)
+        // the line the contact is on (1.16.0: `Solver::law_contact_rows`)
         let (fp, fpp) = (sl.fp, sl.fpp);
         let c = [l.a, l.b];
         let vo = ev.v1[c[1 - i]];
@@ -9195,13 +9167,13 @@ impl Solver {
     /// solved step `ev` holds past its bound `mu kappa lam` by more than `newton_tol` at a
     /// catch (the law open at the step's start); None where there is none.
     ///
-    /// Why (rung AM.3c): the catch rule of [`Solver::law_friction_row`] puts a row whose slip
+    /// Why (1.27.0): the catch rule of [`Solver::law_friction_row`] puts a row whose slip
     /// is inconsistent ([`slip_weff`]) on its stick branch whatever its box says, so Newton can
     /// converge on a stick the cone does not allow, which is not Coulomb's answer.  Every other
     /// branch holds `|f| <= mu kappa lam` at a solution (the slip's `f = +-B`, the stick's box,
     /// the kinematic cap's clip, the regularized law's `B phi`, an open row's 0), so this
     /// finds the rule's stick alone.  The guard of a rule that held a seated pawl stuck at 3.19
-    /// times its bound (AM.3c's first probe, every engaged step rather than a catch): such a
+    /// times its bound (a first probe in 1.27.0, every engaged step rather than a catch): such a
     /// step is refused as one that did not converge, never committed.
     fn law_catch_past_bound(&self, ev: &Eval) -> Option<(String, f64, f64)> {
         let tol = self.model.newton_tol;
@@ -9221,7 +9193,7 @@ impl Solver {
     /// instant `t_k` the path's `q_a` is at knot k, `q_b` interpolated
     /// between the step's two ends; None where there is none.
     ///
-    /// Why (rung Z.3, `ratchet_hold`'s slipping wheel): the law's row holds
+    /// Why (1.16.0, `ratchet_hold`'s slipping wheel): the law's row holds
     /// its gap at the step's end only, so a step that carries `q_a` across a
     /// whole tooth (the slipping wheel at 122 rad/s, 0.06 rad in a step of
     /// 5e-4 s, across a face 0.005 rad wide) lands the pawl on the next
@@ -9233,8 +9205,8 @@ impl Solver {
     /// table above it), pass the check; a piece or less a step is never
     /// looked at, but for one crest (below).
     ///
-    /// A step that moved `q_a` by **one** piece is looked at too (rung AE.2,
-    /// issue 0003's escapement; AE.0-derive's section 3) where the knot it
+    /// A step that moved `q_a` by **one** piece is looked at too (1.21.0,
+    /// issue 0003's escapement) where the knot it
     /// crossed is a crest ([`crate::law::Law::concave`]), the follower's
     /// reach over the step (`q_b`'s larger end for a law `">="`, its smaller
     /// for `"<="`) stays below the crest's height, and the step's start
@@ -9255,7 +9227,7 @@ impl Solver {
     /// pushes the wheel on at 1494 rad/s, where the face would have stopped
     /// it.  The committed state is on the next tooth's table (its gap
     /// within `newton_tol gam`), so no gap, and no `law_past`, can see it:
-    /// the check is on the step's path.  AE.0's criterion read the start's
+    /// the check is on the step's path.  1.21.0's criterion read the start's
     /// gap alone (`> GAP_HOLD`); at half the escapement's step the strike's
     /// step lands on the face at its mean rate, -36 rad/s, and the next
     /// starts seated (gap 1.7e-15) but turning into the face, its swept gap
@@ -9272,7 +9244,7 @@ impl Solver {
         for (k, l) in self.model.laws.iter().enumerate() {
             // a seated row's gap, and its step's rate times h, are each within newton_tol gam of a
             // ride's (the row's own tolerance, `|g - g_ref| / gam < newton_tol`; gam the law's
-            // own, rung AI.6)
+            // own, 1.24.0)
             let tol =
                 GAP_HOLD.max(4.0 * self.model.newton_tol * gam_law((&mt, &groups), h, free, l));
             let (Some(a0), Some(a1)) = (self.last.law.get(k), ev.law.get(k)) else {
@@ -9319,7 +9291,7 @@ impl Solver {
     }
 
     /// The share of the solved step `ev` (of its h, from its start) at which
-    /// a law's `q_a` reaches a crest it crossed (rung Z.3), where the step
+    /// a law's `q_a` reaches a crest it crossed (1.16.0), where the step
     /// must be split there: None where no law needs it.
     ///
     /// A crest (a concave knot, [`crate::law::Law::concave`]) crossed in
@@ -9331,7 +9303,7 @@ impl Solver {
     /// piece.  The instant is estimated along the step, `(x_k - q_a0) /
     /// (q_a1 - q_a0)`.
     ///
-    /// Why (rung Z.3, `ratchet_hold`'s slipping wheel at 110 rad/s): the
+    /// Why (1.16.0, `ratchet_hold`'s slipping wheel at 110 rad/s): the
     /// pawl meets its tooth's face 0.013 rad under the tip, 3e-4 rad of the
     /// wheel's turn before it; a step that carries the wheel past the tip
     /// lands the pawl on the back's line, 0.011 rad above where it started,
@@ -9381,8 +9353,8 @@ impl Solver {
     }
 
     /// Each law's generalised force on body b's coordinate at the last
-    /// committed step (rung Z.3), `Q_b = s (l_0 + l_1)` (N on a slide, N m
-    /// on a hinge; positive along `+q_b` for a law `">="`), and (rung Z.4)
+    /// committed step (1.16.0), `Q_b = s (l_0 + l_1)` (N on a slide, N m
+    /// on a hinge; positive along `+q_b` for a law `">="`), and
     /// its friction's share on b, `J_t[b] f`; the model's order:
     /// tendon.npz's `law_force`.
     #[must_use]
@@ -9392,13 +9364,13 @@ impl Solver {
             .iter()
             .zip(self.ll.chunks(2))
             .enumerate()
-            // + 0.0: a law "<=" with no force writes 0, not -0 (rung Z.3's verify, note 9)
+            // + 0.0: a law "<=" with no force writes 0, not -0 (1.16.0)
             .map(|(k, (l, x))| l.s * (x[0] + x[1]) + self.law_friction_on(k, 1) + 0.0)
             .collect()
     }
 
     /// Law k's friction force's generalised share on its coordinate `side`
-    /// (0 a's, 1 b's) at the last committed step (rung Z.4): `J_t[side] f`,
+    /// (0 a's, 1 b's) at the last committed step (1.16.0): `J_t[side] f`,
     /// 0 for a law without friction.
     fn law_friction_on(&self, k: usize, side: usize) -> f64 {
         match (self.last.slip.get(k), self.lf.get(k)) {
@@ -9407,7 +9379,7 @@ impl Solver {
         }
     }
 
-    /// Each law's friction force at the last committed step (rung Z.4; N):
+    /// Each law's friction force at the last committed step (1.16.0; N):
     /// the force on body b's point along the slip's tangent `t = f' e - u`
     /// (its opposite on a), against the slip; 0 for a law without friction
     /// and while the law is open; tendon.npz's `law_friction`.
@@ -9425,9 +9397,9 @@ impl Solver {
     }
 
     /// Each law's generalised force on body a's coordinate at the last
-    /// committed step (rung Z.3), `Q_a = -s (f'_0 l_0 + f'_1 l_1)`, each row
+    /// committed step (1.16.0), `Q_a = -s (f'_0 l_0 + f'_1 l_1)`, each row
     /// its line's slope (a's unit): the reaction of `law_force` through the
-    /// table's slope, the wheel's moment, the drive's share, and (rung Z.4)
+    /// table's slope, the wheel's moment, the drive's share, and
     /// its friction's share on a, `J_t[a] f`; tendon.npz's `law_reaction`.
     #[must_use]
     pub fn law_reaction(&self) -> Vec<f64> {
@@ -9442,19 +9414,19 @@ impl Solver {
             .collect()
     }
 
-    /// Each law's gap at the last committed step (rung Z.4): its table's,
+    /// Each law's gap at the last committed step (1.16.0): its table's,
     /// `s (q_b - f(q_a))`, b's unit (m on a slide, rad on a hinge), positive
     /// where the follower is off the table; tendon.npz's `law_gap`.  A
     /// seated follower's gap is its row's residual, within `newton_tol gam`
     /// of 0 and of either sign (negative a residual penetration, as
-    /// `contact_gap`'s); `+ 0.0` writes a zero as 0, not -0 (rung Z.4's
-    /// first verify, note 3, as `law_force`'s).
+    /// `contact_gap`'s); `+ 0.0` writes a zero as 0, not -0 (as
+    /// `law_force`'s).
     #[must_use]
     pub fn law_gap(&self) -> Vec<f64> {
         self.last.law.iter().map(|a| a.gap + 0.0).collect()
     }
 
-    /// Each law at the last committed step (rung Z.3): the piece, the table
+    /// Each law at the last committed step (1.16.0): the piece, the table
     /// there and the gap.
     #[must_use]
     pub fn laws_now(&self) -> &[crate::law::LawAt] {
@@ -9462,8 +9434,7 @@ impl Solver {
     }
 }
 
-/// A bumper's law (rung AD.4; AD.0-derive's section 3.3, the owner's
-/// ruling 7 (a)) at x = L - L0 with its damper's force `rate` = c dL/dt
+/// A bumper's law (1.20.0) at x = L - L0 with its damper's force `rate` = c dL/dt
 /// (the step's c (L - `L_c`) / h, 0 on the lay's evaluation) and `ch`, the
 /// rate's slope over L (c / h, 0 on the lay's evaluation): (P, its damping
 /// share P - k x, kk = dP/dL), P > 0 a pull as the spring's.  Open at x >=
@@ -9486,7 +9457,7 @@ pub(crate) fn bumper_law(k: f64, ch: f64, x: f64, rate: f64) -> (f64, f64, f64) 
     }
 }
 
-/// The refusals of the lay that read no cable's route (rung AJ.4, GitHub
+/// The refusals of the lay that read no cable's route (1.23.1, GitHub
 /// #24, triage 0028), in the order [`Solver::new`] meets them: each
 /// cable's pretension count, each spring laid with its ends at one point or
 /// at a preload over its stiffness that leaves no rest length, each force
@@ -9527,8 +9498,8 @@ fn lay_q(model: &Model) -> Vec<f64> {
     q
 }
 
-/// A cable's pretension at the lay, one a segment (`_lay`): refused by name
-/// when a list does not give one for each of its segments (rung AJ.4
+/// A cable's pretension at the lay, one a segment: refused by name
+/// when a list does not give one for each of its segments (1.23.1
 /// factored it out of the lay; the scene's reader refuses a list off the
 /// route's segment count first, so a scene file does not reach it).
 fn pretensions(i: usize, c: &Cable) -> Result<Vec<f64>, Error> {
@@ -9552,7 +9523,7 @@ fn pretensions(i: usize, c: &Cable) -> Result<Vec<f64>, Error> {
 }
 
 /// A spring's laid length, unit direction and rest length at `joints`
-/// (rung E.2's lay, factored out at rung AJ.4): refused by name when its
+/// (1.6.0's lay, factored out at 1.23.1): refused by name when its
 /// ends are at one point (no direction) or its preload over its stiffness
 /// leaves no rest length (the rest length must be > 0).
 #[expect(
@@ -9599,8 +9570,8 @@ fn spring_lay(sp: &Spring, joints: &Joints) -> Result<(f64, V3, f64), Error> {
     Ok((len, scale(1.0 / len, sub(xb, xa)), l0))
 }
 
-/// A force law's laid length and unit direction at `joints` (rung AD.3's
-/// lay, factored out at rung AJ.4): refused by name when its ends are at
+/// A force law's laid length and unit direction at `joints` (1.20.0's
+/// lay, factored out at 1.23.1): refused by name when its ends are at
 /// one point (no line to act along).
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
@@ -9624,7 +9595,7 @@ fn force_line(f: &PairForce, joints: &Joints) -> Result<(f64, V3), Error> {
     Ok((len, scale(1.0 / len, sub(xb, xa))))
 }
 
-/// A force law's two ends in the world at `joints` (rung AD.3), as a
+/// A force law's two ends in the world at `joints` (1.20.0), as a
 /// spring's: its first on body a, its second on body b or the world's point.
 pub(crate) fn force_ends(f: &PairForce, joints: &Joints) -> (V3, V3) {
     let xa = joints.poses[f.a].point(f.pa);
@@ -9632,7 +9603,7 @@ pub(crate) fn force_ends(f: &PairForce, joints: &Joints) -> (V3, V3) {
     (xa, xb)
 }
 
-/// The rounding allowance on a force law's laid length (rung AD.4's attempt 2):
+/// The rounding allowance on a force law's laid length (1.20.0):
 /// `LAY_ROUNDING_EPS` eps times the sizes the two world points were computed
 /// from, `|p_a| + |x_a|` on body a and `|p_b| + |x_b|` on body b (or `|x_b|`, a
 /// world point). Each coordinate of `p + R x` rounds within about 3 eps of
@@ -9648,10 +9619,10 @@ fn lay_rounding(f: &PairForce, joints: &Joints) -> f64 {
     LAY_ROUNDING_EPS * f64::EPSILON * (sa + sb)
 }
 
-/// The multiple of eps in [`lay_rounding`]'s allowance (rung AD.4's attempt 2).
+/// The multiple of eps in [`lay_rounding`]'s allowance (1.20.0).
 const LAY_ROUNDING_EPS: f64 = 16.0;
 
-/// Each spring's and then each force law's two bodies (rung AD.3): the
+/// Each spring's and then each force law's two bodies (1.20.0): the
 /// order of `ev.springs` chained with `ev.forces`, for the readers of a
 /// two-point force on a body (a friction row's bound and its derivative).
 fn pair_ends_of(md: &Model) -> impl Iterator<Item = (usize, Option<usize>)> + '_ {
@@ -9661,7 +9632,7 @@ fn pair_ends_of(md: &Model) -> impl Iterator<Item = (usize, Option<usize>)> + '_
         .chain(md.forces.iter().map(|f| (f.a, f.b)))
 }
 
-/// A spring's two ends in the world at `joints` (rung E.2): its first on
+/// A spring's two ends in the world at `joints` (1.6.0): its first on
 /// body a, its second on body b or, without one, the world's point.
 fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
     let xa = joints.poses[sp.a].point(sp.pa);
@@ -9669,8 +9640,8 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
     (xa, xb)
 }
 
-/// The step's reach on a law's row (rung AJ.9, GitHub #13; m or rad, b's
-/// unit): `GAP_HOLD + newton_tol gam` (rung AM.4; `max(GAP_HOLD, newton_tol
+/// The step's reach on a law's row (1.23.1, GitHub #13; m or rad, b's
+/// unit): `GAP_HOLD + newton_tol gam` (1.27.0; `max(GAP_HOLD, newton_tol
 /// gam)` until 1.26.0).  Newton accepts an engaged row at a residual `(g -
 /// g_ref) / gam` under `newton_tol`, so a converged step leaves a seated
 /// law's gap anywhere within `newton_tol gam` of its hold, and the hold is
@@ -9678,7 +9649,7 @@ fn spring_ends(sp: &Spring, joints: &Joints) -> (V3, V3) {
 /// gam = h^2 / m = (1e-4)^2 / 1.71322e-5, reached 5.84e-12 rad, six times
 /// `GAP_HOLD`.
 ///
-/// Why the sum and not the larger (rung AM.4, GitHub #38): where `newton_tol
+/// Why the sum and not the larger (1.27.0, GitHub #38): where `newton_tol
 /// gam` is under `GAP_HOLD` (a light follower, a halved step) the larger was
 /// `GAP_HOLD` itself, so [`law_open`]'s "gap past the reach" was its "gap
 /// past `GAP_HOLD`" and the force test decided nothing: the lock's pin,
@@ -9691,7 +9662,7 @@ pub fn law_reach(newton_tol: f64, gam: f64) -> f64 {
     GAP_HOLD + newton_tol * gam
 }
 
-/// A seated row's `g_ref` at the next step (rung AM.4, GitHub #38, triage
+/// A seated row's `g_ref` at the next step (1.27.0, GitHub #38, triage
 /// 0043), the stops', the contacts' and the laws' alike, from its gap `g0`
 /// at the last committed step: `g0` where that is within `GAP_HOLD` of zero
 /// (a seated row holding its roundoff gap, as before); past it, for a row
@@ -9741,8 +9712,8 @@ pub fn seated_gref(g0: f64, in_hold: bool, reach: f64) -> f64 {
     g0 - g0.signum() * r.min(g0.abs() - GAP_HOLD)
 }
 
-/// Whether a law is open at a committed step's end (rung AJ.9, GitHub #13,
-/// triage 0017; the law side of rung AF.2's contact rule): its gap above
+/// Whether a law is open at a committed step's end (1.23.1, GitHub #13,
+/// triage 0017; the law side of 1.21.1's contact rule): its gap above
 /// `GAP_HOLD`, and either its multiplier `lam` (its two rows', N or N m)
 /// no more than `zero`, the zero a disengaged row is converged to (its
 /// residual is `lam` itself, held under `newton_tol`), or its gap past
@@ -9756,9 +9727,8 @@ pub fn law_open(gap: f64, lam: f64, reach: f64, zero: f64) -> bool {
     gap > GAP_HOLD && (lam <= zero || gap > reach)
 }
 
-/// One law's spell begun at a committed step (rung Z.4, goal-v1.16.0's
-/// item 1: the follower's lift-off and landing, the pawl's click): found at
-/// the step's end, so its instant is the step's and not a frame's.
+/// One law's spell begun at a committed step (1.16.0: the follower's lift-off and landing, the
+/// pawl's click): found at the step's end, so its instant is the step's and not a frame's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LawSpell {
     /// The step's end (s).
@@ -9771,16 +9741,16 @@ pub struct LawSpell {
     pub q_a: f64,
 }
 
-/// Each law's open state and its spells (rung Z.4): a law is open at a
+/// Each law's open state and its spells (1.16.0): a law is open at a
 /// committed step's end where its table's gap, `s (q_b - f(q_a))`, exceeds
-/// `GAP_HOLD` (the gap a seated row holds, `law_gref`) and (rung AJ.9,
+/// `GAP_HOLD` (the gap a seated row holds, `law_gref`) and (1.23.1,
 /// GitHub #13) either its multiplier is zero or its gap is past the step's
 /// reach on its row ([`law_open`]); closed otherwise.
 /// An open is a closed step followed by an open one, a close the reverse.
 /// A step's end, not a frame: the ratchet's clicks counted at an output
 /// rate a tenth of its case's are the same count (`ratchet_clicks_tenth`).
 /// The lay's state is the start's, no spell.  The route monitor turns
-/// `spells` into `law_open` and `law_close` events (item 4).
+/// `spells` into `law_open` and `law_close` events.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LawWatch {
     /// Each law open at the last committed step.
@@ -9808,7 +9778,7 @@ impl LawWatch {
     /// The committed step ending at t, each law at its end (its table and
     /// its two rows' multipliers, `ll`, two a law): a change of state is a
     /// spell.  `(reach, zero)` is [`law_open`]'s: the step's reach on each
-    /// law's rows ([`law_reach`] on the law's own gam, rung AI.6: one a law,
+    /// law's rows ([`law_reach`] on the law's own gam, 1.24.0: one a law,
     /// in the model's order) and the multiplier a disengaged row is
     /// converged to (`newton_tol`).
     pub fn step(
@@ -9844,7 +9814,7 @@ impl LawWatch {
     }
 }
 
-/// A spell of `loop_singular` (rung W.4, goal-v1.13.0's item 5): its first
+/// A spell of `loop_singular` (1.13.0): its first
 /// clock step, found by the [`LoopWatch`] at each clock step's end; the
 /// route monitor turns each into an event at the next output frame
 /// (`involve_monitors::route`).
@@ -9861,7 +9831,7 @@ pub struct LoopSpell {
     pub least_norm: bool,
 }
 
-/// A loop as the run watches it (rung W.4): the pins and slots joined by a
+/// A loop as the run watches it (1.13.0): the pins and slots joined by a
 /// coordinate either one's rows read (the scissor lift's two pins are one
 /// mechanism, a second linkage in the scene another), with what its
 /// singular measure needs, made once at the scene's pose.
@@ -9875,29 +9845,28 @@ pub struct LoopSet {
     rows: Vec<usize>,
     /// Its coordinates, each with its column's scale: 1 / L a hinge's (its
     /// column is m / rad, so over the span it is dimensionless), 1 a
-    /// slide's (W.0-derive's section 8).
+    /// slide's (derived in 1.13.0).
     cols: Vec<(usize, f64)>,
     /// Its span L (m): the largest distance at the scene's pose from a
     /// joint of its coordinates (a hinge's pivot, a slide's origin) to a
     /// loop's point `x_a`, at least `eps_p` (`PIN_GAP`'s top), as the start
     /// check reckons a loop's (`crate::loops`, which keeps that private).
     pub span: f64,
-    /// `sigma_s` = sqrt(`eps_p` / L) ([`crate::loops::singular_bound`], the
-    /// owner's ruling 3 (a)).
+    /// `sigma_s` = sqrt(`eps_p` / L) ([`crate::loops::singular_bound`]).
     pub bound: f64,
 }
 
-/// The closed loops' singular watch (rung W.4, goal-v1.13.0's item 5:
-/// `loop_singular`): at every clock step's end ([`Solver::advance_until`]),
+/// The closed loops' singular watch (1.13.0, `loop_singular`): at every
+/// clock step's end ([`Solver::advance_until`]),
 /// a set of [`LoopSet`] is singular when its rows' least singular value
 /// over its free coordinates (those no drive gives at the step's end) is
 /// under its `sigma_s`, or when the step took a least-norm Newton direction
 /// (the saddle singular: with a loop row present it is blamed on every
-/// set, the pass line's "or").  One [`LoopSpell`] a spell: a set singular
+/// set, as the rule's "or" says).  One [`LoopSpell`] a spell: a set singular
 /// at a step after one where it was not, except that a spell the step's
 /// least-norm direction began and that the same restarts within one output
-/// frame's clock steps of its last singular step is that spell still (rung
-/// AM.8, GitHub #37: a hold whose step went least-norm and plain by turns
+/// frame's clock steps of its last singular step is that spell still
+/// (1.27.0, GitHub #37: a hold whose step went least-norm and plain by turns
 /// wrote a row every few steps, 1462 in 0.48 s of one hold).  Empty, and
 /// nothing computed, for a model with no pin or slot (every golden run).
 #[derive(Clone, Debug, Default)]
@@ -9906,16 +9875,16 @@ pub struct LoopWatch {
     pub sets: Vec<LoopSet>,
     /// Whether each set was singular at the last clock step.
     active: Vec<bool>,
-    /// Each set's clock steps since it was last singular (rung AM.8; `usize::MAX` before its
+    /// Each set's clock steps since it was last singular (1.27.0; `usize::MAX` before its
     /// first).
     quiet: Vec<usize>,
-    /// Whether each set's last spell was begun by a least-norm direction (rung AM.8).
+    /// Whether each set's last spell was begun by a least-norm direction (1.27.0).
     led: Vec<bool>,
     /// Every spell so far, in the order found.
     pub spells: Vec<LoopSpell>,
     /// Set by [`crate::run::Prepared::run`] for its one closing call of
     /// `on_frame` when the run ends early (an error, or a stop between
-    /// frames) with spells found since its last frame (rung W.4, attempt 4:
+    /// frames) with spells found since its last frame (1.13.0:
     /// the toggle driven into its dead point stopped between two frames and
     /// its spell, found at a step, was lost): that call is no frame, and a
     /// monitor reading it takes only the spells.  False through the run.
@@ -10065,7 +10034,7 @@ impl LoopWatch {
     /// is in ([`Solver::advance_until`]'s count): a spell begun is kept.  A
     /// least-norm step on a set whose last spell a least-norm step began and
     /// which was singular within `frame` steps before it continues that
-    /// spell (rung AM.8): a frame's steps is the finest a maker reads the
+    /// spell (1.27.0): a frame's steps is the finest a maker reads the
     /// run at, so restarts within it are one hold where they would be one
     /// row each.  A dead point's spell (sigma under the bound) keeps its
     /// rule.
@@ -10150,8 +10119,8 @@ fn empty_eval() -> Eval {
     }
 }
 
-/// The worst row of a Newton that stalled at the halving's floor (rung AJ.1, goal-v1.23.1's
-/// item 1): what the stop "the step does not converge" says after its time and step.
+/// The worst row of a Newton that stalled at the halving's floor (1.23.1): what the stop "the step
+/// does not converge" says after its time and step.
 #[derive(Clone, Debug)]
 pub(crate) struct Stall {
     /// Its kind, `Solver::row_element`'s word.
@@ -10163,7 +10132,7 @@ pub(crate) struct Stall {
     /// `resid` over the row's own floor (`crate::linalg::row_floor`): at float64's floor where
     /// at most 1; NaN where the floor could not be read.
     ratio: f64,
-    /// Whether the residual is the row's whole load (rung AM.5, GitHub #40's deadbeat clock,
+    /// Whether the residual is the row's whole load (1.27.0, GitHub #40's deadbeat clock,
     /// exhibit 0046): a load row ([`load_row`]) whose residual is its own unknown to the bit,
     /// nonzero, the `r = l` side of a law's `min(g - g_ref, gam l)` (or a loss row's `r = f`,
     /// a stop's, a contact's or a friction row's open branch).  Newton on that branch, whose
@@ -10177,11 +10146,11 @@ pub(crate) struct Stall {
     /// onto the corner of the loss row's box (`Solver::loss_rows`, the trial force at its
     /// bound to the last double), where the stick arm `r = kf v_a` and the slip arm
     /// `r = f + B` leave the same residual; the stop reads the stick arm, a rate's residual
-    /// over 4 ulps of that rate (rung AM.5's attempt 2, a probe of the arms and the stall's
+    /// over 4 ulps of that rate (1.27.0, a probe of the arms and the stall's
     /// floor 2.07e-18, `4 kf ulp(v_a)`, in `INVOLVE_TELEMETRY`).  Its own words are
-    /// [`Stall::corner`]'s (rung AM.11).
+    /// [`Stall::corner`]'s (1.27.0).
     cycle: bool,
-    /// Where a coupling's loss row stalled at the corner of its box (rung AM.11,
+    /// Where a coupling's loss row stalled at the corner of its box (1.27.0,
     /// `Solver::loss_corner`): its body a, which is still turning.  The stick and the slip
     /// leave the same residual there, so neither is the step's answer and the floor ratio says
     /// nothing; the message names the corner and the page's section instead ([`Stall::said`]).
@@ -10189,7 +10158,7 @@ pub(crate) struct Stall {
 }
 
 /// Whether a row of kind `kind` (`Solver::row_element`'s word) has the force it carries for its
-/// unknown (rung AM.5): every kind but a momentum row (a rate), a node row (a material
+/// unknown (1.27.0): every kind but a momentum row (a rate), a node row (a material
 /// coordinate) and a runner row (a runner's place and turn).
 fn load_row(kind: &str) -> bool {
     !matches!(kind, "momentum" | "node" | "runner")
@@ -10198,7 +10167,7 @@ fn load_row(kind: &str) -> bool {
 impl Stall {
     /// The stalled worst row of kind `kind` and element `element`, its residual `r_i` and the
     /// iterate's own entry `x_i` on its row (None past the iterate), and its ratio to its floor
-    /// (rung AM.5: [`Stall::cycle`] read here, where `Solver::stall_row` and the tests meet).
+    /// (1.27.0: [`Stall::cycle`] read here, where `Solver::stall_row` and the tests meet).
     fn of(kind: &'static str, element: String, (r_i, x_i): (f64, Option<f64>), ratio: f64) -> Self {
         let cycle =
             load_row(kind) && r_i != 0.0 && x_i.is_some_and(|x| x.to_bits() == r_i.to_bits());
@@ -10212,8 +10181,8 @@ impl Stall {
         }
     }
 
-    /// The row by its kind and element (rung AI.4: the regularized step's event says the
-    /// rigid attempt's worst row in the stop's words; rung AM.13 keeps the two apart, so the
+    /// The row by its kind and element (1.24.0: the regularized step's event says the
+    /// rigid attempt's worst row in the stop's words; 1.27.0 keeps the two apart, so the
     /// event can carry each as a value).
     fn row(&self) -> soft::SoftStalled {
         soft::SoftStalled {
@@ -10223,10 +10192,10 @@ impl Stall {
     }
 
     /// The message's tail: `: its worst row is the <kind> row of <element>, residual R, (not)
-    /// at float64's floor (Q times it)`; for a row whose residual is its whole load (rung AM.5,
+    /// at float64's floor (Q times it)`; for a row whose residual is its whole load (1.27.0,
     /// [`Stall::cycle`]) `residual R, its whole load: an active-set cycle (...), which a larger
     /// newton_tol or a smaller step (solver) may settle`, in place of the ratio that
-    /// says nothing there; for a loss row at its box's corner (rung AM.11, [`Stall::corner`])
+    /// says nothing there; for a loss row at its box's corner (1.27.0, [`Stall::corner`])
     /// `residual R, at its friction's corner (its stick and its slip leave the same residual,
     /// body "A" turning): a self-locking mesh driven past its hold, which neither newton_tol
     /// nor a smaller step settles (docs/model.md, "A self-locking mesh driven past its
@@ -10263,10 +10232,10 @@ mod reaction;
 
 mod determined;
 
-/// A seated row's held gap in a hold (rung AM.4).
+/// A seated row's held gap in a hold (1.27.0).
 mod seat;
 
-/// A loaded point carried past its face's border (rung AI.9).
+/// A loaded point carried past its face's border (1.24.0).
 mod border;
 mod soft;
 
@@ -10331,21 +10300,21 @@ mod tests {
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
     }
 
-    /// Rung E.1's guard: a slide's friction row in slip, `ff - mu |f_perp|
+    /// 1.6.0's guard: a slide's friction row in slip, `ff - mu |f_perp|
     /// sign`, has the bound's derivative in its Jacobian.  A 0.2 kg slide
     /// (mu 0.5 against the world) hung on a damped cord (2 ms) from a post
     /// 0.2 m to its side, so the cord pulls across the slide; at a step's
     /// end 0.5 m/s down, with no friction force yet, the row slips.  Its
     /// column on the slide's rate is held to the central difference of the
     /// row, and the difference to its derivation from the scene's constants
-    /// (attempt 2: the figure is computed, not quoted): at the lay, L0 =
+    /// (the figure is computed, not quoted): at the lay, L0 =
     /// |(0.2, 0, 0.4)| m, the cord's direction from the slide u = (0.2, 0,
     /// 0.4) / L0, so a rate v down the axis a stretches it at v (-u.a) and
     /// in the step by h v (-u.a); its tension moves `EA (h + damping) / L0
     /// (-u.a)` per m/s of v (the elastic part over the step and the damper),
     /// and the bound by mu |e.u| of that, e the across-axis direction.
-    /// Before rung E.1 the column was zero and `damped_catch` at 2 ms
-    /// stalled (C.4b's finding).
+    /// Before 1.6.0 the column was zero and `damped_catch` at 2 ms
+    /// stalled (found in 1.4.0).
     #[test]
     fn a_slipping_slides_friction_row_carries_its_bounds_derivative() {
         let text = r#"{"involve_scene": 19,
@@ -10403,8 +10372,8 @@ mod tests {
         );
     }
 
-    /// Rung G.3's guard that the rescue is not silent (ruling 4 of the 1.7.1
-    /// batch; attempt 3's verifier found nothing read it): `friction_handover`,
+    /// 1.7.1's guard that the rescue is not silent (a fix acting only where
+    /// Newton stalls must show where it acted): `friction_handover`,
     /// whose run 1.7.0 stopped at the halving's floor and the rescue carries
     /// on, run in a child process with `INVOLVE_TELEMETRY` set (the sink is
     /// one per process, opened from the variable at its first event, as
@@ -10490,7 +10459,7 @@ mod tests {
         }
     }
 
-    /// `sc` run to its end with the rescue's arming off (rung H.3,
+    /// `sc` run to its end with the rescue's arming off (1.7.2,
     /// `Solver::rescue_armed` 0: 1.7.1's rule, the rescue at the floor and
     /// nowhere else), its counters; the run must reach its end and rescue
     /// nothing above the floor.
@@ -10504,14 +10473,14 @@ mod tests {
         c
     }
 
-    /// Rung G.3b's guard: the rescue's third pass (`Rescue::Smooth`) is
-    /// counted and written.  `tests/cases/handover_corner`, whose run G.3's
+    /// 1.7.1's guard: the rescue's third pass (`Rescue::Smooth`) is
+    /// counted and written.  `tests/cases/handover_corner`, whose run 1.7.1's
     /// two passes stop at 0.692223 s, run in a child process with
     /// `INVOLVE_TELEMETRY` set, as the test above runs `friction_handover`,
-    /// with the rescue's arming off (rung H.3, `Solver::rescue_armed` 0: armed,
+    /// with the rescue's arming off (1.7.2, `Solver::rescue_armed` 0: armed,
     /// the first pass answers every step at depth 1 and none reaches the third)
-    /// and 1.25.0's floor (rung AL.6, `Solver::capstan_floor` at
-    /// `Floor::Before`: with AL.6's, the case's stalled steps stand at their
+    /// and 1.25.0's floor (1.26.0, `Solver::capstan_floor` at
+    /// `Floor::Before`: with 1.26.0's, the case's stalled steps stand at their
     /// floor and the third pass is not reached by any ladder case).
     /// The test fails where the run stops, where `Counters::smoothed` is
     /// zero, where the `solver.rescue` events with `passes` 3 and `solved`
@@ -10533,11 +10502,11 @@ mod tests {
             .flatten()
             .is_some_and(|n| n.to_string_lossy().starts_with(CHILD))
         {
-            // unarmed (rung H.3): since the rescue is tried at depth 1 after a rescue, its first
+            // unarmed (1.7.2): since the rescue is tried at depth 1 after a rescue, its first
             // pass answers every one of the case's steps and the third pass is not reached; run as
             // 1.7.1 ran it, the third pass is still what carries the case past 0.692223 s
-            // and with 1.25.0's floor (rung AL.6, `Solver::capstan_floor` at `Floor::Before`):
-            // AL.6's lets the case's stalled steps stand at their floor before any rescue (it
+            // and with 1.25.0's floor (1.26.0, `Solver::capstan_floor` at `Floor::Before`):
+            // 1.26.0's lets the case's stalled steps stand at their floor before any rescue (it
             // rescues 3 steps unarmed, none by the third pass), and no ladder case reaches the
             // third pass with it
             let mut p = crate::run::prepare(&sc, None, None).unwrap();
@@ -10584,7 +10553,7 @@ mod tests {
         assert_eq!(third, smoothed, "{text}");
     }
 
-    /// Rung H.3's guard (1.7.2, issue 0001's crawl): a solved rescue arms
+    /// 1.7.2's guard (issue 0001's crawl): a solved rescue arms
     /// the run, and an armed run gives a step that fails at `RESCUE_DEPTH`
     /// or deeper to the rescue there, for `RESCUE_ARMED` clock steps.
     /// `tests/cases/handover_corner`, whose handover 1.7.1 crawled through
@@ -10711,7 +10680,7 @@ mod tests {
         );
     }
 
-    /// `smooth_max` (rung G.3b): at mu = 0 max(0, z) and its one-sided
+    /// `smooth_max` (1.7.1): at mu = 0 max(0, z) and its one-sided
     /// slope to the bit, so the exact evaluation is unchanged; for mu > 0
     /// over max(0, z) by at most mu, exactly mu at the corner, and its slope
     /// inside (0, 1).
@@ -10742,7 +10711,7 @@ mod tests {
         }
     }
 
-    /// Rung G.3's guard, the fixed term G.2 traced: the hold rule's jump.  A
+    /// 1.7.1's guard, the fixed term 1.7.1 traced: the hold rule's jump.  A
     /// cord (EA 2000 N) from a post at the origin over a frictionless via
     /// on a post 0.2 m below to a third 0.2 m below that, laid `slack` =
     /// 2 mm slack, which the lay shares in proportion: both rest lengths
@@ -10757,8 +10726,8 @@ mod tests {
     /// So the first solve's row jumps by `ds (1 / gam - cd)` less the taut
     /// side's `P1`, `gam = min(L0) / EA` = 0.2 m / 2000 N: `slack / 2 (EA /
     /// span - NODE_DRAG / h)` = 1e-3 m (1e4 - 1e-3) N/m = 9.999999 N, 10.0 N
-    /// at h = 1e-4 s (`NODE_DRAG` 1e-7 N s/m; G.3 attempt 4, after attempt
-    /// 3's verifier found a stale 9.98 here), where G.2 measured 115 N at
+    /// at h = 1e-4 s (`NODE_DRAG` 1e-7 N s/m; an earlier text had a stale
+    /// 9.98 here), where 1.7.1 measured 115 N at
     /// `friction_handover`'s stall.  The
     /// rescue's first pass (`Rescue::Slide`) has the capstan law on both
     /// sides: its row moves by the taut side's `P1`, the drag's `cd` times
@@ -10821,7 +10790,7 @@ mod tests {
         let jump = ds * (1.0 / gam - cd);
         assert!((jump - slack / 2.0 * (ea / span - cd)).abs() <= 1e-6 * jump);
         // the figure the doc quotes, 10.0 N to its three digits, held to the constants it comes
-        // from (G.3 attempt 4: attempt 3's doc had a stale 9.98 N beside a right assertion)
+        // from (1.7.1: an earlier doc had a stale 9.98 N beside a right assertion)
         assert!((jump - 10.0).abs() < 0.05, "the doc's 10.0 N is {jump} N");
         // the two sides' ds differ by two doubles of s, which the held row reads over gam
         let roundoff = 2.0 * ulp(corner) / gam + 16.0 * ulp(jump);
@@ -10852,8 +10821,8 @@ mod tests {
     /// (k 500 N/m, c `c` N s/m, `preload` N) to the world's point 0.1 m to
     /// its side (an oblique spring: it pulls across the slide as well as
     /// along it), the slide's joint at `mu` against the world (none at 0),
-    /// and the cord a scene's tendons need, between two fixed bodies (rung
-    /// E.2).
+    /// and the cord a scene's tendons need, between two fixed bodies
+    /// (1.6.0).
     fn sprung(c: f64, preload: f64, mu: f64) -> Solver {
         let joints = if mu > 0.0 {
             format!(r#", "joints": [{{"body": "Load", "mu": {mu}}}]"#)
@@ -10890,7 +10859,7 @@ mod tests {
         }
     }
 
-    /// Rung E.2's law, at a step's end: the spring's force is k (L - L0) + c
+    /// 1.6.0's law, at a step's end: the spring's force is k (L - L0) + c
     /// (L - `L_lay`) / h along the line from the slide's point to the world's
     /// (u), its stored energy k (L - L0)^2 / 2, and the slide's momentum row's
     /// column on its rate is m / h + h (k + c / h) G^2 (G = dL/dq = -u . a), the
@@ -10952,7 +10921,7 @@ mod tests {
         assert!((r[0] - q).abs() <= 1e-9 * q.abs().max(1.0), "{} {q}", r[0]);
     }
 
-    /// Rung E.2's booking: a committed step books the spring's damper as c
+    /// 1.6.0's booking: a committed step books the spring's damper as c
     /// (L1 - `L_lay`)^2 / h in `damp`, never negative, and its stored energy
     /// in `elastic`; the record's identity holds.
     #[test]
@@ -10983,7 +10952,7 @@ mod tests {
     /// law `law` (its kind's fields, `"kind"` among them) from its point to
     /// the world's point `pb`, the slide's joint at `mu` against the world
     /// (none at 0), and the cord a scene's tendons need, between two fixed
-    /// bodies (rung AD.3).
+    /// bodies (1.20.0).
     fn pulled(law: &str, pb: [f64; 3], mu: f64) -> Solver {
         let joints = if mu > 0.0 {
             format!(r#", "joints": [{{"body": "Load", "mu": {mu}}}]"#)
@@ -11009,7 +10978,7 @@ mod tests {
     }
 
     /// The ladder's magnet (`magnet_latch`'s F0 = 12.5 N, g0 = 4 mm) and
-    /// AD.0-derive's table (section 3.1: (0, 8), (1 mm, 4), (3 mm, 1), (6 mm,
+    /// the table derived in 1.20.0 ((0, 8), (1 mm, 4), (3 mm, 1), (6 mm,
     /// 0)), as a scene gives them.
     const CLOSED: &str = r#""kind": "magnet", "F0": 12.5, "g0": 0.004"#;
     const TABLE: &str =
@@ -11021,7 +10990,7 @@ mod tests {
         (l - l_lay) / sol.model.h
     }
 
-    /// Rung AD.3 (AD.0-derive's section 3.1): a magnet's pull P, as the step
+    /// 1.20.0: a magnet's pull P, as the step
     /// evaluates it, is the slope of the potential the step books in
     /// `elastic` (`Eval::u`): the central difference of u over the gap at
     /// L +- delta, divided by the gaps the step itself computed, equals P to
@@ -11102,7 +11071,7 @@ mod tests {
         }
     }
 
-    /// Rung AD.3: each law's Jacobian block, the slide's momentum row's
+    /// 1.20.0: each law's Jacobian block, the slide's momentum row's
     /// column on its rate m / h + h kk G^2 (G = dL/dq = 1: the law along the
     /// axis, so no geometric stiffness), kk the law's dP/dL at the step: a
     /// magnet's slope dF/dg (the closed form's -2 F / (g0 + L), the table's
@@ -11168,7 +11137,7 @@ mod tests {
         }
     }
 
-    /// Rung AD.3 (AD.0-derive's section 3.2): a damper's work a step, as
+    /// 1.20.0: a damper's work a step, as
     /// `commit` books it in `damp`, is c (L1 - `L_c`)^2 / h, never negative:
     /// `damper_terminal`'s part (0.05 kg, c = 0.5 N s/m, the line 1 m up from
     /// it) falling from rest, each of its first 400 steps' `damp` against c
@@ -11234,7 +11203,7 @@ mod tests {
         );
     }
 
-    /// Rung AD.3 with rung E.1's guard: a force law pulling across a rough
+    /// 1.20.0 with 1.6.0's guard: a force law pulling across a rough
     /// slide presses it as a spring does, so the friction's bound mu
     /// |`f_perp`| has the law's pull across the axis in it: the magnet laid
     /// 2 mm to the slide's side, its pull F(L) along u, |`f_perp`| = P sqrt(1 -
@@ -11265,7 +11234,7 @@ mod tests {
         assert!((ev.f3[2][0] - p * across).abs() <= 1e-12 * p);
     }
 
-    /// Rung AD.3 (AD.2's verify, note 2): a magnet or a damper laid with its
+    /// 1.20.0: a magnet or a damper laid with its
     /// two ends at one point has no line to act along (a magnet's gap of 0
     /// is its two faces together, which its law cannot hold apart), refused
     /// by name at the lay, as a spring is.
@@ -11300,14 +11269,14 @@ mod tests {
         }
     }
 
-    /// A bumper's fields as a scene gives them (rung AD.4): `bumper_settle`'s
+    /// A bumper's fields as a scene gives them (1.20.0): `bumper_settle`'s
     /// k = 1000 N/m and c = 20 N s/m, its free length given by `lay`
     /// (`"rest_length": L0` or `"preload": p`).
     fn bumper(lay: &str) -> String {
         format!(r#""kind": "bumper", "stiffness": 1000, "damping": 20, {lay}"#)
     }
 
-    /// Rung AD.4 (AD.0-derive's section 3.3): a bumper's force, as the step
+    /// 1.20.0: a bumper's force, as the step
     /// evaluates it, is 0 at L >= L0 (open: no force, no stiffness, nothing
     /// stored) and the spring's k (L - L0) + c dL/dt below it, dL/dt the
     /// step's (L - `L_c`) / h, while that is a push: the bumper laid just
@@ -11386,7 +11355,7 @@ mod tests {
         }
     }
 
-    /// Rung AD.4 (AD.0-derive's section 3.3, the owner's ruling 7 (a)): on a
+    /// 1.20.0: on a
     /// fast rebound the clamp keeps P <= 0 and the damping work booked is
     /// still never negative.  A 0.2 kg slide (no gravity) laid on a bumper
     /// preloaded 1 N (k = 1000 N/m, c = 20 N s/m: L0 = `L_lay` + 1 mm) is
@@ -11395,7 +11364,7 @@ mod tests {
     /// against the opening's own time), where the unclamped law would pull
     /// the slide back.  At every one of 200 steps P <= 0; the step's `damp`
     /// is its share times L - `L_c`: c dL^2 / h while engaged, k (L0 - L) dL
-    /// clamped (dL > 0 there, AD.0-derive's proof), 0 open, each >= 0, to the
+    /// clamped (dL > 0 there, as derived in 1.20.0), 0 open, each >= 0, to the
     /// sum's rounding; the clamped steps are counted and must be some (the
     /// case reaches the clamp), and the slide leaves the bumper open.
     #[test]
@@ -11453,7 +11422,7 @@ mod tests {
         assert!(open > 0, "the slide leaves the bumper");
     }
 
-    /// Rung AD.4: the bumper's Jacobian block on each side of L0, the
+    /// 1.20.0: the bumper's Jacobian block on each side of L0, the
     /// slide's momentum row's column on its rate m / h + h kk (G = 1, the
     /// bumper along the axis), against the row's central difference at v +-
     /// dv inside the piece: open (L > L0) kk = 0; closed and pushing kk = k +
@@ -11525,7 +11494,7 @@ mod tests {
         }
     }
 
-    /// Rung AD.4 (goal-v1.20.0's item 2): a bumper given a `rest_length`
+    /// 1.20.0: a bumper given a `rest_length`
     /// longer than the length it is laid at is laid compressed, its push at
     /// t = 0 a force the scene does not state: refused by name at the lay,
     /// saying to give it as `preload`; laid at its rest length or open it
@@ -11565,8 +11534,8 @@ mod tests {
              m: give its push at the lay as preload); adjust: set `rest_length` to 0.01 m or \
              less, or replace it with a `preload` (N)"
         );
-        // the adjustment's length to the last digit, the six above rounding it (rung AK.10)
-        // AD.4's attempt 2 (its verify's defect 1): a bumper stated touching, its rest
+        // the adjustment's length to the last digit, the six above rounding it (1.25.0)
+        // 1.20.0: a bumper stated touching, its rest
         // length its laid length, builds wherever it sits, though 0.036 - 0.025 rounds to
         // 0.010999999999999996 (below 0.011) where 0.1 - 0.089 does not; the rounding is
         // a touch, its L0 the stated rest length.  A compression of 1e-10 m, far past the
@@ -11616,7 +11585,7 @@ mod tests {
         );
     }
 
-    /// Rung E.2 with rung E.1's guard: a spring pulling across a rough slide
+    /// 1.6.0, with its guard: a spring pulling across a rough slide
     /// presses it, so the friction's bound mu |`f_perp`| has the spring's pull
     /// across the axis in it and its slip row's column on the slide's rate
     /// the bound's derivative, held to the central difference of the row
@@ -11663,7 +11632,7 @@ mod tests {
         );
     }
 
-    /// Rung E.2's refusals at the lay, by name: a preload over the spring's
+    /// 1.6.0's refusals at the lay, by name: a preload over the spring's
     /// stiffness past its length leaves no rest length, and a spring laid
     /// with its ends at one point has no line to pull along.
     #[test]
@@ -11694,7 +11663,7 @@ mod tests {
         assert!(e.contains("spring s") && e.contains("one point"), "{e}");
     }
 
-    /// Rung E.2's attempt 2 (its verifier's defect 1): a spring whose ends
+    /// 1.6.0: a spring whose ends
     /// go through each other stops the run naming it.  A 0.1 kg slide along
     /// x laid at x0 = 0.1 m on a spring (k 1000 N/m, rest length 0.04 m) to
     /// the world's origin swings about x = 0.04 m with amplitude 0.06 m, so
@@ -11751,8 +11720,8 @@ mod tests {
         );
     }
 
-    /// Rung M.4b's positions' reach, held by a unit test (S.2's verifier: no
-    /// integration test meets it since S.2, a probe build without it running
+    /// 1.2.0's positions' reach, held by a unit test (found in 1.3.0: no
+    /// integration test meets it, a probe build without it running
     /// every scene the same): a cord's length is the distance between two
     /// world points, each resolved to one double of its largest coordinate,
     /// so the slide's momentum row moves by `|G| kk (ulp(a) + ulp(b))`, kk
@@ -11797,8 +11766,8 @@ mod tests {
         );
     }
 
-    /// Rung AJ.10's positions' reach of a spring, a damper and a force law
-    /// (1.23.1, GitHub #14's stiff side, triage 0018), beside the cord's:
+    /// 1.23.1's positions' reach of a spring, a damper and a force law
+    /// (GitHub #14's stiff side, triage 0018), beside the cord's:
     /// each acts along the line between two world points, so the slide's
     /// momentum row moves by `|G| |kk| (ulp(a) + ulp(b))`, a and b each
     /// end's largest coordinate and kk the element's stiffness in the step:
@@ -11807,7 +11776,7 @@ mod tests {
     /// Each laid along the slide's axis (G = 1) at x out, its slide's end at
     /// `[x, 0, -q]` (q = h v) and its world end at `[x, 0, l_lay]`; read at
     /// a step's end (the damper's part counted), 900 m out and at the
-    /// origin.  Before rung AJ.10 every one of these read 0: the row's
+    /// origin.  Before 1.23.1 every one of these read 0: the row's
     /// reach was the unknowns' alone.
     #[test]
     #[expect(
@@ -11895,8 +11864,8 @@ mod tests {
         }
     }
 
-    /// Rung C.2's coarse segment (`Solver::floor_may`, the fuzz timeout C.1's
-    /// dispatch found): a taut segment whose tension one double of its ends'
+    /// 1.4.0's coarse segment (`Solver::floor_may`, for a fuzz timeout found
+    /// then): a taut segment whose tension one double of its ends'
     /// material coordinate moves by `newton_tol` or more, `EA (1 + damping /
     /// h) / L0 ulp(s)`.  The hang pretensioned to 1 N (EA 2000 N, L0 just
     /// under 0.4 m, its far end's s): about 2.8e-13 N, far under the default
@@ -11936,7 +11905,7 @@ mod tests {
         assert_eq!(sol.coarse_segment(&sol.last, sol.model.h), None);
     }
 
-    /// Rung AL.6's capstan factor in the coarse segment (issue 0001's cascade,
+    /// 1.26.0's capstan factor in the coarse segment (issue 0001's cascade,
     /// `tests/cases/capstan_short_span`): the 0.14 mm span after a 7-turn
     /// capstan via (mu 0.1), EA 5900 N, resolves to `EA / L0 ulp(s)`, under
     /// `newton_tol`, so it read fine; the capstan's node row reads it times
@@ -11961,7 +11930,7 @@ mod tests {
         assert_eq!(sol.coarse_segment(&sol.last, h), None);
     }
 
-    /// Rung AI.11b's gap reach (`coord_reach`, GitHub #28's full scene): a gap row resolves
+    /// 1.24.0's gap reach (`coord_reach`, GitHub #28's full scene): a gap row resolves
     /// to each coordinate's one double times the gap's rate on it, `sum_i |J_i| ulp(q1_i)`,
     /// so a hinge turned through tens of radians reads a coarser gap than one at its lay.
     /// #28's dog at the catch: its gear at 60 rad and its output at 8 rad, each at the lug's
@@ -11987,7 +11956,7 @@ mod tests {
         assert!((super::coord_reach(&[0.0; 3], &q1)).abs() <= 0.0);
     }
 
-    /// Rung S.1's clock: an interval the step divides is that many steps
+    /// 1.3.0's clock: an interval the step divides is that many steps
     /// of the step exactly, wherever on the clock it lies; one it does not
     /// ends with the step's leftover part; none for an empty interval.
     #[test]
@@ -12007,7 +11976,7 @@ mod tests {
         assert!((last - 0.5e-4).abs() < 1e-18, "{last}");
         // a step longer than the interval: one step of the interval
         assert_eq!(steps_to(0.0, 0.01, 0.02), Some((1, 0.01)));
-        // a step that nearly divides the interval (S.1's verifier's fault 3): the leftover, 1e-9
+        // a step that nearly divides the interval (1.3.0): the leftover, 1e-9
         // s of 3.3e-5 s, is the last step's, not a step of its own
         let (n, last) = steps_to(0.0, 0.01, 3.333333e-5).unwrap();
         assert_eq!(n, 300);
@@ -12056,15 +12025,15 @@ mod tests {
         }
     }
 
-    /// Rung P.2 (P.1's verifier's fault 1): the locate returns a point on the
+    /// 1.3.1: the locate returns a point on the
     /// slack side within `SPLIT_TOL` of the step before the contact, where
-    /// the taut side is flat (`damping / h` 20000: P.1's test, the strain
+    /// the taut side is flat (`damping / h` 20000: 1.3.1's test, the strain
     /// over the bracket's secant slope, passed a taut point 7.6e-4 of a step
     /// late there); and a locate stopped at its cap returns the latest
     /// slack-side point it found, never a taut one.  The contact is checked
     /// by the solver itself: the strain at the returned instant is at most
     /// the one the solve resolves (`SPLIT_STRAIN newton_tol / EA`, slack by
-    /// the locate's test from rung P.3) and, a tolerance later, above it.
+    /// the locate's test from 1.3.1) and, a tolerance later, above it.
     #[test]
     fn the_locate_lands_on_the_slack_side_within_its_tolerance() {
         for (damping, h) in [(2.0, 1e-4), (0.02, 1e-5), (0.004, 1e-4)] {
@@ -12111,13 +12080,13 @@ mod tests {
             assert!(found, "damping {damping}: no crossing");
         }
     }
-    /// Rung C.2 (v1.5's deferred fix, the P.3 verifier's first mechanism):
+    /// 1.4.0 (a fix deferred from 1.3.1, where the case was found):
     /// a crossing whose strain stands still on the slack side and rises past
-    /// a kink.  The S.2 verifier's stress cord 31 (two posts, mu 0.1, a 0.11
+    /// a kink.  1.3.0's stress cord 31 (two posts, mu 0.1, a 0.11
     /// kg and a 0.48 kg weight, EA 20000 N, damping 0.004 s, 5 mm slack, at
     /// 1e-5 s): at 0.42479 s its third segment, held at its rest length by
     /// the via while the cord slides, comes taut in the step's last half.
-    /// Under P.3's locate the quadratic had nothing to aim at and the
+    /// Under 1.3.1's locate the quadratic had nothing to aim at and the
     /// bisection stopped at its eight solves with the bracket 0.013 of the
     /// step wide; now it is located within `SPLIT_TOL` of the step in under
     /// `SPLIT_ITERS` solves, at a slack point a tolerance short of a taut
@@ -12159,7 +12128,7 @@ mod tests {
         assert!(strain_at(&mut sol, x + tol, ci, j).is_none_or(|e| e > cross.resolved));
     }
 
-    /// Rung C.2b (C.2's verifier's fault 1): `SPLIT_ITERS`' guarantee, the
+    /// 1.4.0: `SPLIT_ITERS`' guarantee, the
     /// rule itself under an adversary, not the cap's arithmetic.  A step of
     /// 1; each aimed solve's bracket is the adversary's to choose, a
     /// bisection's is half the last.  Every sequence of the three choices
@@ -12167,9 +12136,8 @@ mod tests {
     /// bracket two solves before, so the pair just halves it; land a hair
     /// wider than that) over the first `DEPTH` solves keeps the bracket
     /// within `2^-(k / 3)` of the step after its k-th solve (any three solves
-    /// halve it); the pure creep, the verifier's `locate/stall_rule.py`,
-    /// needs every one of `SPLIT_ITERS` solves to reach `SPLIT_TOL` (C.2's
-    /// cap of 42 left it 6.1e-5 of the step wide); and pseudo-random
+    /// halve it); the pure creep needs every one of `SPLIT_ITERS` solves to
+    /// reach `SPLIT_TOL` (an earlier cap of 42 left it 6.1e-5 of the step wide); and pseudo-random
     /// adversaries over the whole length all get there within it.
     #[test]
     fn the_locate_halves_its_bracket_in_any_three_solves() {
@@ -12218,7 +12186,7 @@ mod tests {
         let (n, widths) = locate(SPLIT_ITERS, &mut |_| 0);
         assert_eq!(n, Some(SPLIT_ITERS), "{widths:?}");
         assert!(widths[SPLIT_ITERS - 2] > SPLIT_TOL);
-        // C.2's cap: the creep's bracket after 42 solves, 2^-14 of the step
+        // the earlier cap: the creep's bracket after 42 solves, 2^-14 of the step
         assert!(
             widths[41] > 6e-5 && widths[41] < 2f64.powi(-14),
             "{}",
@@ -12238,14 +12206,14 @@ mod tests {
         }
     }
 
-    /// Rung P.3 (P.2's verifier's fault 2, its `two_mu0.3_1e-05`): two 0.2
+    /// 1.3.1 (`two_mu0.3_1e-05`): two 0.2
     /// kg weights on one damped cord (EA 2000 N, damping 0.02 s, 5 mm slack)
     /// over a via with mu 0.3, the second weight 10 micrometres lower, so
     /// both segments come taut in the step from 22.5 ms.  The first reaches
     /// its rest length at about 0.3232 of the step and is held there, cord
     /// running over the via from the slack second, its strain of roundoff's
     /// size (+1.1e-15 at 0.3236, the first estimate) until the second comes
-    /// taut at about 0.3250, from where both pull.  P.2's locate took that
+    /// taut at about 0.3250, from where both pull.  1.3.1's locate took that
     /// strain as taut, backed off eight solves by the tiny distance it gives
     /// without finding a slack point, and left the crossing unsplit
     /// (`solver.unsplit`); the second segment's locate, its first parts
@@ -12254,7 +12222,7 @@ mod tests {
     /// the step is split there (a point where nothing yet pulls); in the
     /// remainder the second segment's crossing lies 0.0014 of the step from
     /// the start, under `SPLIT_LEAST` (0.0039 of the scene's step), and is
-    /// taken as at it, the remainder whole (P.2's ruling on the floor): the
+    /// taken as at it, the remainder whole (1.3.1's rule for the floor): the
     /// two contacts are closer than the floor lets a split resolve.
     #[test]
     fn a_crossing_held_at_its_rest_length_is_located() {
@@ -12329,7 +12297,7 @@ mod tests {
         involve_scene::Scene::parse(&text, None).unwrap()
     }
 
-    /// The owner's ruling 1 of 2026-11-25 (rung J.3): a twisted segment
+    /// 1.9.0: a twisted segment
     /// whose body turns on a hinge about another axis is refused, the body
     /// and the twist named; a hinge about the twist's own axis, either way
     /// round, runs.
@@ -12351,9 +12319,9 @@ mod tests {
         }
     }
 
-    /// Rung J.3, attempt 3 (the verifier's defect 1): a ring tilted 30
+    /// 1.9.0: a ring tilted 30
     /// degrees about x by a quaternion, its hinge's axis and its twist's
-    /// written to 7 decimals (the verifier's `tilt.json`), runs; the
+    /// written to 7 decimals (as a scene written by hand gives them), runs; the
     /// refusal of one truly off names the angle it is off and the bound.
     #[test]
     fn a_twisted_segment_written_to_seven_digits_runs() {
@@ -12382,7 +12350,7 @@ mod tests {
         );
     }
 
-    /// Rung J.3, "since the lay": a ring whose table starts at 1.3 rad lays
+    /// 1.9.0, "since the lay": a ring whose table starts at 1.3 rad lays
     /// the cord there, so the twist at the lay is the laid turns, 2 pi x 3,
     /// and the tension is the lay's (zero, laid at rest), not the 1.3 rad
     /// more a twist counted from the drawn pose would carry.
@@ -12402,7 +12370,7 @@ mod tests {
         );
     }
 
-    /// A sleeve on a fixed core's cylinder guide (rung K.3, K.0 §7.1's
+    /// A sleeve on a fixed core's cylinder guide (1.10.0's
     /// lay): radius `r`, M = `m` segments over M - 1 runners, laid at rest
     /// at reach `l` / M and twist `phi` / M each, the ring an `end` on the
     /// core at z 0, the tip an `end` on a 0.01 kg slide along the axis at z
@@ -12456,22 +12424,22 @@ mod tests {
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
     }
 
-    /// Rung K.3, K.0 §4: a runner's normal force and turn are its two
+    /// 1.10.0: a runner's normal force and turn are its two
     /// half-segments' pressure, `N_k = T_{k-1} r phi_{k-1}^2 / (2 P_{k-1}) +
     /// T_k r phi_k^2 / (2 P_k)` and `theta_k = r phi_{k-1}^2 / (2 P_{k-1}) +
     /// r phi_k^2 / (2 P_k)`, each segment's pressure `T r phi^2 / P` also
-    /// `T dP/dr` (K.0's second derivation, by virtual work: a central
+    /// `T dP/dr` (1.10.0's second derivation, by virtual work: a central
     /// difference in r), and its forces along and about the axis `F_z = T_k
     /// S_k / P_k - T_{k-1} S_{k-1} / P_{k-1}`, `F_t = (T_{k-1} r^2 phi_{k-1} /
     /// P_{k-1} - T_k r^2 phi_k / P_k) / r`: each from the scene's constants
-    /// (K.0 §7.1's lay: r 0.01 m, four segments of 0.1 m and 7 rad, `EA`
+    /// (1.10.0's lay: r 0.01 m, four segments of 0.1 m and 7 rad, `EA`
     /// 500 N, mu 0.3) at a state with the runners moved and turned off
     /// their lay and the tip drawn 2 mm, against the solver's evaluation.
     #[test]
     #[expect(
         clippy::many_single_char_names,
         clippy::cast_precision_loss,
-        reason = "K.0's symbols, named as in the doc; a segment count, small and exact in f64"
+        reason = "1.10.0's symbols, named as in the doc; a segment count, small and exact in f64"
     )]
     fn a_runners_normal_force_and_turn_are_its_half_segments_pressure() {
         let (m, l, phi, r, mu, ea): (usize, f64, f64, f64, f64, f64) =
@@ -12518,7 +12486,7 @@ mod tests {
             assert!((en - n).abs() <= dt * th, "N_{k}");
             assert!((efz - fz).abs() <= 2.0 * dt && (eft - ft).abs() <= 2.0 * dt * r * phi0 / l0);
         }
-        // K.0 §4's two derivations of a segment's pressure agree: T r phi^2 / P = T dP/dr
+        // 1.10.0's two derivations of a segment's pressure agree: T r phi^2 / P = T dP/dr
         for &(sj, pj, p, t) in &seg {
             let d = 1e-7 * r;
             let dpdr = ((sj.hypot((r + d) * pj)) - (sj.hypot((r - d) * pj))) / (2.0 * d);
@@ -12531,7 +12499,7 @@ mod tests {
         }
     }
 
-    /// Rung K.3, K.0 §5: the held sleeve's tension falls along it by the
+    /// 1.10.0: the held sleeve's tension falls along it by the
     /// runners' friction, `ln(T_1 / T_M) = -(M - 1) 2 atanh(E / (2 M))`
     /// with every runner at its bound (each a factor (1 - y) / (1 + y), y =
     /// mu theta / (2 cos a) = E / (2 M)), and the sum approaches the
@@ -12539,21 +12507,21 @@ mod tests {
     /// over cos a: the box's law) with the ends' half-segments taken off,
     /// `-E + E / M`, as O(1 / M^2): its error `-E^3 / (12 M^2)` to second
     /// order, so it falls about four times a doubling of M.  The solver
-    /// runs K.0 §7.1's lay (r 0.01 m, 0.4 m, 28 rad, mu 0.3) as M = 4, 8 and
+    /// runs 1.10.0's lay (r 0.01 m, 0.4 m, 28 rad, mu 0.3) as M = 4, 8 and
     /// 16 segments, laid at 1 N, its tip drawn 0.02 mm and held, stiff (`EA`
     /// 1e7 N, so the lay's geometry stands to a strain of 1e-4 at the tip's
     /// thousand-odd newtons, the chain's e^E times its ring's tension); cos a
-    /// is over sin a, so every runner's z binds and no psi does (K.0 §6.1:
+    /// is over sin a, so every runner's z binds and no psi does (1.10.0:
     /// psi's demand over its bound is tan a).  Laid at a pretension, not at rest:
     /// a stiff sleeve of 8 or more runners laid at its segments' slack
     /// corner and pulled from rest halves its first step to the floor, where
-    /// the rescue solves it (the rung's documented limit), and this test
+    /// the rescue solves it (1.10.0's documented limit), and this test
     /// measures the sum, not the rescue.
     #[test]
     #[expect(
         clippy::cast_precision_loss,
         clippy::many_single_char_names,
-        reason = "a segment count, small and exact in f64; K.0's symbols, named as in the doc"
+        reason = "a segment count, small and exact in f64; 1.10.0's symbols, named as in the doc"
     )]
     fn the_runners_sum_approaches_the_capstan_integral_as_one_over_m_squared() {
         let (l, phi, r, mu, ea): (f64, f64, f64, f64, f64) = (0.4, 28.0, 0.01, 0.3, 1e7);
@@ -12597,14 +12565,14 @@ mod tests {
         );
     }
 
-    /// Rung K.3: the runner's blocks of the step's Jacobian against a
+    /// 1.10.0: the runner's blocks of the step's Jacobian against a
     /// central difference of its residual, column by column: the runners'
     /// rows over every unknown (the tip's rate, the held material
     /// coordinates, every runner's z and psi), their slip rows' d(mu N)/dx
     /// included, and the momentum row's runner columns (with the runner's
     /// geometric terms; its column on the tip's own rate leaves the cords'
     /// geometric stiffness out, as every momentum row's does, and is not
-    /// held).  K.0 §7.1's sleeve with its tip free under a 3 N load, run
+    /// held).  1.10.0's sleeve with its tip free under a 3 N load, run
     /// 0.05 s so the chain is taut, then the step's unknowns set off the
     /// committed state so the runners are each in another regime (stuck,
     /// sliding up, sliding down, turning).
@@ -12615,7 +12583,7 @@ mod tests {
     )]
     fn the_runners_jacobian_blocks_are_their_rows_central_difference() {
         let mut sol = sleeve(4, 0.4, 28.0, 0.01, 0.3, 500.0, r#""drives": []"#);
-        // the tip's load (rung K.3's test: 3 N along the axis, away from the ring)
+        // the tip's load (1.10.0's test: 3 N along the axis, away from the ring)
         sol.model.loads.push(crate::model::LoadTable {
             body: 1,
             point: [0.0; 3],
@@ -12674,7 +12642,7 @@ mod tests {
         );
     }
 
-    /// The strings' scene (rung K.4, K.0 §7.3, the ladder's
+    /// The strings' scene (1.10.0, the ladder's
     /// `sleeve_strings` with its ring free): a sleeve, one twisted segment
     /// of reach `S` 0.168 m on the core's cylinder guide (r 0.0137 m, `EA`
     /// 500 N, laid at rest untwisted) from an end on the fixed core to an
@@ -12712,7 +12680,7 @@ mod tests {
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
     }
 
-    /// Rung K.4 (goal-v1.10.0's item 3, K.0 §7.3): a via that a sleeve's
+    /// 1.10.0: a via that a sleeve's
     /// pressure bears on holds while `T_high <= e^(mu theta) T_low + mu N`,
     /// N the bearing segment's pressure `T r phi^2 / P` and mu the via's
     /// own.  The added term is derived from [`strings_scene`]'s constants:
@@ -12730,13 +12698,13 @@ mod tests {
     /// - the weight drawn 0.02 mm, the excess under mu N: the row is 0 (it
     ///   holds), and without the bearing it slips;
     /// - the row's Jacobian, the ring's column (where N moves) included,
-    ///   against its central difference (E.1's lesson: the bound moves
+    ///   against its central difference (as since 1.6.0: the bound moves
     ///   with the unknowns).
     #[test]
     #[expect(
         clippy::many_single_char_names,
         clippy::too_many_lines,
-        reason = "K.0 §7.3's symbols, named as in the doc; one scene's three states in the doc's order"
+        reason = "1.10.0's symbols, named as in the doc; one scene's three states in the doc's order"
     )]
     fn a_via_a_sleeve_bears_on_holds_by_its_pressure() {
         let (s_reach, r, ea, mu, phi) = (0.168_f64, 0.0137_f64, 500.0_f64, 0.3_f64, 2.0_f64);
@@ -12859,18 +12827,18 @@ mod tests {
         assert!((fd - an).abs() <= 1e-6 * an.abs(), "{an} against {fd}");
     }
 
-    /// Rung K.4: a sleeve segment's whole pressure on its core
+    /// 1.10.0: a sleeve segment's whole pressure on its core
     /// ([`crate::runner::pressure`], what its `bears_on` adds to a node's
     /// bound) is `T r phi^2 / P` from the scene's constants and twice the
     /// half each of its nodes carries, and its gradient over the tip's
-    /// coordinate and the runner block is its central difference.  K.0
-    /// §7.1's sleeve (four segments of 0.1 m and 7 rad, r 0.01 m, `EA`
+    /// coordinate and the runner block is its central difference.  1.10.0's
+    /// sleeve (four segments of 0.1 m and 7 rad, r 0.01 m, `EA`
     /// 500 N) with the runners moved and turned off their lay and the tip
     /// drawn 2 mm, as `a_runners_normal_force_and_turn_are_its_half_segments_pressure`.
     #[test]
     #[expect(
         clippy::many_single_char_names,
-        reason = "K.0's symbols, named as in the doc"
+        reason = "1.10.0's symbols, named as in the doc"
     )]
     fn a_sleeve_segments_pressure_is_its_law_and_its_gradient_its_difference() {
         let (r, ea, phi0, l0) = (0.01_f64, 500.0_f64, 7.0_f64, 0.1_f64.hypot(0.07));
@@ -12926,8 +12894,8 @@ mod tests {
         println!("worst {worst:e} of the column's scale");
     }
 
-    /// Rung K.3: a runner stops at its track's end and the end carries the
-    /// rest.  K.0 §7.1's sleeve drawn 2 mm (`sleeve_friction`'s lay and
+    /// 1.10.0: a runner stops at its track's end and the end carries the
+    /// rest.  1.10.0's sleeve drawn 2 mm (`sleeve_friction`'s lay and
     /// table), its track ending 0.1 mm past the tip-side runner's laid place,
     /// short of the 0.32 mm it slides with the track open: that runner ends
     /// at z1 to the double, its force along the guide past its friction's
@@ -12956,8 +12924,7 @@ mod tests {
         assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
     }
 
-    /// Rung K.9 (K.6's verify note 4, minor: the `z0` branch untested): the
-    /// track's other end.  The sleeve of
+    /// 1.10.0: the track's other end (the `z0` branch).  The sleeve of
     /// [`a_runner_stops_at_its_tracks_end_and_the_end_carries_the_rest`] laid
     /// at 25 N, its tip drawn back 40 mm, so the runners follow it towards
     /// the core's base (runner 1 from 0.1 m to 0.0928 m on the open track,
@@ -12995,19 +12962,19 @@ mod tests {
         assert_eq!((sol.counters.halvings, sol.counters.rescued), (0, 0));
     }
 
-    /// Rung K.9 (the owner's ruling (a) of 2026-12-01): a runner's slips
+    /// 1.10.0: a runner's slips
     /// are booked as `node` at their rows' work, `(mu N + cd |dx|) |dx|`
     /// a row, z's on dz and psi's on the arc r dpsi, N the step's end and
     /// cd `NODE_DRAG / h`: each row is a Coulomb box on mu N with the node
-    /// drag.  K.3 booked the elastic energy the move releases at the step's
+    /// drag.  1.10.0 booked the elastic energy the move releases at the step's
     /// end coordinates, which is that work plus the move's Bregman gap, and
     /// 13-sheath-core, whose runners' angles slip, walked at 3.5 times its
     /// energy bound under it; no case before it had a runner's angle slip.
     /// So this case makes one slip: a light lay (2 rad a segment, under the
-    /// angle's lock at 2 / mu, K.0 §6.1) on a ring that turns 1 rad, laid at
+    /// angle's lock at 2 / mu, 1.10.0) on a ring that turns 1 rad, laid at
     /// a pretension in balance (no runner starts out of its box, so no
     /// release is booked).  Each committed step's `node` is held to the sum
-    /// of its rows' work to the sum's rounding (K.3's release differs from it
+    /// of its rows' work to the sum's rounding (1.10.0's release differs from it
     /// by the gap, orders of magnitude past that), the angles' share of the
     /// work is more than a quarter (0.39 measured: the angles slip, not only
     /// the places), and the run
@@ -13016,7 +12983,7 @@ mod tests {
     #[expect(
         clippy::cast_precision_loss,
         clippy::many_single_char_names,
-        reason = "a node's index, small and exact in f64; K.0's symbols, named as in the doc"
+        reason = "a node's index, small and exact in f64; 1.10.0's symbols, named as in the doc"
     )]
     fn a_runners_slips_are_booked_at_their_rows_work_its_angles_too() {
         let (m, l, r, mu, ea, pre, phi) = (4_usize, 0.4, 0.01, 0.3, 500.0, 5.0, 8.0);
@@ -13098,13 +13065,13 @@ mod tests {
         assert!(worst <= 1.0, "each step's node its rows' work");
     }
 
-    /// The coupling's scene (rung U.3): `Pinion` (a hinge about x at (0, 0,
+    /// The coupling's scene (1.12.0): `Pinion` (a hinge about x at (0, 0,
     /// 0.1), inertia `I_A` about its axis) and `Gear` (about x at (0, 0.03,
     /// 0.1), `I_B`) meshing outside each other by their pitch radii
     /// `R_A` and `R_B` (centre distance 0.03 = `R_A` + `R_B`, so rho = -`R_A` /
-    /// `R_B`, U.0's section 8), with `backlash` and the pinion's `drive` as
+    /// `R_B`, derived in 1.12.0), with `backlash` and the pinion's `drive` as
     /// given, and the tie cord between two fixed bodies every tendon scene
-    /// needed before 2.0.0 (rung AN.4).  Centres of mass on the axes: gravity turns neither gear.
+    /// needed before 2.0.0.  Centres of mass on the axes: gravity turns neither gear.
     const I_A: f64 = 2e-6;
     const I_B: f64 = 1e-5;
     const R_A: f64 = 0.01;
@@ -13146,7 +13113,7 @@ mod tests {
         }
     }
 
-    /// Rung U.3's pass line (a): the coupling's Jacobian blocks against the
+    /// 1.12.0's check (a): the coupling's Jacobian blocks against the
     /// central difference of the rows, in each of the mid form's three
     /// pieces (open inside the band, seated at its top, at its bottom),
     /// every block of the 3 x 3 system x = (`v_A`, `v_B`, lc), and the
@@ -13239,7 +13206,7 @@ mod tests {
         }
     }
 
-    /// Rung U.3's pass line (b): at backlash 0 the coupling's row is the
+    /// 1.12.0's check (b): at backlash 0 the coupling's row is the
     /// equality d = 0, `phi / gam` whatever the multiplier (the mid form's
     /// open branch never taken), and a run of the pinion on a motor (stall
     /// torque 0.01 N m, no-load 50 rad/s, the rack case's line) holds d to
@@ -13249,7 +13216,7 @@ mod tests {
     /// The reduced inertia at the pinion, `I_A` + rho^2 `I_B`, takes the motor's
     /// torque, so the multiplier at the last step is the gear's own balance,
     /// `I_B` `dv_B` / h (no other torque on the gear).  The row's gam is its own
-    /// (rung AI.6, `gam_row`): the gear's coordinate, the one it moves most
+    /// (1.24.0, `gam_row`): the gear's coordinate, the one it moves most
     /// (|rho| = 1/2 < 1), its mass the train's at the gear, `I_B + I_A / rho^2`,
     /// the mesh without backlash turning the pinion with it.
     #[test]
@@ -13291,13 +13258,13 @@ mod tests {
         );
     }
 
-    /// Rung U.3's pass line (c): the rescue's active set (`sig`) carries a
+    /// 1.12.0's check (c): the rescue's active set (`sig`) carries a
     /// code a coupling (0 open, 1 seated at the bottom, 2 at the top, 3 the
     /// equality), and `fixed_reach` the seated row's reach from the step's
     /// start coordinates, (ulp(`q1_B`) + |rho| ulp(`q1_A`) + ulp(lay)) / gam,
     /// 0 for an open row (lc, an unknown's alone).  The scene is turned
     /// first (q away from 0, so each ulp is the coordinates', not the
-    /// smallest double's).  gam is the row's own (rung AI.6): `h^2 / I_B`
+    /// smallest double's).  gam is the row's own (1.24.0): `h^2 / I_B`
     /// with backlash, `h^2 / (I_B + I_A / rho^2)` at backlash 0 (the train's
     /// mass at the gear, the equality turning the pinion with it).
     #[test]
@@ -13346,10 +13313,9 @@ mod tests {
     }
 
     /// The rack of `tests/cases/coupling_rack` written either way round
-    /// (rung U.3, attempt 1's verifier's finding: the slide-first form, a
-    /// slide a and a hinge b given `pitch_radius_b`, which U.2's reader
-    /// takes, was refused): the slide-first rho is the pinion-first one's
-    /// inverse from the same pose, and the two runs of the motor are one
+    /// (1.12.0: the slide-first form, a slide a and a hinge b given
+    /// `pitch_radius_b`, which the reader takes, was once refused): the slide-first rho is the
+    /// pinion-first one's inverse from the same pose, and the two runs of the motor are one
     /// motion, the rack's travel `-r q_P` in both, to the solve's
     /// tolerance on the row (`newton_tol` gam, in each form's own b units).
     #[test]
@@ -13423,15 +13389,15 @@ mod tests {
         );
     }
 
-    /// The loss row's scene (rung U.4): `Pinion` (a hinge about x at (0, 0,
+    /// The loss row's scene (1.12.0): `Pinion` (a hinge about x at (0, 0,
     /// 0.3), `I_P` about its axis) meshing `Load` (a vertical slide of mass
     /// `M_L` whose pitch line lies `R_P` off the pinion's axis, at (0, `R_P`,
-    /// 0.3)) by the pinion's pitch radius (`coupling_backdrive`'s rack, U.0's
-    /// section 8: s = +1, so rho = +`R_P`, the load rising `R_P` a radian),
+    /// 0.3)) by the pinion's pitch radius (`coupling_backdrive`'s rack:
+    /// s = +1, so rho = +`R_P`, the load rising `R_P` a radian),
     /// efficiency `eta`, no backlash, the pinion's `drive` as given, and the
-    /// tie cord every tendon scene needed before 2.0.0 (rung AN.4).  Gravity on the load, -z.
+    /// tie cord every tendon scene needed before 2.0.0.  Gravity on the load, -z.
     /// At the default step: the top-level `"settings"` its old text gave was never read, and
-    /// version 19 refuses it, so its rewrite drops it (rung AN.6).
+    /// version 19 refuses it, so its rewrite drops it (2.0.0).
     const I_P: f64 = 2e-5;
     const M_L: f64 = 0.5;
     const R_P: f64 = 0.01;
@@ -13461,7 +13427,7 @@ mod tests {
 
     /// Each block of `system`'s Jacobian at x against the central difference
     /// of its residual, the worst share of each row's scale (held under
-    /// 1e-6), as rung U.3's test of the coupling's blocks takes it.
+    /// 1e-6), as 1.12.0's test of the coupling's blocks takes it.
     fn worst_block(sol: &mut Solver, x: &[f64], ctx: &Ctx) -> f64 {
         let (r0, jm, _) = sol.system(x, ctx).unwrap();
         let n = x.len();
@@ -13485,9 +13451,9 @@ mod tests {
         worst
     }
 
-    /// Rung U.4's pass line, the loss row's bound and its lc column: in the
+    /// 1.12.0's check, the loss row's bound and its lc column: in the
     /// scene's numbers (c = 1 / eta - 1 at eta 0.8, rho = +`R_P`, k the train's
-    /// mass on a over h, `I_P + R_P^2 M_L` since rung AI.7, `I_P` before),
+    /// mass on a over h, `I_P + R_P^2 M_L` since 1.24.0, `I_P` before),
     /// the row is the friction row's clip with the bound c |rho lc| (its
     /// value in each slip, to the bit's rounding), its lc column `-sign(tr)
     /// c |rho| sign(lc)` from the constants, and every block of the 4 x 4
@@ -13524,13 +13490,13 @@ mod tests {
             gref: Vec::new(),
             mom0: Vec::new(),
         };
-        // the stick's k (rung AI.7): the train's mass on a, the rack's reflected through the
-        // mesh at backlash 0 (`Solver::train_masses`).  Why the edit (the owner's ruling on
-        // AI.7): a loss row whose rate the seated mesh fixes reads the train's inertia in its
-        // stick, `(I_P + R_P^2 M_L) / h`, where U.4 wrote the pinion's alone, `I_P / h`; the
+        // the stick's k (1.24.0): the train's mass on a, the rack's reflected through the
+        // mesh at backlash 0 (`Solver::train_masses`).  Why the edit (accepted in
+        // 1.24.0): a loss row whose rate the seated mesh fixes reads the train's inertia in its
+        // stick, `(I_P + R_P^2 M_L) / h`, where 1.12.0 wrote the pinion's alone, `I_P / h`; the
         // constant is the determined-row rule's consequence (GitHub #10's worm, read by its
         // force alone with its own 2.92e-8 kg m^2, chose the stick at a rate the train had
-        // left), and U.4's behavioural cases (the bound, the slip's columns, the central
+        // left), and 1.12.0's behavioural cases (the bound, the slip's columns, the central
         // difference) are unchanged
         let kf = (I_P + R_P * R_P * M_L) / h;
         assert_eq!(kf, sol.train_masses(&ctx.free)[0] / h);
@@ -13577,7 +13543,7 @@ mod tests {
         }
     }
 
-    /// Rung U.4's pass line, back-driving at 2 - 1/eta (and driving at eta):
+    /// 1.12.0's check, back-driving at 2 - 1/eta (and driving at eta):
     /// the load falls from rest through a lossy rack (eta 0.7, c 3/7), so of
     /// the torque r |lc| the mesh puts on the pinion the loss takes c r |lc|:
     /// `I_P` theta'' = (1 - c) r |lc| = (2 - 1/eta) r |lc|, `M_L` a = `M_L` g - |lc|,
@@ -13660,7 +13626,7 @@ mod tests {
         assert!((1.0 / (1.0 + c) - eta).abs() <= 1e-15);
     }
 
-    /// Rung U.4's pass line, `v_a` held at eta <= 1/2: the load hangs from
+    /// 1.12.0's check, `v_a` held at eta <= 1/2: the load hangs from
     /// rest on a rack of eta 0.4 (c 1.5, the worm's) and of eta 1/2 (c 1, the
     /// edge); the loss's bound c r |lc| covers the transmitted r |lc|, so the
     /// stick branch holds the pinion (`v_P` under `newton_tol` h / `I_P`, the
@@ -13704,8 +13670,7 @@ mod tests {
         assert!(sol.v[1] < -0.1, "at eta 0.6 it falls: {}", sol.v[1]);
     }
 
-    /// A held two-stage train (rung U.4, attempt 2; attempt 1's verifier's
-    /// question 2): hinges `A` and `B` (`I_P` each about x) and `Load`, a
+    /// A held two-stage train (1.12.0): hinges `A` and `B` (`I_P` each about x) and `Load`, a
     /// vertical slide of `M_L` on `B`'s pitch line; `A` turns `B` at
     /// `RHO_1` (a number), `B` racks `Load` by `R_P`; no drive, the load
     /// hanging.  Each stage at its efficiency; the stage nearest the load
@@ -13717,14 +13682,14 @@ mod tests {
     /// bound `c_1 |rho_1 lc_1|` covering B's share.  Every pair: the train
     /// still to `newton_tol h / I_P`, the load's drop to the hold test's
     /// bound, at most one least-norm direction (the first step from rest,
-    /// every bound 0; rung U.9 adds 0.4 / 0.5, the last stage at its bound,
+    /// every bound 0; 1.12.0 adds 0.4 / 0.5, the last stage at its bound,
     /// which keeps it, and 0.5 / 0.5, both at it, held to at most one a
     /// step, `Solver::loss_rows`) and no halving; where the last stage holds, the first
     /// carries nothing (`lc_1 = 0`, `f_1 = 0`) and the last `f_2 = R_P M_L g`.
     #[test]
     fn a_held_two_stage_coupling_train_is_held_by_the_stage_nearest_the_load() {
         // at the default step: the top-level `"settings"` the old text gave was never read
-        // (rung AN.6)
+        // (2.0.0)
         const RHO_1: f64 = 0.5;
         let t = 0.5;
         for (eta1, eta2) in [(0.4, 0.4), (0.9, 0.4), (0.4, 0.9), (0.4, 0.5), (0.5, 0.5)] {
@@ -13778,9 +13743,8 @@ mod tests {
             if eta1 < 0.5 || eta2 < 0.5 {
                 assert!(sol.counters.least_norm <= 1, "{:?}", sol.counters);
             } else {
-                // both at one half (rung U.9): the split stays least-norm,
-                // at most one direction a step (the owner's ruling on U.4's
-                // question 1)
+                // both at one half (1.12.0): the split stays least-norm,
+                // at most one direction a step (accepted in 1.12.0)
                 assert!(
                     sol.counters.least_norm <= sol.counters.steps,
                     "{:?}",
@@ -13801,10 +13765,10 @@ mod tests {
         }
     }
 
-    /// Rung U.4's pass line, the loss on b's coordinate where a is given: the
+    /// 1.12.0's check, the loss on b's coordinate where a is given: the
     /// pinion turned by an angle table at a constant rate w lifts the load
     /// (and, the table run backwards, lowers it), eta 0.8 and 0.4.  A given
-    /// coordinate's friction enters no free row (rung 5.2), so the loss is
+    /// coordinate's friction enters no free row, so the loss is
     /// on b's, its bound a's c |rho L| scaled by 1 / |rho|, c |L|, L = lc + f
     /// the force the mesh passes net of its loss: in steady motion L = `M_L` g
     /// (the load's balance), f = -sign(w) c `M_L` g on the load, lc = `M_L` g
@@ -13900,7 +13864,7 @@ mod tests {
         (sol, ctx)
     }
 
-    /// Rung W.3's pass line: the pin's and the slot's blocks of the step's
+    /// 1.13.0's check: the pin's and the slot's blocks of the step's
     /// system against their central difference, on the loop tests' linkage
     /// (the pin on `Coupler`, a hinge carried by `Crank`, and `Rocker`; the
     /// slot's line along the coupler, `Peg` riding in it): x = (the four
@@ -13916,7 +13880,7 @@ mod tests {
     /// its smallest component x: t1 = n x x, t2 = n x t1), a hinge's column
     /// at a point `w x (x - pivot)` = (-z, 0, x) from its pivot, the slot's
     /// normal m = (-(R - C), 0, G) / L in the plane (L the coupler's length
-    /// to the pin), and each row's gam = `h^2 / m_row` (rung AI.6), `m_row` the
+    /// to the pin), and each row's gam = `h^2 / m_row` (1.24.0), `m_row` the
     /// mass the row moves seen along it, `m_i / J_i^2` of the coordinate it
     /// moves most (the heavier where two move it alike).
     #[test]
@@ -13945,7 +13909,7 @@ mod tests {
         let x0 = vec![0.0, 0.0, 0.0, 0.0, 0.5, -0.3, 0.2];
         let (_, jm, _) = sol.system(&x0, &ctx).unwrap();
         for (k, row) in want.iter().enumerate() {
-            // the row's own gam (rung AI.6, `gam_row`): the coordinate the row moves most, its
+            // the row's own gam (1.24.0, `gam_row`): the coordinate the row moves most, its
             // mass seen along the row, m_i / J_i^2 (the heavier of two alike)
             let most = row.iter().fold(0.0_f64, |a, v| a.max(v.abs()));
             let mrow = (0..nq)
@@ -14011,9 +13975,9 @@ mod tests {
         );
     }
 
-    /// Rung W.3's pass line: a planar pin's third row, `n . (col_a(x_a) -
+    /// 1.13.0's check: a planar pin's third row, `n . (col_a(x_a) -
     /// col_b(x_b))` over every coordinate, is zero at every pose
-    /// (W.0-derive's section 5: every hinge about n, every slide across it),
+    /// (derived in 1.13.0: every hinge about n, every slide across it),
     /// which is why it is not formed, and `n . (x_a - x_b)` keeps its value at
     /// the pose: on the loop tests' linkage at the pose and at poses each
     /// coordinate moved (the loop open, as within Newton), within 4 eps of
@@ -14068,7 +14032,7 @@ mod tests {
         );
     }
 
-    /// The screw's constants for its unit tests (rung X.3), the ladder's
+    /// The screw's constants for its unit tests (1.14.0), the ladder's
     /// `screw_lift` nut's: m (kg), I about the axis (kg m^2), p (m a turn),
     /// r the thread's mean radius (m), |g| (m/s^2).
     const SCREW: (f64, f64, f64, f64, f64) = (2.0, 2e-5, 0.002, 0.004, 9.81);
@@ -14096,7 +14060,7 @@ mod tests {
     }
 
     /// [`screwed`] with its `tendons` section's springs as given (`, "springs":
-    /// [...]`, or nothing): a joint spring on the nut's travel (rung X.4).
+    /// [...]`, or nothing): a joint spring on the nut's travel (1.14.0).
     #[expect(
         clippy::many_single_char_names,
         reason = "the derivation's quantities, named as in the doc"
@@ -14166,7 +14130,7 @@ mod tests {
         sol.system(&x, &ctx).unwrap()
     }
 
-    /// Rung X.3 (X.0-derive section d.2): a screw's generalised mass is its
+    /// 1.14.0: a screw's generalised mass is its
     /// mass and its turn's inertia on the travel, M = m + I (2 pi / p)^2,
     /// and it is the momentum row's: a frictionless nut falling from rest
     /// under its weight alone takes v1 = -m g h / M in a step (backward
@@ -14217,7 +14181,7 @@ mod tests {
         }
     }
 
-    /// Rung X.3 (X.0-derive section d.4): the thread's row's bound gives
+    /// 1.14.0: the thread's row's bound gives
     /// Shigley's torques.  The nut (the `SCREW` constants, mu 0.2 on a
     /// square thread, so `mu_eff` = mu) moving steadily (a = 0) under its
     /// weight W = m g and its motor's torque T: the generalised force on the
@@ -14277,12 +14241,12 @@ mod tests {
         );
     }
 
-    /// Rung X.3 (X.0-derive section d.4): the self-locking edge.  The nut at
+    /// 1.14.0: the self-locking edge.  The nut at
     /// rest with no torque presses its thread with N = W cos(lambda), so the
     /// bound is `mu_eff` W / tan(lambda) against its weight W on the travel:
     /// it holds at `mu_eff` >= tan(lambda) and slips under it.  Read on both
     /// sides of the edge, a part in a million either way, with a flank angle
-    /// (`mu_eff` = mu / cos(`alpha_n`), the owner's ruling 2 (a)): the bound
+    /// (`mu_eff` = mu / cos(`alpha_n`)): the bound
     /// itself against W, and the step from rest (the nut still after it
     /// above the edge, falling below it).
     #[test]
@@ -14312,7 +14276,7 @@ mod tests {
         }
     }
 
-    /// Rung X.3 (X.0-derive section d.6, the notes' decision rule 1): the
+    /// 1.14.0: the
     /// thread's row in slip, `ff - B sign`, carries the bound's whole
     /// derivative on the nut's rate.  B = `mu_eff` |N| / sin(lambda), N =
     /// cos(lambda) (m - I / r^2) a - `F_z` / cos(lambda) + Q sin(lambda)
@@ -14395,7 +14359,7 @@ mod tests {
         );
     }
 
-    /// The joint springs' unit tests' body (rung X.4): its mass m (kg), its
+    /// The joint springs' unit tests' body (1.14.0): its mass m (kg), its
     /// centre of mass's distance c from its axis (m), and its inertia about
     /// the axis through its centre of mass (kg m^2).
     const ARM: (f64, f64, f64) = (0.5, 0.1, 2e-4);
@@ -14429,7 +14393,7 @@ mod tests {
         sol
     }
 
-    /// The three joints a joint spring is on (rung X.4), each with its
+    /// The three joints a joint spring is on (1.14.0), each with its
     /// spring's (k, c, preload) and the generalised mass derived from the
     /// [`ARM`] constants: a hinge's I + m c^2 (N m/rad and N m s/rad), a
     /// slide's m (N/m and N s/m), a screw's m + (I + m c^2) (2 pi / p)^2 on
@@ -14464,7 +14428,7 @@ mod tests {
         ]
     }
 
-    /// Rung X.4 (1.14.0's item 2, X.0-derive section e): on a hinge, a slide
+    /// 1.14.0: on a hinge, a slide
     /// and a screw, the joint spring at a step's end is its law, each figure
     /// from the scene's constants: with the body at q, moving at v0, solved
     /// at v1 (q1 = q + h v1),
@@ -14560,7 +14524,7 @@ mod tests {
         }
     }
 
-    /// Rung X.4: a joint spring's rest is its `rest` as given, or minus its
+    /// 1.14.0: a joint spring's rest is its `rest` as given, or minus its
     /// `preload` over its stiffness (the default preload 0: laid at rest), and
     /// a pure damper's (k = 0) is never read: 0, its moment c dq/dt alone.
     #[test]
@@ -14591,7 +14555,7 @@ mod tests {
         }
     }
 
-    /// Rung X.4: a joint spring's damper does c dq^2 / h of work a step,
+    /// 1.14.0: a joint spring's damper does c dq^2 / h of work a step,
     /// booked in `damp`, and the step's energy record closes on backward
     /// Euler's own loss: with no force but the spring's, `M_g` (v1 - v0) = -h
     /// (k x1 + c v1) (x the coordinate less q0, its step h v1), so (kinetic +
@@ -14608,8 +14572,8 @@ mod tests {
             let h = sol.model.h;
             let tol = sol.model.newton_tol;
             // launched at 0.3 rad/s of its turn: a screw at 0.3 m/s would hold M_g v / h = 1.5e8 N
-            // in its momentum row, whose rounding (an ulp 3e-8 N) is over newton_tol (rung X.4's
-            // first run halved 254 times there; the report's documented limit)
+            // in its momentum row, whose rounding (an ulp 3e-8 N) is over newton_tol (1.14.0's
+            // first run halved 254 times there, a documented limit)
             let v0 = sol.model.bodies[2].turn().map_or(0.3, |turn| 0.3 / turn);
             sol.v[0] = v0;
             sol.e0 = sol.kinetic() + sol.last.u;
@@ -14647,7 +14611,7 @@ mod tests {
         }
     }
 
-    /// Rung X.4 (X.0-derive section e): a joint spring on a screw is a force
+    /// 1.14.0: a joint spring on a screw is a force
     /// along its axis, -M, so it enters the thread's normal force through `F_z`
     /// as well as through Q: N = `N_0` + M cos(lambda) (-(-M) / cos(lambda) + (-M)
     /// sin(lambda) tan(lambda)), `N_0` the thread's without it.  Held three ways
@@ -14724,8 +14688,8 @@ mod tests {
         println!("the screw's N: {n0:e} N without, {n:e} N with the spring; d bound/dq {fd:e}");
     }
 
-    /// Rung AD.4 (AD.3's verify, note 8: the thread reads the force laws
-    /// through `pair_ends_of`, untested there): a force law on a screw's nut
+    /// 1.20.0 (the thread reads the force laws through `pair_ends_of`,
+    /// untested before): a force law on a screw's nut
     /// enters the thread's normal force as a point spring does.  A bumper
     /// pressed and pushing is the spring's law, k (L - L0) + c dL/dt, so a
     /// bumper from the nut's axis point to the world's point above it
@@ -14786,8 +14750,8 @@ mod tests {
         );
     }
 
-    /// Rung AD.4 (AD.3's verify, note 8: a hinge's thrust bearing reads the
-    /// force laws through `f3`, untested there): a magnet pulling along a
+    /// 1.20.0 (a hinge's thrust bearing reads the force laws through `f3`,
+    /// untested before): a magnet pulling along a
     /// rough hinge's axis loads its thrust bearing.  A lid on a hinge about
     /// z with `mu` and a bearing `radius`, no gravity, a magnet from the
     /// lid's point on the axis to the world's point 1 mm above it
@@ -14848,7 +14812,7 @@ mod tests {
     }
 }
 
-/// Rung Z.3's pass line, in the solver: the law's rows against their
+/// 1.16.0's check, in the solver: the law's rows against their
 /// central difference on a line and on a spline, the spline's continuity
 /// at every knot and across the periodic seam, and the rescue's search
 /// stepping to a knot with the piece in the active set.
@@ -14859,7 +14823,7 @@ mod law_tests {
     use crate::model::Model;
     use involve_scene::tendons::{LawInterp, LawSense, TendonLaw};
 
-    /// Rung AM.3c (GitHub #32, triage 0037): the recliner's catch at half its step (t = 0.4563
+    /// 1.27.0 (GitHub #32, triage 0037): the recliner's catch at half its step (t = 0.4563
     /// s, its tooth's face of slope 30, the slip's `J_t` and `kappa` at the step's start as the
     /// trace read them) has its slip branch inconsistent for the slip the catch makes (the pawl
     /// rising across the face, `f` at `-mu kappa lam`: `slip_weff` below 0, b's term `(1 - mu
@@ -14892,7 +14856,7 @@ mod law_tests {
         assert!((alone - want).abs() <= 1e-12 * want.abs(), "{alone} {want}");
     }
 
-    /// Rung AM.3c, attempt 2 (its first attempt's verifier, note 7): the guard behind the stop
+    /// 1.27.0: the guard behind the stop
     /// "law NAME's friction at a catch past its jam stands past its bound" names a law whose
     /// friction stands past `mu kappa lam` by more than `newton_tol` at a catch (the law's
     /// multipliers at the last committed step both 0), and nothing within the bound or at a law
@@ -14941,11 +14905,11 @@ mod law_tests {
         assert!(sol.law_catch_past_bound(&with(2.0 * bound + 1.0)).is_none());
     }
 
-    /// Rung AM.3 (GitHub #32, triage 0037): a law with friction has its rows' gam `h^2` over the
+    /// 1.27.0 (GitHub #32, triage 0037): a law with friction has its rows' gam `h^2` over the
     /// heavier of its two coordinates' train masses where both are free (the recliner's back, 0.1456 kg m^2,
-    /// over its pawl's 1.8556e-5: the back's, where AI.6 read the pawl's and the catch stopped),
+    /// over its pawl's 1.8556e-5: the back's, where 1.24.0 read the pawl's and the catch stopped),
     /// the free one's where the step gives the other, either way round, and the global gam
-    /// where it gives both; a law without friction keeps b's (AI.6's).
+    /// where it gives both; a law without friction keeps b's (1.24.0's).
     #[test]
     fn a_laws_rows_take_the_heavier_of_its_two_coordinates() {
         let law = Law {
@@ -14995,7 +14959,7 @@ mod law_tests {
             gam_of(&[back, pawl], h).to_bits(),
             "both given"
         );
-        // a law without friction keeps b's (rung AI.6), a's where the step gives b
+        // a law without friction keeps b's (1.24.0), a's where the step gives b
         let plain = |m: &[f64], free: &[usize]| gam_law((m, &groups), h, free, &smooth);
         assert_eq!(
             plain(&[back, pawl], &[0, 1]).to_bits(),
@@ -15007,7 +14971,7 @@ mod law_tests {
             (h * h / back).to_bits(),
             "no friction, b given: a's"
         );
-        // the ratio the recliner's row was softer by on AI.6's reading (AM.1's 7848)
+        // the ratio the recliner's row was softer by on 1.24.0's reading (1.27.0's 7848)
         println!("back over pawl: {:.1}", back / pawl);
         assert!((back / pawl - 7848.0).abs() < 1.0);
     }
@@ -15064,7 +15028,7 @@ mod law_tests {
         central_in(sol, x, &step, what);
     }
 
-    /// [`central`] in the step `step` (rung Z.4, attempt 2: one coordinate
+    /// [`central`] in the step `step` (1.16.0: one coordinate
     /// given, its rate and its end in `step`).
     fn central_in(sol: &mut Solver, x: &[f64], step: &Ctx, what: &str) {
         let (r0, jm, _) = sol.system(x, step).unwrap();
@@ -15095,7 +15059,7 @@ mod law_tests {
     }
 
     /// A law `"<="` with no force writes its force and its reaction as 0,
-    /// not -0 (rung Z.3's verify, note 9: `s (l_0 + l_1)` with s = -1 and
+    /// not -0 (1.16.0: `s (l_0 + l_1)` with s = -1 and
     /// both multipliers zero is -0, which a CSV export prints as "-0").
     #[test]
     fn a_law_le_without_force_writes_plus_zero() {
@@ -15111,8 +15075,8 @@ mod law_tests {
                 x[0]
             );
         }
-        // its gap seated at the table, s (q_b - f(q_a)) = -(0 - 0) = -0 (rung Z.4's first
-        // verify, note 3): written 0
+        // its gap seated at the table, s (q_b - f(q_a)) = -(0 - 0) = -0 (1.16.0):
+        // written 0
         let seated = lawed(
             r#"{"name": "under", "body_a": "Wheel", "body_b": "Follower", "sense": "<=",
                 "profile": [[0, 0], [1, 0.1]]}"#,
@@ -15125,7 +15089,7 @@ mod law_tests {
         );
     }
 
-    /// Rung Z.3's pass line (a): the law's rows and its columns in the
+    /// 1.16.0's check (a): the law's rows and its columns in the
     /// momentum rows against their central difference, x = (`v_a`, `v_b`,
     /// `l_0`, `l_1`), the follower pressed into the table so the rows are
     /// engaged; the blocks derived from the scene's constants: gam = h^2 /
@@ -15155,7 +15119,7 @@ mod law_tests {
         assert_eq!(sol.model.m, [I_W, M_F]);
         sol.q = vec![0.29, 0.0];
         // q_a1 = 0.29 + 0.002 h-scaled: inside piece 0; q_b below both lines; both rows pushing;
-        // the law's friction force last (rung Z.4), held at 0 without a mu
+        // the law's friction force last (1.16.0), held at 0 without a mu
         let x = [2.0, -3.0, 0.3, 0.2, 0.0];
         let (qa1, qb1) = (0.29 + H * x[0], H * x[1]);
         let law = &sol.model.laws[0];
@@ -15182,7 +15146,7 @@ mod law_tests {
             &jm[3 * n..4 * n],
             &[-H * l1.fp / gam, H / gam, 0.0, 0.0, 0.0]
         );
-        // a law without friction: its friction row r = f (rung Z.4)
+        // a law without friction: its friction row r = f (1.16.0)
         assert_eq!(&jm[4 * n..5 * n], &[0.0, 0.0, 0.0, 0.0, 1.0]);
         central(&mut sol, &x, "a line at its valley, both rows engaged");
         // a spline: cam_lift's harmonic rise (h_lift 0.01 m over pi / 2) on five rows
@@ -15258,11 +15222,11 @@ mod law_tests {
         Law::new(&l, "laws[0](t)", 0, 1).unwrap()
     }
 
-    /// Rung Z.3's pass line (b): the spline's f' and f'' continuous at
+    /// 1.16.0's check (b): the spline's f' and f'' continuous at
     /// every knot, the periodic seam included (the last piece's end against
     /// the first's start, and the wrapped table either side of it), each
     /// piece through its two rows, the natural ends' f'' zero, and the
-    /// moments the interior equations' solution (Z.0's section 5): `h_{i-1}
+    /// moments the interior equations' solution (derived in 1.16.0): `h_{i-1}
     /// M_{i-1} + 2 (h_{i-1} + h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`.
     /// Each to the rounding of its terms: 1e-12 of the table's scale.  The
     /// tables: `cam_lift`'s nine-row rise (natural), a closed six-row tooth
@@ -15272,7 +15236,7 @@ mod law_tests {
     #[test]
     #[expect(
         clippy::many_single_char_names,
-        reason = "the derivation's symbols (Z.0-derive section 5)"
+        reason = "the derivation's symbols (1.16.0's)"
     )]
     fn a_splines_f_prime_and_f_second_are_continuous_at_every_knot_and_the_seam() {
         let rise: Vec<[f64; 2]> = (0..9)
@@ -15372,7 +15336,7 @@ mod law_tests {
         }
     }
 
-    /// Rung Z.3's pass line (c): the rescue's line search ([`Solver::rescue_search`])
+    /// 1.16.0's check (c): the rescue's line search ([`Solver::rescue_search`])
     /// along a direction whose full step carries the wheel's `q_a` across a
     /// knot of the table and does not lower the merit stops at the knot: the
     /// trial it takes has `q_a1` at the knot to the bisection's adjacent
@@ -15426,9 +15390,8 @@ mod law_tests {
         assert!(rt.iter().map(|v| v * v).sum::<f64>() < merit);
     }
 
-    /// The tunnelling stop (rung Z.3's
-    /// `Solver::law_passed`; rung Z.4 for Z.3's verify, minor note 7, which
-    /// found no test reaching it): a wheel turning so fast that even the
+    /// The tunnelling stop (1.16.0's `Solver::law_passed`, which no test
+    /// reached before this one): a wheel turning so fast that even the
     /// halving's floor, h / 2^`HALVINGS`, carries `q_a` past two whole
     /// pieces of its table with the follower below the crests it passes
     /// stops the run, naming the law and the step.  The tooth: period 0.5,
@@ -15502,7 +15465,7 @@ mod law_tests {
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
     }
 
-    /// Rung AE.2's detection (issue 0003, `Solver::law_passed`'s one-crest
+    /// 1.21.0's detection (issue 0003, `Solver::law_passed`'s one-crest
     /// rule): a step that carries the wheel over **one** crest with the
     /// follower below it, its start's rates carrying the follower into the
     /// face's line, is found (one: struck from above the line, and seated on
@@ -15640,7 +15603,7 @@ mod law_tests {
         );
     }
 
-    /// The friction box's scene (rung Z.4): a wheel (hinge, the law's a)
+    /// The friction box's scene (1.16.0): a wheel (hinge, the law's a)
     /// and a pawl on a hinge (b) whose tip rides `cam_lift`'s harmonic rise
     /// on five rows (a spline, so f'' is in play), mu 0.3 at the tip.
     fn pawl_cam() -> Solver {
@@ -15673,7 +15636,7 @@ mod law_tests {
         Solver::new(Model::new(&sc, None).unwrap()).unwrap()
     }
 
-    /// Rung Z.4's pass line: the law's friction box (its row, the
+    /// 1.16.0's check: the law's friction box (its row, the
     /// momentum rows' friction columns and the force's turn with q in them,
     /// the bound's columns on the multipliers and on q) against the
     /// central difference of every row, in the stick branch and in the
@@ -15748,7 +15711,7 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
-    /// Rung Z.4, attempt 2 (the first verify's defect 1): the law's
+    /// 1.16.0: the law's
     /// friction row where one coordinate alone is free, the other given (a
     /// driven wheel and its pawl, `ratchet_clicks` with mu; a free wheel and a
     /// held pawl), against the central difference of every row, inside the
@@ -15824,7 +15787,7 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
-    /// Rung Z.4, attempt 2: a law with friction seated in a valley (both its
+    /// 1.16.0: a law with friction seated in a valley (both its
     /// rows engaged) holds its friction row open (`r = f`, branch 3): the
     /// two lines lock both coordinates, and a stick row on them made a third
     /// constraint on two (`ratchet_hold` with mu: a least-norm direction each
@@ -15867,7 +15830,7 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
-    /// Rung Z.4, attempt 3: a law's friction reads its slip from the line
+    /// 1.16.0: a law's friction reads its slip from the line
     /// its contact is on (the engaged row's), not from the piece holding
     /// `q_a`.  A follower seated on a V's right piece alone, `q_a` 1e-10
     /// left of the valley's knot: the table there is the left piece (slope
@@ -15924,7 +15887,7 @@ mod law_tests {
         sol.rescue = Rescue::Off;
     }
 
-    /// Rung Z.4, attempt 4 (attempt 3's verify, defect 1): the bound
+    /// 1.16.0: the bound
     /// `docs/outputs.md`'s `law_friction` row states is the one the run
     /// holds.  `pawl_cam`'s wheel turned at 3 rad/s into its rising
     /// profile, the pawl (a hinge) at rest on it, stepped `STEPS` times;
@@ -15984,7 +15947,7 @@ mod law_tests {
         assert!(ratio.0 > 2.0, "the push's ratio is the lever's, not 1");
     }
 
-    /// Rung Z.4, attempt 3 (Cody and Waite's reduction, `Law::line`): a
+    /// 1.16.0 (Cody and Waite's reduction, `Law::line`): a
     /// periodic line read at a wheel angle just under 0 (-0.00473 rad, a
     /// double every 8.7e-19) moves with each double of it, not in steps of
     /// one double of the reduced 0.519 (1.1e-16): over 256 consecutive
@@ -15992,7 +15955,7 @@ mod law_tests {
     /// plus the slope times the move, to the rounding of f itself.  Rounded
     /// to the reduced double the face's line stood still for 128 doubles and
     /// then jumped 4.4e-15, a staircase that over gam was `ratchet_hold`'s
-    /// residual at the halvings' floor (attempt 2's chain B, 2.0e-8).
+    /// residual at the halvings' floor (2.0e-8, traced in 1.16.0).
     #[test]
     fn a_periodic_line_moves_with_each_double_of_q_a() {
         let sol = lawed(
@@ -16019,7 +15982,7 @@ mod law_tests {
         assert!(worst <= 2.0, "{worst} ulps of f off the line");
     }
 
-    /// A table's knots ([`Law::knot`], rung Z.4 for Z.3's verify, note 6):
+    /// A table's knots ([`Law::knot`], 1.16.0):
     /// without a period, knots 0 to n are its rows (knot n its last row,
     /// which `law_passed` had read as knot 0) and past them none; under a
     /// period, knot g is row g mod n, a period on for each wrap.
@@ -16044,7 +16007,7 @@ mod law_tests {
     }
 }
 
-/// Rung AA.3's tests of the joints' reactions (1.17.0; [`mod@reaction`]):
+/// 1.17.0's tests of the joints' reactions ([`mod@reaction`]):
 /// the projection identity after every accepted step, and the lay's
 /// statics against the scene's own numbers.
 #[cfg(test)]
@@ -16055,12 +16018,12 @@ mod reaction_tests {
     use super::Solver;
     use crate::model::Model;
 
-    /// The two-link arm of the chain tests (rung M.4b): `Upper` on the
+    /// The two-link arm of the chain tests (1.2.0): `Upper` on the
     /// world, `Fore` on `Upper`, a pretensioned cord from `Anchor` to
     /// `Fore`'s tip.
     const TWO_LINK: &str = include_str!("../../../tests/fixtures/chain/two_link.json");
 
-    /// The ladder's two-link chain held level by two cords (AA.0's 6.1).
+    /// The ladder's two-link chain held level by two cords (1.17.0).
     const CHAIN_REACTIONS: &str = include_str!("../../../tests/cases/chain_reactions/scene.json");
 
     fn solver(text: &str) -> Solver {
@@ -16079,7 +16042,7 @@ mod reaction_tests {
              0.2]]}],\n \"scenario\": {",
             1,
         );
-        // version 19 (rung AN.6): the joints are a top-level section, before
+        // version 19 (2.0.0): the joints are a top-level section, before
         // the solver's settings
         let t = t.replacen(
             "\"solver\": {",
@@ -16134,7 +16097,7 @@ mod reaction_tests {
         (worst, size, exact)
     }
 
-    /// Rung AA.3's projection identity (AA.0's section 3.3): after every
+    /// 1.17.0's projection identity: after every
     /// accepted step, on the two-link arm swinging under its cord, on the
     /// same arm with its shoulder given and a drag at its elbow, and on
     /// `chain_reactions` settling, each chained coordinate's reaction along
@@ -16184,7 +16147,7 @@ mod reaction_tests {
         }
     }
 
-    /// Rung AA.3's lay: the reactions at frame 0 are the statics at the
+    /// 1.17.0's lay: the reactions at frame 0 are the statics at the
     /// scene's pose (dp = dl = 0), on `tests/fixtures/chain/two_link.json` against
     /// the scene's own numbers: `Fore` carries its weight and the cord's
     /// pull at its tip, `f_F = -(m_F g + T u)` with u the unit vector from
@@ -16269,12 +16232,12 @@ mod reaction_tests {
         close(sol.reaction_force[idx("Frame")], [0.0; 3], "Frame's force");
     }
 
-    /// A model with neither a chain nor a pin computes no reaction (the
-    /// owner's ruling 5 (a): every golden scene is one), and its meta's
+    /// A model with neither a chain nor a pin computes no reaction (as
+    /// decided in 1.17.0: every golden scene is one), and its meta's
     /// omissions are empty.
     #[test]
     fn a_scene_without_a_chain_or_a_pin_computes_no_reaction() {
-        // version 19's writer (rung AN.6) puts `parent` last in its body
+        // version 19's writer (2.0.0) puts `parent` last in its body
         let sc = TWO_LINK.replace(",\n   \"parent\": \"Upper\"", "");
         assert!(!sc.contains("\"parent\""));
         let mut sol = solver(&sc);
@@ -16285,8 +16248,8 @@ mod reaction_tests {
     }
 }
 
-/// Rung AA.4's tests of friction read from the joints' reactions (1.17.0;
-/// the owner's ruling 2 (a), `Fric::reacts`): the chained pendulum's decay
+/// 1.17.0's tests of friction read from the joints' reactions
+/// (`Fric::reacts`): the chained pendulum's decay
 /// with the lagged bound against the bound solved within the step, and
 /// the decision rule that keeps the lag.
 #[cfg(test)]
@@ -16294,13 +16257,13 @@ mod pin_friction_tests {
     use super::{PinNormalFrom, Solver};
     use crate::model::Model;
 
-    /// The ladder's chained pendulum (AA.0-derive's section 6.2): `Bob` on a
+    /// The ladder's chained pendulum (derived in 1.17.0): `Bob` on a
     /// hinge whose parent is a fixed mount, its joint's `mu` on a pin of
     /// radius `pin_radius`, released at rest th0 from the bottom.
     const CHAIN_PENDULUM: &str = include_str!("../../../tests/cases/chain_pendulum/scene.json");
 
     /// The scene's step as written there, the text this test rewrites (its
-    /// `solver` section as version 19's writer lays it out, rung AN.6).
+    /// `solver` section as version 19's writer lays it out, 2.0.0).
     const STEP_TEXT: &str = "\"solver\": {\n  \"step\": 0.0005\n }";
 
     /// One run's record: the period drops, its halvings, rescues and steps.
@@ -16375,16 +16338,15 @@ mod pin_friction_tests {
         }
     }
 
-    /// Rung AA.4's decision rule on the lag (the owner's ruling 2 (a); the
-    /// rung's notes): the chained pendulum's period drops at h, h / 2 and
+    /// 1.17.0's rule for keeping the lag: the chained pendulum's period drops at h, h / 2 and
     /// h / 4 with the lagged bound and with the bound solved within the
     /// step, D = 4 mu `r_p` / c their closed form.  The lag is kept while
     /// it adds no halving and no rescue to the same swing without its
     /// friction (mu 0) and moves no drop by more than a thousandth of the
-    /// method's own error there (AA.0's probe: 1.1e-9 rad against 7.4e-4 at
+    /// method's own error there (measured in 1.17.0: 1.1e-9 rad against 7.4e-4 at
     /// h, 1.5e-6 of it), so a lag that grows past first order fails here.
     /// The order itself (the ratios within `ORDER_BAND` of 2) is the
-    /// ladder's `chain_pendulum`; the table is printed for the record.
+    /// ladder's `chain_pendulum`; the table is printed.
     #[test]
     fn the_lagged_pin_bound_keeps_the_pendulums_decay_and_its_steps() {
         let d = 4.0 * 0.1 * 0.00125 / 0.1;
@@ -16441,7 +16403,7 @@ mod pin_friction_tests {
     }
 }
 
-/// Rung AA.4's refusals of a joint's friction the reaction cannot give
+/// 1.17.0's refusals of a joint's friction the reaction cannot give
 /// (1.17.0; `Solver::refuse_unread_normals`): each by name, at the lay.
 #[cfg(test)]
 mod pin_friction_refusals {
@@ -16467,7 +16429,7 @@ mod pin_friction_refusals {
         }
     }
 
-    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// A scene's text on one line as `json.dumps` writes it: 2.0.0
     /// rewrote the ladder's scenes as version 19 an item a line, and the
     /// edits below are written against the one-line form.
     fn one_line(text: &str) -> String {
@@ -16477,9 +16439,9 @@ mod pin_friction_refusals {
 
     /// The lag's gain on the ladder's two pins, against the scenes' own
     /// numbers: the chained pendulum's mu `r_p` m c / (`I_c` + m c^2)
-    /// (1.25e-3, AA.0's mu `r_p` / c for a point mass) and `pin_friction`'s
-    /// arm the same with its inertia about its axis (y), 9.0e-3 (AA.0's
-    /// verify, minor note 2: not 1.2e-2, which read the xx entry).
+    /// (1.25e-3, 1.17.0's mu `r_p` / c for a point mass) and `pin_friction`'s
+    /// arm the same with its inertia about its axis (y), 9.0e-3 (not
+    /// 1.2e-2, which read the xx entry).
     #[test]
     fn the_lags_gain_is_the_carried_bodies_mu_r_p_m_c_over_i() {
         for (name, text, mu, rp, m, c, i_c) in [
@@ -16547,7 +16509,7 @@ mod pin_friction_refusals {
         );
         assert_ne!(under, chain_pendulum);
         solver(&under).unwrap();
-        // version 19 (rung AN.6): the joints are a top-level section
+        // version 19 (2.0.0): the joints are a top-level section
         let coupling_arm = one_line(COUPLING_ARM);
         let coupled = coupling_arm.replacen(
             r#""solver": {"step": 0.0005}"#,
@@ -16576,7 +16538,7 @@ mod pin_friction_refusals {
     const TRIAGE_0020_CHAINED: &str =
         include_str!("../tests/reactions/triage-0020-minimal-chained-slide.json");
 
-    /// Rung AJ.3 (GitHub #16): a reaction-read mu is refused only where an
+    /// 1.23.1 (GitHub #16): a reaction-read mu is refused only where an
     /// element the reactions leave out has bodies both in the subtree its
     /// joint carries and outside it.  #16's two minimal scenes, whose
     /// coupling joins two gears outside the subtree, are taken (each
@@ -16648,7 +16610,7 @@ mod pin_friction_refusals {
     }
 }
 
-/// Rung AB.4 (1.18.0): the step of a closed cord (a belt), on the ladder's
+/// 1.18.0: the step of a closed cord (a belt), on the ladder's
 /// belt scenes: its system's blocks against their central difference, its
 /// gauge's conditioning where no node has friction, and the torque a
 /// held wrap on a hinge gives its joint.
@@ -16660,7 +16622,7 @@ mod belt_tests {
     const BELT_RATIO: &str = include_str!("../../../tests/cases/belt_ratio/scene.json");
     const BELT_SLIP: &str = include_str!("../../../tests/cases/belt_slip/scene.json");
 
-    /// A scene's text on one line as `json.dumps` writes it: rung AN.6
+    /// A scene's text on one line as `json.dumps` writes it: 2.0.0
     /// rewrote the ladder's scenes as version 19 an item a line, and the
     /// edits below are written against the one-line form.
     fn one_line(text: &str) -> String {
@@ -16727,7 +16689,7 @@ mod belt_tests {
         }
     }
 
-    /// The pass line's central difference: every block of the closed cord's
+    /// 1.18.0's central difference: every block of the closed cord's
     /// system (the momentum rows and the node rows, each against the
     /// coordinates' rates and the nodes' material coordinates) at `x`
     /// against the central difference of its rows, relative to each row's
@@ -16761,7 +16723,7 @@ mod belt_tests {
         worst
     }
 
-    /// The pass line's central-difference check of the closed cord's
+    /// 1.18.0's central-difference check of the closed cord's
     /// Jacobian blocks: the cyclic dP/ds (segment n - 1's rest length
     /// `s_0 + L - s_(n-1)`), the toothed row and the node drag.  The
     /// three-pulley belt at a step's start, its rates and material
@@ -16907,8 +16869,7 @@ mod belt_tests {
             .unwrap_or_else(|e| panic!("{e}"))
     }
 
-    /// The pass line's gauge (AB.0-derive's section 5; this rung's notes,
-    /// decision 5): a belt every node of which is smooth (`belt_ratio` with
+    /// 1.18.0's gauge (derived there): a belt every node of which is smooth (`belt_ratio` with
     /// mu 0 on both pulleys) has no node that holds, so its run round its
     /// pulleys is fixed by the node drag alone, `NODE_DRAG / h` against the
     /// segments' `EA / L0`.  The LU's pivot ratio, `min |U_kk| / max
@@ -16921,7 +16882,7 @@ mod belt_tests {
     /// `SINGULAR_PIVOT` (1e-13, where the step would take the least-norm
     /// direction), and the run takes no least-norm direction; otherwise
     /// refuse a closed cord every node of which is smooth.  The ratio is
-    /// printed for the record.
+    /// printed.
     #[test]
     fn a_frictionless_belts_gauge_is_conditioned_by_the_node_drag() {
         let mut sol = belt(
@@ -16966,7 +16927,7 @@ mod belt_tests {
         assert_eq!(ln, 0, "no least-norm direction");
     }
 
-    /// The pass line's hinge: a wrap on a hinged pulley that holds gives
+    /// 1.18.0's hinge: a wrap on a hinged pulley that holds gives
     /// its joint `(T_out - T_in) R`, `T_out` the segment leaving it (node
     /// k's segment k), `T_in` the one coming in (`(k + n - 1) % n`), R its
     /// radius, about the wrap's axis (the hinge's, one sense): the belt
@@ -17010,8 +16971,8 @@ mod belt_tests {
         }
     }
 
-    /// Ruling 3 (a)'s tooth: `belt_slip`'s `slip` belt, whose motor ends at
-    /// 1.02 of its capstan limit, slides on its small pulley as written;
+    /// 1.18.0's tooth (a node the pulley's groove holds): `belt_slip`'s `slip` belt, whose motor
+    /// ends at 1.02 of its capstan limit, slides on its small pulley as written;
     /// with `teeth: true` on that wrap its node holds all 0.6 s (its
     /// material coordinate at its lay to 1e-12 m), its tension ratio past
     /// the capstan's bound e^(mu th) at the end, and the run takes no
@@ -17053,9 +17014,9 @@ mod belt_tests {
         }
     }
 
-    /// What an open cord's slip can slide (rung AF.5, a measured limit;
-    /// the owner's ruling Q3 (a) of 1.21.1: the closed belts are rezoned,
-    /// an open cord's wraps are not): AF.0's open cord from the frame over
+    /// What an open cord's slip can slide (1.21.1, a measured limit:
+    /// the closed belts are rezoned,
+    /// an open cord's wraps are not): 1.21.1's open cord from the frame over
     /// a motor's wrap (r 0.02 m, mu 0.1) down to a 1 kg load on a slide,
     /// the motor at full duty slipping under the cord the load holds.  The
     /// wrap's marker turns with the pulley, so the segment ahead of it (to
@@ -17117,7 +17078,7 @@ mod belt_tests {
             lay[1]
         );
         assert!(worst <= 1e-6 * bound, "{worst:e}");
-        // where the rest length goes (rung AM.15, report 0044's open cord): the other
+        // where the rest length goes (1.27.0, report 0044's open cord): the other
         // segment, from the frame to the marker, takes what the segment ahead gave up, the
         // cord's rest length kept, so it softens with it (its stiffness EA / L0)
         let now = involve_geom::route::rest_lengths(&Solver::s_nodes(
@@ -17139,8 +17100,8 @@ mod belt_tests {
         );
     }
 
-    /// What a slipping pulley can slip (rung AF.5, 1.21.1's item 4; rung
-    /// AB.4's measured bound until then): `belt_ratio` with no friction and
+    /// What a slipping pulley can slip (1.21.1;
+    /// 1.18.0's measured bound until then): `belt_ratio` with no friction and
     /// its motor backwards, Small spinning at its torque limit over its
     /// inertia (`phi = alpha t^2 / 2`) under the belt, Large frictionless
     /// too and still.  Small's node's marker turns with the pulley, and
@@ -17225,7 +17186,7 @@ mod belt_tests {
     }
 }
 
-/// Rung AF.6 (1.21.1's item 5, issue 0009): a drag on a joint inside a pin
+/// 1.21.1 (issue 0009): a drag on a joint inside a pin
 /// loop.  The case is `tests/cases/fourbar_drag`, a four-bar on a
 /// velocity drive with a drag at its rocker's pivot.
 #[cfg(test)]
@@ -17238,8 +17199,8 @@ mod loop_drag_tests {
     /// reversal, near 0.506 s).
     const FOURBAR_DRAG: &str = include_str!("../../../tests/cases/fourbar_drag/scene.json");
 
-    /// The case's drive, as its scene writes it (version 19's writer, rung
-    /// AN.6, writes its default `stall_fraction` too).
+    /// The case's drive, as its scene writes it (version 19's writer,
+    /// 2.0.0, writes its default `stall_fraction` too).
     const DRIVE: &str = r#""drives": [
   {
    "body": "Crank",
@@ -17257,7 +17218,7 @@ mod loop_drag_tests {
             .unwrap()
     }
 
-    /// GitHub #31's item 6 (rung AJ.13): a step whose Newton took the
+    /// GitHub #31 (1.23.1): a step whose Newton took the
     /// least-norm direction is a `loop_singular` on every loop, whatever row
     /// made the system singular.  The four-bar's lay is far from its dead
     /// point (sigma over the bound, so a plain step begins no spell), but a
@@ -17286,7 +17247,7 @@ mod loop_drag_tests {
         }
     }
 
-    /// GitHub #37 (rung AM.8, triage 0042): a least-norm hold whose steps go
+    /// GitHub #37 (1.27.0, triage 0042): a least-norm hold whose steps go
     /// least-norm and plain by turns is one spell while each restart comes
     /// within an output frame's clock steps (`frame`) of the set's last
     /// singular step, and a new spell past it.  At the four-bar's lay
@@ -17406,8 +17367,8 @@ mod loop_drag_tests {
         }
     }
 
-    /// A free loop's pivot keeps its stick in a run (AF.6's verifier's
-    /// note 7: `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`
+    /// A free loop's pivot keeps its stick in a run (1.21.1:
+    /// `a_rate_a_loop_fixes_is_determined_and_a_free_loops_is_not`
     /// held the rule at the lay alone): the case's crank on a motor whose
     /// stall torque, `STALL`, the rocker's drag outweighs through the
     /// linkage, so the loop keeps one free motion (a motor decides no rate)

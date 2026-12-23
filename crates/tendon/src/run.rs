@@ -1,17 +1,16 @@
 //! A run: the solver stepped to each output frame at the scene's rate,
-//! the tendon arrays read at every frame (`run_tendon`'s loop), and
+//! the tendon arrays read at every frame, and
 //! tendon.npz's meta (`tendon_meta` with the format version and the scene
 //! path).  Writing the files is the `involve-output` crate's.
 //!
 //! The frames are at `f / output_rate` for f = 0 .. round(duration x
-//! `output_rate`) (Python's `round`, half to even), each frame's time that
+//! `output_rate`) (rounded half to even), each frame's time that
 //! quotient computed from its index, and the solver advancing to each by
-//! a count of steps that lands on it (rung S.1: `Solver::advance_until`;
+//! a count of steps that lands on it (1.3.0: `Solver::advance_until`;
 //! before it the frame time was `f x (1 / output_rate)` and the solver's
 //! clock a running sum of its steps).  A run that stops (no
 //! convergence at the last halving) keeps the frames it has; the caller
-//! writes them and reports the error, as `run_tendon` writes and then
-//! re-raises.
+//! writes them and then reports the error.
 
 use involve_scene::Scene;
 use involve_scene::json::Json;
@@ -31,81 +30,80 @@ pub struct Run {
     pub solver: Solver,
     /// The tendon arrays at every frame.
     pub frames: Vec<TState>,
-    /// The twisted segments at every frame (rung J.4, 1.9.0;
+    /// The twisted segments at every frame (1.9.0;
     /// [`twist_frame`]), one a frame beside `frames`; empty for a run
     /// whose model has no twisted segment, so such a run holds and writes
     /// what it did before.
     pub twists: Vec<TwistFrame>,
-    /// The runners at every frame (rung K.6, goal-v1.10.0's item 5;
+    /// The runners at every frame (1.10.0;
     /// [`runner_frame`]), one a frame beside `frames`; empty for a run
     /// whose model has no runner, so such a run holds and writes what it
     /// did before.
     pub runners: Vec<RunnerFrame>,
-    /// The couplings at every frame (rung U.5, goal-v1.12.0's item 4;
+    /// The couplings at every frame (1.12.0;
     /// [`CouplingFrame`]), one a frame beside `frames`; empty for a run
     /// whose model has no coupling, so such a run holds and writes what it
     /// did before.
     pub couplings: Vec<CouplingFrame>,
-    /// The pins' and slots' reactions at every frame (rung W.3,
-    /// goal-v1.13.0's item 5; [`pin_frame`]), one a frame beside `frames`;
+    /// The pins' and slots' reactions at every frame (1.13.0;
+    /// [`pin_frame`]), one a frame beside `frames`;
     /// empty for a run whose model has no pin or slot, so such a run holds
     /// and writes what it did before.
     pub pins: Vec<Vec<f64>>,
-    /// The pins' and slots' multipliers at every frame (rung W.4,
-    /// goal-v1.13.0's item 5; [`reaction_frame`]), one a frame beside
+    /// The pins' and slots' multipliers at every frame (1.13.0;
+    /// [`reaction_frame`]), one a frame beside
     /// `frames`, empty as `pins` is: tendon.npz's `pin_reaction` and
     /// `slot_reaction`.
     pub reactions: Vec<Vec<f64>>,
-    /// The screws at every frame (rung X.5, goal-v1.14.0's item 5;
+    /// The screws at every frame (1.14.0;
     /// [`screw_frame`]), one a frame beside `frames`; empty for a run whose
     /// model has no screw, so such a run holds and writes what it did
     /// before.
     pub screws: Vec<ScrewFrame>,
-    /// The joint springs at every frame (rung X.5; [`joint_spring_frame`]),
+    /// The joint springs at every frame (1.14.0; [`joint_spring_frame`]),
     /// one a frame beside `frames`; empty for a run whose model has no joint
     /// spring.
     pub joint_springs: Vec<JointSpringFrame>,
-    /// The contacts at every frame (rung Y.3; [`contact_frame`]), one a
+    /// The contacts at every frame (1.15.0; [`contact_frame`]), one a
     /// frame beside `frames`; empty for a run whose model has no contact.
     pub contacts: Vec<ContactFrame>,
-    /// The laws at every frame (rung Z.3; [`law_frame`]), one a frame
+    /// The laws at every frame (1.16.0; [`law_frame`]), one a frame
     /// beside `frames`; empty for a run whose model has no law.
     pub laws: Vec<LawFrame>,
-    /// The joints' reactions at every frame (rung AA.3, 1.17.0;
+    /// The joints' reactions at every frame (1.17.0;
     /// [`joint_reaction_frame`]), one a frame beside `frames`; empty for a
-    /// run whose model does not [`Model::reacting`] (no chain, no pin: the
-    /// owner's ruling 5 (a)), so such a run holds and writes what it did
-    /// before.
+    /// run whose model does not [`Model::reacting`] (no chain, no pin), so
+    /// such a run holds and writes what it did before.
     pub joint_reactions: Vec<JointReactionFrame>,
-    /// The force laws at every frame (rung AD.4, 1.20.0; [`force_frame`]),
+    /// The force laws at every frame (1.20.0; [`force_frame`]),
     /// one a frame beside `frames`; empty for a run whose model has no
     /// force law, so such a run holds and writes what it did before.
     pub forces: Vec<ForceFrame>,
     /// The steps whose couplings' loss [`LossBook`] booked at the step's
     /// end force over the whole step's move, the solver having halved or
-    /// split the step into parts (rung U.5: summary.md says how many, only
+    /// split the step into parts (1.12.0: summary.md says how many, only
     /// where there were any); 0 for a run with no lossy coupling.
     pub loss_split: usize,
     /// The trajectory's frames (`state()`), one an output frame.
     pub traj: Vec<TrajFrame>,
-    /// The trajectory's meta as `run_tendon` builds it before the first
+    /// The trajectory's meta as the run builds it before the first
     /// step (`traj_meta()` with `output_rate` and `duration`), without the
     /// writer's version key.
     pub traj_meta: Vec<(String, Json)>,
     /// What stopped the run before its end, if anything.
     pub error: Option<Error>,
-    /// Why the run was stopped from outside before its end (rung V.4: an
+    /// Why the run was stopped from outside before its end (1.0.0: an
     /// interruption, a cap), if it was: the reason as the step hook gave
     /// it, and the solver's time when it stopped (after the step that was
     /// in progress; the frames end at the last output frame before it).
     pub stopped: Option<Stopped>,
 }
 
-/// One frame's twisted segments (rung J.4, 1.9.0): each one's twist angle
+/// One frame's twisted segments (1.9.0): each one's twist angle
 /// theta (rad: 2 pi n0 plus the first body's turn about the axis since the
 /// lay, less the second's) and its helix's length P = sqrt(S^2 + (r
 /// theta)^2) (m), in the model's cable order, a value a cable with a twist
-/// (its segment 0), and since rung K.3 a value a segment of a sleeve (its
+/// (its segment 0), and since 1.10.0 a value a segment of a sleeve (its
 /// segments in route order, a runner's turn psi in theta).  tendon.npz's
 /// `twist_angle` and `twist_length`, their columns named by the meta's
 /// `twists` ([`tendon_meta`]).
@@ -136,14 +134,14 @@ pub fn twist_frame(sol: &Solver) -> TwistFrame {
     out
 }
 
-/// One frame's runners (rung K.6, goal-v1.10.0's item 5), in the model's
+/// One frame's runners (1.10.0), in the model's
 /// runner order (`Model::runners`: cable by cable, each sleeve's in route
 /// order): each one's place `z` along its guide's axis from the guide's
 /// point (m, the solver's committed unknown), its friction force along the
 /// axis (N: the force the surface puts on the runner, `-F_z` by the
 /// massless runner's balance, so positive towards the axis's direction)
 /// and its normal force (N: the pressure its two half-segments put on the
-/// core, K.0 §4's `N_k`), at the solver's last evaluation (the one its
+/// core, `N_k`), at the solver's last evaluation (the one its
 /// `tstate` reads, so a frame's runner and its tensions are one state).
 /// tendon.npz's `runner_z`, `runner_friction` and `runner_normal`, their
 /// columns named by the meta's `runners` ([`tendon_meta`]).
@@ -157,11 +155,11 @@ pub struct RunnerFrame {
     pub normal: Vec<f64>,
 }
 
-/// The runners at the solver's committed state and last evaluation (rung
-/// K.6): `z` the runner block's, the forces the evaluation's `runner_f`
+/// The runners at the solver's committed state and last evaluation
+/// (1.10.0): `z` the runner block's, the forces the evaluation's `runner_f`
 /// (`[F_z, F_t, N]` a runner).  The friction is `-F_z`, the massless
 /// runner's balance, but at its track's end ([`runner_end`]), where the
-/// end carries the rest (K.3's row: the slide stops there and the force
+/// end carries the rest (its row there: the slide stops and the force
 /// past the bound is the end's), it is that bound, `mu N` against the
 /// pull, and only a pull within it is the friction's whole.
 #[must_use]
@@ -183,9 +181,9 @@ pub fn runner_frame(sol: &Solver) -> RunnerFrame {
 }
 
 /// How near a runner's track end its place is when the solver holds it
-/// there (rung K.6, [`runner_end`]; m), runner node `node` of cable `c`.
+/// there (1.10.0, [`runner_end`]; m), runner node `node` of cable `c`.
 /// The runner's row at an end reads `(dz - room) / gam`
-/// (`Solver::runner_rows`, K.3: the slide capped at the room left), so a
+/// (`Solver::runner_rows`: the slide capped at the room left), so a
 /// step converged to `newton_tol` (N) leaves the runner within `newton_tol
 /// gam` of the end, `gam = min(L0) / EA` of its two segments at the lay
 /// (the row's own scale); and the room is `z1 - z0'` added back to `z0'`,
@@ -201,7 +199,7 @@ pub fn runner_end_tol(c: &crate::model::Cable, node: usize, newton_tol: f64) -> 
 }
 
 /// How much shorter than its rest length a sleeve's segment j must be to
-/// be slack (rung K.6; m), at length `ell`, the scene's `newton_tol` (N):
+/// be slack (1.10.0; m), at length `ell`, the scene's `newton_tol` (N):
 /// what its rest length less its length carries without the fabric
 /// bunching.  Two parts:
 ///
@@ -238,7 +236,7 @@ pub fn sleeve_slack_tol(c: &crate::model::Cable, j: usize, ell: f64, newton_tol:
     f64::EPSILON * (s(j) + s(j + 1) + ell.abs()) + place(j) + place(j + 1)
 }
 
-/// One node of a closed cord at a frame (rung AB.5, goal-v1.18.0's item 4;
+/// One node of a closed cord at a frame (1.18.0;
 /// [`route_slips`]): what the `route_slip` event judges and writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeSlip {
@@ -258,9 +256,9 @@ pub struct NodeSlip {
     pub slide: f64,
 }
 
-/// Each judged node of each closed cord at the last committed step (rung
-/// AB.5; the owner's ruling 6 (a): a closed cord's nodes alone, so no open
-/// cord's capstan raises the event), in the model's cable order then each
+/// Each judged node of each closed cord at the last committed step
+/// (1.18.0: a closed cord's nodes alone, so no open cord's capstan raises
+/// the event), in the model's cable order then each
 /// cord's node order.  A toothed node never slides (its row holds `ds` in
 /// every pass) and a frictionless one has no grip to lose (its bound is 1:
 /// a belt over a smooth idler runs over it for the whole run), so neither
@@ -304,7 +302,7 @@ pub fn route_slips(sol: &Solver) -> Vec<NodeSlip> {
     out
 }
 
-/// Which end of its track runner `ri` stands at (rung K.6): `"z1"` or
+/// Which end of its track runner `ri` stands at (1.10.0): `"z1"` or
 /// `"z0"` within [`runner_end_tol`] of it, else None.  The `runner_end`
 /// event's condition and the friction's split ([`runner_frame`]).
 #[must_use]
@@ -323,7 +321,7 @@ pub fn runner_end(sol: &Solver, ri: usize) -> Option<&'static str> {
     }
 }
 
-/// One frame's couplings (rung U.5, goal-v1.12.0's item 4), in the
+/// One frame's couplings (1.12.0), in the
 /// scene's order (`Model::couplings`, `meta.couplings`): each one's
 /// multiplier `lam` (the force on a slide b, N, or the torque on a hinge
 /// b, N m: the solver's committed `lc`; the reaction `-rho lam` on a), its
@@ -340,9 +338,10 @@ pub fn runner_end(sol: &Solver, ri: usize) -> Option<&'static str> {
 /// all b receives.  In a held chain of lossy couplings (a self-locking
 /// train with its load on it) each stage's lam is one admissible split of
 /// the holding, the least-norm one where the stages hold the same rate
-/// twice (rung U.4's documented limit, the owner's ruling on U.4's
-/// question 2): the totals (the output torque, the speed, the loss) are
-/// determinate, a stage's own share is not.
+/// twice (a limit documented in 1.12.0, the least-norm direction accepted
+/// as the step's path: the held train is statically indeterminate): the
+/// totals (the output torque, the speed, the loss) are determinate, a
+/// stage's own share is not.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CouplingFrame {
     /// Each coupling's multiplier, on b (N, or N m on a hinge).
@@ -353,8 +352,8 @@ pub struct CouplingFrame {
     pub loss: Vec<f64>,
 }
 
-/// Coupling k's relative coordinate at the solver's committed state (rung
-/// U.5): `q_b - rho q_a - lay`, the quantity its row holds within the band
+/// Coupling k's relative coordinate at the solver's committed state
+/// (1.12.0): `q_b - rho q_a - lay`, the quantity its row holds within the band
 /// (`Solver::coupling_seat`'s phi), in b's units.
 #[must_use]
 pub fn coupling_d(sol: &Solver, k: usize) -> f64 {
@@ -362,12 +361,12 @@ pub fn coupling_d(sol: &Solver, k: usize) -> f64 {
     sol.q[c.b] - c.rho * sol.q[c.a] - c.lay
 }
 
-/// How near a band's edge coupling k's d must be to stand at it (rung
-/// U.5; b's units): a seated edge's row reads `(phi - edge) / gam`
+/// How near a band's edge coupling k's d must be to stand at it
+/// (1.12.0; b's units): a seated edge's row reads `(phi - edge) / gam`
 /// (`Solver::coupling_rows`, linear in q), so a step converged to
 /// `newton_tol` leaves d within `newton_tol gam` of the edge, gam the
 /// coupling's own row's at the model's step ([`Solver::coupling_gam`]: h^2
-/// over the mass of the free coordinate the row moves most, rung AI.6,
+/// over the mass of the free coordinate the row moves most, 1.24.0,
 /// GitHub #17;
 /// a halved step's is smaller), and d is that row's phi, computed as the row
 /// computes it (the same three terms in the same order), so no rounding of
@@ -379,7 +378,7 @@ pub fn coupling_edge_tol(sol: &Solver, k: usize) -> f64 {
     md.newton_tol * sol.coupling_gam(k, md.h)
 }
 
-/// Which edge of its band coupling k stands at (rung U.5): `Some(1)` at
+/// Which edge of its band coupling k stands at (1.12.0): `Some(1)` at
 /// the upper, `d = beta` (b led as far as the teeth let it, the row's lam
 /// at or under 0), `Some(-1)` at the lower, each within
 /// [`coupling_edge_tol`]; None inside the band, and always for a coupling
@@ -403,7 +402,7 @@ pub fn coupling_edge(sol: &Solver, k: usize) -> Option<i8> {
 }
 
 /// The couplings at the solver's committed state, their losses `book`'s
-/// (rung U.5): [`CouplingFrame`].
+/// (1.12.0): [`CouplingFrame`].
 #[must_use]
 pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
     let n = sol.model.couplings.len();
@@ -416,13 +415,13 @@ pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
     }
 }
 
-/// The couplings' losses, booked step by step (rung U.5): after each
+/// The couplings' losses, booked step by step (1.12.0): after each
 /// committed step of the clock, each lossy coupling's friction force times
 /// its coordinate's move over the step, negated, `-f (q1 - q0)` on the
 /// loss's coordinate, the term the solver books in the energy record's
 /// `slide` at its commit (`Solver::commit`'s "the couplings' losses"), a
 /// coupling at a time.  The force is [`Solver::fl_book`], the one the
-/// solver booked (rung AF.4, 1.21.1's item 3, the owner's Q2 (a)): the
+/// solver booked (1.21.1): the
 /// loss row's own on every step but a catch, where the teeth meet across
 /// the backlash and the row's force is the catch's impulse; there it is
 /// the mesh's slip at the load it passes, c times the mesh's force less
@@ -430,7 +429,7 @@ pub fn coupling_frame(sol: &Solver, book: &LossBook) -> CouplingFrame {
 /// speed: the relative rate's change over the step divided by its response
 /// to a unit mesh force, every other row of the step active, and the loss
 /// row too where the loss is on a's coordinate, its force a share of the
-/// impulse; rung AF.4, attempts 2 and 3), so the step books the slip's
+/// impulse), so the step books the slip's
 /// work over its move and the catch's energy stays in `balance`, where
 /// 1.21.0 booked it again (issue 0012: 0.1349 J at once).  The step after
 /// a catch books (1 / eta - 1) times the power the mesh passes times h.
@@ -490,8 +489,8 @@ impl LossBook {
     }
 }
 
-/// The pins' and slots' reactions at the solver's committed state (rung
-/// W.3, goal-v1.13.0's item 5): three numbers a loop in the model's order
+/// The pins' and slots' reactions at the solver's committed state
+/// (1.13.0): three numbers a loop in the model's order
 /// (`Model::loops`, `meta.pins` then `meta.slots`: every pin, then every slot), the world
 /// force (N; x, y, z) the loop's multipliers put on its `body_a` at its
 /// point, `Loop::force` of the committed `lp` (`lp_1 t1 + lp_2 t2` a pin,
@@ -510,8 +509,8 @@ pub fn pin_frame(sol: &Solver) -> Vec<f64> {
     out
 }
 
-/// The pins' and slots' multipliers at the solver's committed state (rung
-/// W.4, goal-v1.13.0's item 5): the loop block `lp` as committed, two a pin
+/// The pins' and slots' multipliers at the solver's committed state
+/// (1.13.0): the loop block `lp` as committed, two a pin
 /// then one a slot, the model's order.  A pin's two are the components of
 /// its force on `body_a` along its two normals `t1`, `t2` (orthonormal and
 /// fixed for the run, so the component along each is its multiplier, no
@@ -526,7 +525,7 @@ pub fn reaction_frame(sol: &Solver) -> Vec<f64> {
         .collect()
 }
 
-/// How many of the model's loops are pins and how many slots (rung W.4):
+/// How many of the model's loops are pins and how many slots (1.13.0):
 /// `pin_reaction`'s width (two columns a pin) and `slot_reaction`'s.  The
 /// model has every pin before every slot (`crate::loops::build`).
 #[must_use]
@@ -540,11 +539,11 @@ pub fn loop_counts(sol: &Solver) -> (usize, usize) {
     (pins, sol.model.loops.len() - pins)
 }
 
-/// tendon.npz's meta keys `pins` and `slots` (rung W.3's `pins`, rung W.4's
-/// entries): each loop an object, its scene `name` and its `normals`, the
-/// directions its reaction's components are along, in the world at the
-/// scene's pose (unit; a pin's two, `t1` and `t2`, fixed for the run, a
-/// slot's one, its line's normal, which turns with `body_b` after it).
+/// tendon.npz's meta keys `pins` and `slots` (1.13.0): each loop an
+/// object, its scene `name` and its `normals`, the directions its
+/// reaction's components are along, in the world at the scene's pose
+/// (unit; a pin's two, `t1` and `t2`, fixed for the run, a slot's one,
+/// its line's normal, which turns with `body_b` after it).
 /// `pins` names `pin_reaction`'s rows of two, `slots` `slot_reaction`'s
 /// columns, and the two in turn `pin_force`'s column triples.  Each key
 /// only where the model has one of its kind.
@@ -577,7 +576,7 @@ fn pins_meta(sol: &Solver) -> Vec<(String, Json)> {
     out
 }
 
-/// One frame's screws (rung X.5, goal-v1.14.0's item 5): each screw's
+/// One frame's screws (1.14.0): each screw's
 /// turn about its axis since the lay (rad) and its thread's friction
 /// torque about the axis (N m), in the model's body order (`meta.screws`).
 /// tendon.npz's `screw_turn` and `screw_torque`.
@@ -589,14 +588,14 @@ pub struct ScrewFrame {
     pub torque: Vec<f64>,
 }
 
-/// The screws at the solver's committed state (rung X.5): each one's turn
+/// The screws at the solver's committed state (1.14.0): each one's turn
 /// k q, its travel q times its turn per metre k = s 2 pi / p (`Body::turn`,
-/// s its hand's sign: the turn the pose gives it, rung X.3), and its
+/// s its hand's sign: the turn the pose gives it), and its
 /// friction torque, the friction rows on its travel (its thread's, and a
 /// `drag`: rows the model puts on the screw's own coordinate) as committed,
 /// each force on the travel (N) over k: the torque about the axis that does
 /// the same work on the turn, as `Solver::motor_torque` reads a screw's
-/// drive (X.3).  0 for a screw with no friction row and before the first
+/// drive.  0 for a screw with no friction row and before the first
 /// step.
 #[must_use]
 pub fn screw_frame(sol: &Solver) -> ScrewFrame {
@@ -619,14 +618,14 @@ pub fn screw_frame(sol: &Solver) -> ScrewFrame {
     out
 }
 
-/// Whether the model has a screw (rung X.5): the screws' arrays and meta
+/// Whether the model has a screw (1.14.0): the screws' arrays and meta
 /// key are written only then.
 #[must_use]
 pub fn has_screw(sol: &Solver) -> bool {
     sol.model.bodies.iter().any(|b| b.turn().is_some())
 }
 
-/// Each screw's body name, the model's body order (rung X.5): the meta's
+/// Each screw's body name, the model's body order (1.14.0): the meta's
 /// `screws`, naming `screw_turn`'s and `screw_torque`'s columns.
 #[must_use]
 pub fn screw_names(sol: &Solver) -> Vec<String> {
@@ -638,7 +637,7 @@ pub fn screw_names(sol: &Solver) -> Vec<String> {
         .collect()
 }
 
-/// One frame's joint springs (rung X.5, goal-v1.14.0's item 5): each one's
+/// One frame's joint springs (1.14.0): each one's
 /// moment or force M = k (q - q0) + c dq/dt (N m on a hinge, N on a slide
 /// or a screw; positive wound past its rest toward +q, the joint feels -M)
 /// and its body's coordinate q (rad or m), the model's order
@@ -652,13 +651,13 @@ pub struct JointSpringFrame {
     pub q: Vec<f64>,
 }
 
-/// One frame's contacts (rung Y.3, 1.15.0; goal-v1.15.0's item 4): each
+/// One frame's contacts (1.15.0): each
 /// contact's normal force (N, on a along its normal, never negative), its
 /// gap (m, positive open; open by its behind flag, `max(|g'|, -h)`:
-/// [`crate::solver::ContactEval::column`]), and (rung Y.4, the owner's
-/// ruling 3 (a)) its friction force on a and its drawn point, each a world
+/// [`crate::solver::ContactEval::column`]), and its friction force on a
+/// and its drawn point, each a world
 /// vector, three numbers a contact, the model's order (`meta.contacts`).
-/// tendon.npz's `contact_normal` (named `contact_force` until rung Y.6,
+/// tendon.npz's `contact_normal` (named `contact_force` until 1.15.0,
 /// which gave it the runners' word beside `runner_friction`: no release
 /// carried the old name), `contact_gap`, `contact_friction` and
 /// `contact_point`.
@@ -674,8 +673,7 @@ pub struct ContactFrame {
     pub point: Vec<f64>,
 }
 
-/// The contacts at the last committed step (rung Y.3; Y.4's friction and
-/// point).
+/// The contacts at the last committed step (1.15.0).
 #[must_use]
 pub fn contact_frame(sol: &Solver) -> ContactFrame {
     ContactFrame {
@@ -686,12 +684,11 @@ pub fn contact_frame(sol: &Solver) -> ContactFrame {
     }
 }
 
-/// One frame's laws (rung Z.3, 1.16.0; goal-v1.16.0's item 1, its force
-/// pulled forward from item 4 for the cases that read it): each law's
+/// One frame's laws (1.16.0): each law's
 /// generalised force on body b's coordinate, `Q_b = s (l_0 + l_1)` (b's
 /// unit: N on a slide, N m on a hinge), and on body a's, `Q_a = -s (f'_0
 /// l_0 + f'_1 l_1)` (a's unit), the model's order (`meta.laws`):
-/// tendon.npz's `law_force` and `law_reaction`; rung Z.4 adds its gap
+/// tendon.npz's `law_force` and `law_reaction`; then its gap
 /// (`law_gap`, b's unit) and its opens and closes counted at the steps so
 /// far (`law_opens`, `law_closes`: `Solver::law_watch`, a step's and not a
 /// frame's, so the count is the same at any output rate), and its friction
@@ -709,12 +706,12 @@ pub struct LawFrame {
     pub opens: Vec<f64>,
     /// Each law's closes so far.
     pub closes: Vec<f64>,
-    /// Each law's friction force (rung Z.4; N along the slip's tangent on
+    /// Each law's friction force (N along the slip's tangent on
     /// b, `Solver::law_friction`).
     pub friction: Vec<f64>,
 }
 
-/// The laws at the last committed step (rung Z.3).
+/// The laws at the last committed step (1.16.0).
 #[must_use]
 #[expect(
     clippy::cast_precision_loss,
@@ -732,8 +729,7 @@ pub fn law_frame(sol: &Solver) -> LawFrame {
     }
 }
 
-/// One frame's joints' reactions (rung AA.3, 1.17.0; goal-v1.17.0's items
-/// 1 and 5): each body's force (N) and moment about its joint's point
+/// One frame's joints' reactions (1.17.0): each body's force (N) and moment about its joint's point
 /// (N m) its parent, or the world, exerts on it through its joint, world
 /// vectors, three numbers a body in the model's body order
 /// (`meta.reactions`).  tendon.npz's `reaction_force` and
@@ -746,7 +742,7 @@ pub struct JointReactionFrame {
     pub moment: Vec<f64>,
 }
 
-/// The joints' reactions at the last committed step (rung AA.3; at the lay
+/// The joints' reactions at the last committed step (1.17.0; at the lay
 /// the statics: `Solver::reaction_force`).
 #[must_use]
 pub fn joint_reaction_frame(sol: &Solver) -> JointReactionFrame {
@@ -756,12 +752,12 @@ pub fn joint_reaction_frame(sol: &Solver) -> JointReactionFrame {
     }
 }
 
-/// One frame's force laws (rung AD.4, 1.20.0; goal-v1.20.0's item 4, the
-/// columns the ladder's `bumper_settle` reads pulled forward): each one's
+/// One frame's force laws (1.20.0; the columns the ladder's
+/// `bumper_settle` reads): each one's
 /// force P along the line between its two points (N, the spring's sign:
 /// positive a pull, a magnet's; a bumper's push negative) and that line's
 /// length L (m, a magnet's gap), the model's order (`meta.forces`).
-/// tendon.npz's `force_law_force` and `force_law_length` (rung AD.5's names).
+/// tendon.npz's `force_law_force` and `force_law_length`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ForceFrame {
     /// Each force law's force (N).
@@ -770,9 +766,9 @@ pub struct ForceFrame {
     pub length: Vec<f64>,
 }
 
-/// The force laws at the solver's last evaluation (rung AD.4; the one its
-/// `tstate` reads, so a frame's force and its tensions are one state; rung
-/// AD.3's `Eval::forces`).  At the lay a damper has no rate, so its force
+/// The force laws at the solver's last evaluation (1.20.0; the one its
+/// `tstate` reads, so a frame's force and its tensions are one state;
+/// `Eval::forces`).  At the lay a damper has no rate, so its force
 /// is 0, and a bumper's is its preload's push.
 #[must_use]
 pub fn force_frame(sol: &Solver) -> ForceFrame {
@@ -782,21 +778,21 @@ pub fn force_frame(sol: &Solver) -> ForceFrame {
     }
 }
 
-/// Whether the model has a force law (rung AD.4): their arrays and meta
+/// Whether the model has a force law (1.20.0): their arrays and meta
 /// key are written only then.
 #[must_use]
 pub fn has_force(sol: &Solver) -> bool {
     !sol.model.forces.is_empty()
 }
 
-/// Whether the model has a law (rung Z.3): its arrays and meta key are
+/// Whether the model has a law (1.16.0): its arrays and meta key are
 /// written only then.
 #[must_use]
 pub fn has_law(sol: &Solver) -> bool {
     !sol.model.laws.is_empty()
 }
 
-/// Whether the model has a contact (rung Y.3): its arrays and meta key are
+/// Whether the model has a contact (1.15.0): its arrays and meta key are
 /// written only then.
 #[must_use]
 pub fn has_contact(sol: &Solver) -> bool {
@@ -804,7 +800,7 @@ pub fn has_contact(sol: &Solver) -> bool {
 }
 
 /// The joint springs at the solver's last evaluation (the one its `tstate`
-/// reads, so a frame's moment and its tensions are one state; rung X.4's
+/// reads, so a frame's moment and its tensions are one state;
 /// `Eval::jsprings`).  At the lay its damper has no rate, so the moment is
 /// k (0 - q0), the preload.
 #[must_use]
@@ -815,19 +811,18 @@ pub fn joint_spring_frame(sol: &Solver) -> JointSpringFrame {
     }
 }
 
-/// Whether the model has a joint spring (rung X.5): their arrays and meta
+/// Whether the model has a joint spring (1.14.0): their arrays and meta
 /// key are written only then.
 #[must_use]
 pub fn has_joint_spring(sol: &Solver) -> bool {
     !sol.model.joint_springs.is_empty()
 }
 
-/// tendon.npz's meta keys `screws` and `joint_springs` (rung X.5,
-/// goal-v1.14.0's item 5): `screws` names `screw_turn`'s and
+/// tendon.npz's meta keys `screws` and `joint_springs` (1.14.0): `screws` names `screw_turn`'s and
 /// `screw_torque`'s columns, each screw's body, and `joint_springs`
 /// `joint_spring_moment`'s and `joint_spring_q`'s, each joint spring's
-/// scene `name` (the owner's ruling 8 (a): arrays of their own, `springs`
-/// stays the point springs'); after `slots`, each only on a run with one,
+/// scene `name` (arrays of their own: `springs` stays the point
+/// springs'); after `slots`, each only on a run with one,
 /// so every other run's meta is as it was.
 fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
     let mut out = Vec::new();
@@ -849,7 +844,7 @@ fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
             ),
         ));
     }
-    // the contacts (rung Y.3), after the joint springs, only on a run with one: each its name
+    // the contacts (1.15.0), after the joint springs, only on a run with one: each its name
     if has_contact(sol) {
         out.push((
             "contacts".to_string(),
@@ -862,7 +857,7 @@ fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
             ),
         ));
     }
-    // the laws (rung Z.3), after the contacts, only on a run with one: each its name
+    // the laws (1.16.0), after the contacts, only on a run with one: each its name
     if has_law(sol) {
         out.push((
             "laws".to_string(),
@@ -878,28 +873,28 @@ fn joints_meta(sol: &Solver) -> Vec<(String, Json)> {
     out
 }
 
-/// Whether the model has a pin or a slot (rung W.3): `pin_force` and the
+/// Whether the model has a pin or a slot (1.13.0): `pin_force` and the
 /// meta's `pins` are written only then.
 #[must_use]
 pub fn has_loop(sol: &Solver) -> bool {
     !sol.model.loops.is_empty()
 }
 
-/// Whether the model has a coupling (rung U.5): the couplings' arrays
+/// Whether the model has a coupling (1.12.0): the couplings' arrays
 /// and meta key are written only then.
 #[must_use]
 pub fn has_coupling(sol: &Solver) -> bool {
     !sol.model.couplings.is_empty()
 }
 
-/// Whether the model has a runner (rung K.6): the runners' arrays and
+/// Whether the model has a runner (1.10.0): the runners' arrays and
 /// meta key are written only then.
 #[must_use]
 pub fn has_runner(sol: &Solver) -> bool {
     !sol.model.runners.is_empty()
 }
 
-/// Each runner's name, `cord:k:body:guide` (rung K.6): its cable, its
+/// Each runner's name, `cord:k:body:guide` (1.10.0): its cable, its
 /// node's index in the route, its guide's body and the guide's name, as
 /// `meta.nodes` names a node `cord:k:type:body`; the meta's `runners` and
 /// the `runner_end` event's.
@@ -908,7 +903,7 @@ pub fn runner_names(sol: &Solver) -> Vec<String> {
     sol.model.runner_names()
 }
 
-/// Whether the model has a twisted segment (rung J.4): the twist's arrays
+/// Whether the model has a twisted segment (1.9.0): the twist's arrays
 /// and meta key are written only then.
 #[must_use]
 pub fn has_twist(sol: &Solver) -> bool {
@@ -919,7 +914,7 @@ pub fn has_twist(sol: &Solver) -> bool {
 }
 
 /// A run stopped by its caller between two steps ([`Prepared::run`]'s
-/// `on_step` hook): an interruption or a cap (rung V.4).
+/// `on_step` hook): an interruption or a cap (1.0.0).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stopped {
     /// The hook's reason ("interrupted", "--max-steps 100 reached").
@@ -929,10 +924,10 @@ pub struct Stopped {
 }
 
 /// How many output frames after the first a run of `sc` for `duration`
-/// (default the scenario's) has: `round(duration x output_rate)`, Python's
-/// `round`; `None` when that is not a finite count (no frame after the
+/// (default the scenario's) has: `round(duration x output_rate)`, rounded
+/// half to even; `None` when that is not a finite count (no frame after the
 /// first is then made, as before).  The count the memory estimate and the
-/// frame cap (`--max-frames`) read before anything is built (rungs V.4, V.9).
+/// frame cap (`--max-frames`) read before anything is built (1.0.0).
 #[must_use]
 #[expect(
     clippy::cast_sign_loss,
@@ -965,13 +960,12 @@ pub fn run(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<Run, 
 }
 
 /// [`run`], calling `on_frame(solver, last)` at every output frame before
-/// the frame is recorded (`run_tendon`'s `frame(last)`: the route monitor's
-/// `check`), `last` true at the run's last frame (never at the first, as in
-/// the Python, even when the run has no other).  A run that stops keeps the
-/// frames it has: the frame the step failed on is neither checked nor
+/// the frame is recorded (the route monitor's `check`), `last` true at the
+/// run's last frame (never at the first, even when the run has no other).
+/// A run that stops keeps the frames it has: the frame the step failed on is neither checked nor
 /// recorded.  One more call, no frame, where a run with a closed loop ends
 /// early with `loop_singular` spells found at its steps since its last
-/// frame (rung W.4): the watch's `closing` set through it, `last` true.
+/// frame (1.13.0): the watch's `closing` set through it, `last` true.
 ///
 /// # Errors
 ///
@@ -987,7 +981,7 @@ pub fn run_with(
 
 /// A run built and not yet stepped ([`prepare`]): the model, the solver
 /// at its lay, and the frame count, so that a caller can reckon what the
-/// frames will take before any is made (rung V.4's memory estimate).
+/// frames will take before any is made (1.0.0's memory estimate).
 pub struct Prepared {
     solver: Solver,
     nfr: usize,
@@ -1006,12 +1000,11 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
     let mut solver = Solver::new(model)?;
     let t_end = duration.unwrap_or(sc.scenario.duration);
     // the run's duration, over which the regularized fallback derives its transition velocities
-    // (rung AI.2, `SOFT_CREEP / (lever T)`)
+    // (1.24.0, `SOFT_CREEP / (lever T)`)
     solver.span = t_end;
     let nfr = frame_count(sc, duration).unwrap_or(0);
-    // dict(sol.traj_meta(), output_rate=sc.scenario.output_rate, duration=T): the rate as
-    // the scene holds it (an int stays an int, as Python's Scenario keeps the JSON's
-    // type), the duration a float
+    // the solver's `traj_meta` with `output_rate` and `duration`: the rate as the scene holds
+    // it (an int stays an int, the JSON's type kept), the duration a float
     let mut traj_meta = solver.traj_meta();
     let rate = sc
         .doc()
@@ -1032,9 +1025,9 @@ pub fn prepare(sc: &Scene, duration: Option<f64>, step: Option<f64>) -> Result<P
 /// The frames a run keeps beside `TState` for the elements only some
 /// models have ([`Prepared::run`]): each kept only where the model has
 /// one, so every other run allocates and holds nothing more - the twisted
-/// segments' (rung J.4), the runners' (rung K.6), the couplings' (rung
-/// U.5, their losses booked at every step by `book`) and the pins' and
-/// slots' reactions (rung W.3).
+/// segments' (1.9.0), the runners' (1.10.0), the couplings' (1.12.0,
+/// their losses booked at every step by `book`) and the pins' and
+/// slots' reactions (1.13.0).
 struct Extra {
     twisted: bool,
     running: bool,
@@ -1088,32 +1081,32 @@ impl Extra {
         if self.coupled {
             self.couplings.push(coupling_frame(sol, &self.book));
         }
-        // (rung W.3: the model's loops are the solver's, so `has_loop` is asked here rather
+        // (1.13.0: the model's loops are the solver's, so `has_loop` is asked here rather
         // than kept, a fourth flag past clippy's three)
         if has_loop(sol) {
             self.pins.push(pin_frame(sol));
             self.reactions.push(reaction_frame(sol));
         }
-        // the screws and the joint springs (rung X.5), asked as `has_loop` is
+        // the screws and the joint springs (1.14.0), asked as `has_loop` is
         if has_screw(sol) {
             self.screws.push(screw_frame(sol));
         }
         if has_joint_spring(sol) {
             self.joint_springs.push(joint_spring_frame(sol));
         }
-        // the contacts (rung Y.3), asked as `has_loop` is
+        // the contacts (1.15.0), asked as `has_loop` is
         if has_contact(sol) {
             self.contacts.push(contact_frame(sol));
         }
-        // the laws (rung Z.3), asked as `has_loop` is
+        // the laws (1.16.0), asked as `has_loop` is
         if has_law(sol) {
             self.laws.push(law_frame(sol));
         }
-        // the joints' reactions (rung AA.3), asked as `has_loop` is
+        // the joints' reactions (1.17.0), asked as `has_loop` is
         if sol.model.reacting() {
             self.joint_reactions.push(joint_reaction_frame(sol));
         }
-        // the force laws (rung AD.4), asked as `has_loop` is
+        // the force laws (1.20.0), asked as `has_loop` is
         if has_force(sol) {
             self.forces.push(force_frame(sol));
         }
@@ -1128,7 +1121,7 @@ impl Prepared {
     }
 
     /// The solver at its lay, to change before the first step: a unit test
-    /// runs a case with the rescue's arming off (rung H.3,
+    /// runs a case with the rescue's arming off (1.7.2,
     /// `Solver::rescue_armed`), as 1.7.1 ran it.
     #[cfg(test)]
     pub(crate) fn solver_mut(&mut self) -> &mut Solver {
@@ -1144,7 +1137,7 @@ impl Prepared {
 
     /// Steps the run to its end ([`run_with`]'s `on_frame`), calling
     /// `on_step(solver)` after every committed step; a `Some(reason)` from
-    /// it stops the run there (rung V.4: an interruption, a cap), the step
+    /// it stops the run there (1.0.0: an interruption, a cap), the step
     /// in progress finished and the frames recorded so far kept - the
     /// partial interval since the last output frame is not a frame; a stop
     /// on the step that lands on a frame keeps that frame, and one on the
@@ -1156,7 +1149,7 @@ impl Prepared {
     )]
     #[expect(
         clippy::too_many_lines,
-        reason = "one loop over the frames and the run it returns, field by field; rung AA.3's \
+        reason = "one loop over the frames and the run it returns, field by field; 1.17.0's \
                   joints' reactions took it past the limit by their field"
     )]
     pub fn run(
@@ -1164,8 +1157,8 @@ impl Prepared {
         on_frame: &mut dyn FnMut(&Solver, bool),
         on_step: &mut dyn FnMut(&Solver) -> Option<String>,
     ) -> Run {
-        // the telemetry file, where INVOLVE_TELEMETRY names one, made before the first step (rung
-        // P.2): empty where the run has no events, said on stderr where it cannot be made
+        // the telemetry file, where INVOLVE_TELEMETRY names one, made before the first step
+        // (1.3.1): empty where the run has no events, said on stderr where it cannot be made
         crate::telemetry::open();
         let Prepared {
             mut solver,
@@ -1183,12 +1176,11 @@ impl Prepared {
         extra.push(&solver);
         let mut error = None;
         let mut stopped = None;
-        // the loop spells (rung W.4) the last `on_frame` saw
-        // the loops' spells and (rung Z.5) the laws' made events so far
+        // the loops' spells (1.13.0) and the laws' made events (1.16.0) the last `on_frame` saw
         let seen = |s: &Solver| (s.loop_watch.spells.len(), s.law_watch.spells.len());
         let mut spells_seen = seen(&solver);
         for f in 1..=nfr {
-            // the frame's time from its index (rung S.1), which the solver's clock lands on
+            // the frame's time from its index (1.3.0), which the solver's clock lands on
             let t_frame = f as f64 / rate;
             let mut hook = |s: &Solver| {
                 if extra.coupled {
@@ -1233,10 +1225,10 @@ impl Prepared {
             }
         }
         // a run ended early (an error, or a stop between frames) with loop spells found at its
-        // steps since its last frame (rung W.4, attempt 4): one closing call of `on_frame`, no
+        // steps since its last frame (1.13.0): one closing call of `on_frame`, no
         // frame, flagged on the watch so the monitor takes only the spells (`ran_out`'s
         // precedent: an event found at a step is the run's even when no frame follows it); a
-        // run with no pin, slot or law (rung Z.5: its spells take the same call) has none; a
+        // run with no pin, slot or law (1.16.0: its spells take the same call) has none; a
         // watch's spells only grow, so a count not the last frame's is a spell since
         if (error.is_some() || stopped.is_some()) && seen(&solver) != spells_seen {
             solver.loop_watch.closing = true;
@@ -1244,10 +1236,10 @@ impl Prepared {
             solver.loop_watch.closing = false;
         }
         // no step follows: the evaluations' reused storage goes now, before the outputs are built
-        // and written, where the run's heap peaks (rung AL.8: held to the end it raised r4's
+        // and written, where the run's heap peaks (1.26.0: held to the end it raised r4's
         // stroke's peak by the store's 0.11 MB)
         solver.release_store();
-        // the nodes' slides' energy terms (rung P.2), where any node slid
+        // the nodes' slides' energy terms (1.3.1), where any node slid
         let nt = solver.node_terms;
         let slid = nt.drag != 0.0 || nt.carried != 0.0 || nt.against != 0.0 || nt.unresolved != 0.0;
         if slid && crate::telemetry::on() {
@@ -1290,8 +1282,8 @@ impl Prepared {
     }
 }
 
-/// tendon.npz's meta keys of the joints' reactions (rung AA.3,
-/// goal-v1.17.0's item 5): `reaction_omits`, the elements whose across-axis
+/// tendon.npz's meta keys of the joints' reactions (1.17.0):
+/// `reaction_omits`, the elements whose across-axis
 /// part the reactions leave out (`Solver::reaction_omits`, only where there
 /// is one), then `reactions`, every body's name, naming `reaction_force`'s
 /// and `reaction_moment`'s rows, the meta's last key; both only on a run
@@ -1305,7 +1297,7 @@ fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
         if !omits.is_empty() {
             out.push((
                 "reaction_omits".to_string(),
-                // the names alone, as before rung AJ.3 gave each its bodies
+                // the names alone, as before 1.23.1 gave each its bodies
                 Json::Array(omits.into_iter().map(|o| Json::Str(o.name)).collect()),
             ));
         }
@@ -1322,11 +1314,10 @@ fn reactions_meta(sol: &Solver) -> Vec<(String, Json)> {
     out
 }
 
-/// tendon.npz's meta key of the closed cords (rung AB.5, goal-v1.18.0's
-/// item 4): `closed`, each belt's name, after `couplings` and only on a
-/// run with one, so every other run's meta is as it was; its segments
-/// and nodes are named by `segments` and `nodes` as an open cord's, n of
-/// each.
+/// tendon.npz's meta key of the closed cords (1.18.0): `closed`, each
+/// belt's name, after `couplings` and only on a run with one, so every
+/// other run's meta is as it was; its segments and nodes are named by
+/// `segments` and `nodes` as an open cord's, n of each.
 fn closed_meta(sol: &Solver) -> Option<(String, Json)> {
     let closed: Vec<Json> = sol
         .model
@@ -1338,16 +1329,17 @@ fn closed_meta(sol: &Solver) -> Option<(String, Json)> {
     (!closed.is_empty()).then(|| ("closed".to_string(), Json::Array(closed)))
 }
 
-/// tendon.npz's meta (`dict(sol.tendon_meta(), tendon=TENDON_VERSION,
-/// scene=sc.path)`), its keys in the Python's order, then, on a run with a
-/// spring, `springs` (rung E.3), on a run with a twisted segment,
-/// `twists` (rung J.4), on a run with a runner, `runners` (rung K.6), and
-/// on a run with a coupling, `couplings` (rung U.5), and on a run with a
-/// pin, `pins` (rung W.3), and on a run with a slot, `slots` (rung W.4),
+/// tendon.npz's meta (the solver's keys with the format version `tendon`
+/// and the `scene` path), its keys in the order the format's first writer
+/// gave them, then, on a run with a
+/// spring, `springs` (1.6.0), on a run with a twisted segment,
+/// `twists` (1.9.0), on a run with a runner, `runners` (1.10.0), and
+/// on a run with a coupling, `couplings` (1.12.0), and on a run with a
+/// pin, `pins` (1.13.0), and on a run with a slot, `slots` (1.13.0),
 /// and on a run with a screw, `screws`, and on a run with a joint spring,
-/// `joint_springs` (rung X.5); on a run with a closed cord (rung AB.5),
+/// `joint_springs` (1.14.0); on a run with a closed cord (1.18.0),
 /// `closed`, the closed cords' names, after `couplings`; on a run with a body of more than one
-/// coordinate (rung AC.7), `coords`, each column's `body:coordinate`, right after `dofs`.
+/// coordinate (1.19.0), `coords`, each column's `body:coordinate`, right after `dofs`.
 pub fn tendon_meta(sol: &Solver) -> Json {
     let md = &sol.model;
     let s = |v: String| Json::Str(v);
@@ -1368,7 +1360,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
                 drums.push(s(format!("{}:{k}", c.name)));
             }
         }
-        // the nodes with a material coordinate (rung AB.4: a closed cord's every node, from 0)
+        // the nodes with a material coordinate (1.18.0: a closed cord's every node, from 0)
         for (k, ..) in c.inner_nodes() {
             inner.push(s(format!("{}:{k}", c.name)));
         }
@@ -1383,7 +1375,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
                 .collect(),
         ),
     )];
-    // the coordinates' names (rung AC.7, goal-v1.19.0's item 4): `body:coordinate`, one a
+    // the coordinates' names (1.19.0): `body:coordinate`, one a
     // column of `q`, `v` and `drive`, parallel to `dofs`, right after it and only on a run with a
     // body of more than one coordinate, so every other run's meta (every golden run's) is as it
     // was; `dofs` still names the body once a column, its first match the body's first column
@@ -1414,7 +1406,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             md.scene_path.clone().map_or(Json::Null, Json::Str),
         ),
     ]);
-    // the springs (rung E.3): the names of `spring_force`'s and `spring_length`'s columns, the
+    // the springs (1.6.0): the names of `spring_force`'s and `spring_length`'s columns, the
     // meta's last key, and only on a run with a spring, so every other run's meta is as it was
     if !md.springs.is_empty() {
         meta.push((
@@ -1422,10 +1414,10 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             Json::Array(md.springs.iter().map(|sp| s(sp.name.clone())).collect()),
         ));
     }
-    // the twisted segments (rung J.4, 1.9.0): the names of `twist_angle`'s and `twist_length`'s
+    // the twisted segments (1.9.0): the names of `twist_angle`'s and `twist_length`'s
     // columns, `cable:0` as `segments` names the segment (a twist is its cable's segment 0),
     // after `springs` and only on a run with one, so every other run's meta is as it was; a
-    // sleeve's (rung K.3) each of its segments, `cable:j` (`twist_frame`'s order)
+    // sleeve's (1.10.0) each of its segments, `cable:j` (`twist_frame`'s order)
     if has_twist(sol) {
         let mut names = Vec::new();
         for c in &md.cables {
@@ -1438,7 +1430,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
         }
         meta.push(("twists".into(), Json::Array(names)));
     }
-    // the runners (rung K.6, goal-v1.10.0's item 5): the names of `runner_z`'s,
+    // the runners (1.10.0): the names of `runner_z`'s,
     // `runner_friction`'s and `runner_normal`'s columns, after `twists` (a sleeve has twisted
     // segments, so a run with a runner has `twists` too) and only on a run with one, so every
     // other run's meta is as it was
@@ -1448,7 +1440,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             Json::Array(runner_names(sol).into_iter().map(Json::Str).collect()),
         ));
     }
-    // the couplings (rung U.5, goal-v1.12.0's item 4): the names of `coupling_force`'s,
+    // the couplings (1.12.0): the names of `coupling_force`'s,
     // `coupling_d`'s and `coupling_loss`'s columns, each coupling's scene `name`, after
     // `runners` and only on a run with one, so every other run's meta is as it was
     if has_coupling(sol) {
@@ -1457,7 +1449,7 @@ pub fn tendon_meta(sol: &Solver) -> Json {
             Json::Array(md.couplings.iter().map(|c| s(c.name.clone())).collect()),
         ));
     }
-    // the pins and slots (rung W.3, goal-v1.13.0's item 5; rung W.4 their entries and `slots`):
+    // the pins and slots (1.13.0):
     // `pins` and `slots`, each loop's scene `name` and its normals, naming `pin_reaction`'s,
     // `slot_reaction`'s and (the two in turn) `pin_force`'s columns, after `couplings` and each
     // only on a run with one of its kind, so every other run's meta is as it was
@@ -1469,9 +1461,9 @@ pub fn tendon_meta(sol: &Solver) -> Json {
     Json::Object(meta)
 }
 
-/// tendon.npz's meta key of the force laws (rung AD.4, 1.20.0): `forces`,
+/// tendon.npz's meta key of the force laws (1.20.0): `forces`,
 /// naming `force_law_force`'s and `force_law_length`'s columns, each
-/// `{"name", "kind"}` (rung AD.5, goal-v1.20.0's item 4: its scene `name`
+/// `{"name", "kind"}` (its scene `name`
 /// and `magnet`, `damper` or `bumper`, as `meta.pins` gives each pin's name
 /// beside its normals), the meta's last key and only on a run with one, so
 /// every other run's meta is as it was.
@@ -1495,7 +1487,7 @@ fn forces_meta(sol: &Solver) -> Option<(String, Json)> {
     })
 }
 
-/// A force law's kind as the scene names it (rung AD.5): `meta.forces`'s
+/// A force law's kind as the scene names it (1.20.0): `meta.forces`'s
 /// `kind`, and the events' and the design check's word for it.
 #[must_use]
 pub fn force_kind(law: &crate::model::PairLaw) -> &'static str {
@@ -1506,7 +1498,7 @@ pub fn force_kind(law: &crate::model::PairLaw) -> &'static str {
     }
 }
 
-/// `meta.coords` (rung AC.7): each coordinate's name, `body:coordinate`, the coordinate's
+/// `meta.coords` (1.19.0): each coordinate's name, `body:coordinate`, the coordinate's
 /// [`Joint::coord_names`](involve_geom::pose::Joint::coord_names) entry (a ball's `B:rx`,
 /// `B:ry`, `B:rz`; a slide's `S:travel`, a hinge's `H:angle`), in coordinate order; None on a
 /// model whose every body has one coordinate or none, which writes no `coords`.
@@ -1533,7 +1525,7 @@ pub(crate) fn meta_coord_names(md: &crate::model::Model) -> Option<Vec<String>> 
 
 /// `meta.friction`: each joint friction row's name, `body|parent` (the `parent` its entry
 /// names for a body on the world, empty for the world or a chained body), and a joint of more
-/// than one coordinate's row `body:coordinate|` (rung AC.6: a ball's three rows `B:rx|`,
+/// than one coordinate's row `body:coordinate|` (1.19.0: a ball's three rows `B:rx|`,
 /// `B:ry|`, `B:rz|`; on its joint against its parent, as a chained body's row is `body|`).
 pub(crate) fn meta_friction_names(md: &crate::model::Model) -> Vec<String> {
     md.fric

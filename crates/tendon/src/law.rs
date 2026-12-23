@@ -1,5 +1,4 @@
-//! A law between two joint coordinates (rung Z.3, 1.16.0; goal-v1.16.0's
-//! item 1, `.external` rung Z.0's derivation, sections 3 and 5): its table
+//! A law between two joint coordinates (1.16.0): its table
 //! read between rows, wrapped by its period, and the two lines the step's
 //! two rows hold.
 //!
@@ -7,11 +6,11 @@
 //! -1 for `"<="`), `f` the table `profile`: linear between its rows, or the
 //! cubic spline through them (natural, or periodic under a `period`), whose
 //! moments `M_i = f''(x_i)` are solved once here by Involve's own
-//! elimination (rule 6) and whose pieces are then evaluated in closed form.
+//! elimination and whose pieces are then evaluated in closed form.
 //! Past the ends of a table without a period, its end piece's tangent line
-//! is extended (Z.0 section 3).
+//! is extended.
 //!
-//! **The two rows** (Z.0's M4, the polyhedral reading of contact, Stewart
+//! **The two rows** (1.16.0, the polyhedral reading of contact, Stewart
 //! and Trinkle's): at a convex knot of a linear table (a ratchet's foot, the
 //! bottom of a V; convex for the law's side, `s (f'_right - f'_left) > 0`)
 //! the feasible set `{s (q_b - max(L_l, L_r)) >= 0}` is two half-planes, and
@@ -27,20 +26,20 @@
 //! knot, where `max(L_l, L_r)` is the table; and because each line keeps its
 //! row whichever side of the knot an iterate lands on, Newton sees the two
 //! multipliers carried, not swapped (an assignment by "current" and
-//! "other" swaps them each time an iterate crosses the knot, the period-2
-//! cycle M4 names).  A spline is C^2: it has no convex knot and its second
-//! row never has a line.
+//! "other" swaps them each time an iterate crosses the knot, a period-2
+//! cycle).  A spline is C^2: it has no convex knot and its second row never
+//! has a line.
 
 #![expect(
     clippy::many_single_char_names,
-    reason = "the derivation's symbols (Z.0-derive sections 3 and 5): x, y, f, s, n, w, g, a, b"
+    reason = "the derivation's symbols: x, y, f, s, n, w, g, a, b"
 )]
 
 use crate::Error;
 
 /// Relative: a linear table's knot whose two slopes differ by no more than
 /// this times the larger's size is no knot (neither convex nor concave;
-/// rung AJ.9, GitHub #12, triage 0016).  A row written to `d` significant
+/// 1.23.1, GitHub #12, triage 0016).  A row written to `d` significant
 /// digits moves by up to `0.5e-(d-1)` of itself, so a piece's chord slope
 /// moves by about that times `|y| / |dy| + |x| / |dx|`: #12's seam, rows to
 /// 12 digits on a piece 0.015 rad long at `q_a` 0.19, is 2.13e-11, under
@@ -49,11 +48,11 @@ use crate::Error;
 /// 100 x 5e-12`).  A real corner it reads as none turns by under
 /// 1e-9 of its slope: its two lines part by under `1e-9 |f'| dx` across a
 /// piece `dx`, 3e-10 rad on #12's slope-20 face, under any part's
-/// tolerance.  No shipped table has a knot in (0, 1e-9] (AJ.0's audit,
-/// query (c)), so none reads differently.
+/// tolerance.  No shipped table has a knot in (0, 1e-9] (audited in
+/// 1.23.1), so none reads differently.
 pub const KNOT_SLOPE_ROUNDOFF: f64 = 1e-9;
 
-/// A law compiled for the step (rung Z.3): the table, its moments, its
+/// A law compiled for the step (1.16.0): the table, its moments, its
 /// two coordinates and its sense.
 #[derive(Clone, Debug)]
 pub struct Law {
@@ -76,14 +75,14 @@ pub struct Law {
     pub period: Option<f64>,
     /// Whether the table is the spline through its rows.
     pub spline: bool,
-    /// Body a's and body b's indices among the model's bodies (rung Z.4):
+    /// Body a's and body b's indices among the model's bodies (1.16.0):
     /// whose columns carry the point (`Model::laws` sets them; 0 and 0 for
     /// a law built alone, which has no friction).
     pub bodies: (usize, usize),
-    /// The contact's point on body b, in its frame (rung Z.4, the owner's
-    /// ruling 4 (a)): what the friction row's direction and its bound read.
+    /// The contact's point on body b, in its frame (1.16.0: a point, as a
+    /// stop names its own): what the friction row's direction and its bound read.
     pub point: Option<involve_geom::num::V3>,
-    /// The friction coefficient at the point (rung Z.4): the law's own
+    /// The friction coefficient at the point (1.16.0): the law's own
     /// `mu`, else the friction table's for the two bodies' materials
     /// (`Scene::law_mu`); 0 without a point, and then the law has no
     /// friction.
@@ -130,7 +129,7 @@ impl LawAt {
 }
 
 impl Law {
-    /// A law from its scene entry, its two coordinates given (rung Z.3):
+    /// A law from its scene entry, its two coordinates given (1.16.0):
     /// the spline's moments solved once.
     ///
     /// # Errors
@@ -146,7 +145,7 @@ impl Law {
     ) -> Result<Law, Error> {
         let x: Vec<f64> = l.profile.iter().map(|r| r[0]).collect();
         let y: Vec<f64> = l.profile.iter().map(|r| r[1]).collect();
-        // the reader's form (rung AK.10): the profile's path, what it holds, and the fix
+        // the reader's form (1.25.0): the profile's path, what it holds, and the fix
         let refuse = |found: String, why: &str, adjust: String| {
             Err(crate::refuse(format!("{at}.profile"), found, why, adjust))
         };
@@ -258,7 +257,7 @@ impl Law {
     }
 
     /// Piece i's polynomial at x (past its ends too: a linear piece's
-    /// line extended): f, f', f'' (Z.0 section 5).
+    /// line extended): f, f', f''.
     #[must_use]
     pub fn on(&self, i: usize, x: f64) -> (f64, f64, f64) {
         let (x0, x1) = (self.x[i], self.x[i + 1]);
@@ -266,7 +265,7 @@ impl Law {
     }
 
     /// Piece i's polynomial at the point `(x_{i+1} - x, x - x_i)` from its
-    /// two ends (rung Z.4, attempt 3: the periodic line reads them from the
+    /// two ends (1.16.0: the periodic line reads them from the
     /// reduced `q_a` and its rounding error, [`Law::line`]).
     fn on_from(&self, i: usize, (a, b): (f64, f64)) -> (f64, f64, f64) {
         let (x0, x1, y0, y1) = (self.x[i], self.x[i + 1], self.y[i], self.y[i + 1]);
@@ -301,14 +300,14 @@ impl Law {
             Some(p) => {
                 let (i, w) = (g.rem_euclid(n), g.div_euclid(n));
                 let i = i as usize;
-                // Cody and Waite's reduction (rung Z.4, attempt 3): `q - w P` as the pair (x,
+                // Cody and Waite's reduction (1.16.0): `q - w P` as the pair (x,
                 // e) whose sum is it exactly (Knuth's TwoSum on q and -w P, the product's own
                 // error by fma), and the piece's two distances from the pair, each exact
                 // where x is within a factor of two of its knot (Sterbenz).  Rounded to x
                 // alone, the line read q_a in steps of ulp(x), not of ulp(q_a): ratchet_hold's
                 // wheel at -0.00473 rad (ulp 8.7e-19) reduced to 0.51887 (ulp 1.1e-16), and
                 // the face's slope of 40 over gam made a staircase of 2.8e-8 in the row that
-                // no double of the rate could step under (attempt 2's chain B, stopped at the
+                // no double of the rate could step under (a ratchet run stopped at the
                 // halvings' floor with its residual on that staircase)
                 let wp = w as f64 * p;
                 let wp_err = (w as f64).mul_add(p, -wp);
@@ -340,8 +339,8 @@ impl Law {
     /// Knot `g`, the one between global pieces `g - 1` and `g`: its row's
     /// index in the table and its `q_a` (unwrapped by its wraps under a
     /// period); None past the ends of a table without a period, which has
-    /// knots 0 to n only (rung Z.4: rung Z.3's verify, note 6, found knot n
-    /// of such a table read as knot 0, `n mod n`).
+    /// knots 0 to n only (1.16.0: knot n of such a table was found read
+    /// as knot 0, `n mod n`).
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
@@ -366,7 +365,7 @@ impl Law {
     /// the law's side: a linear table's corner where `s (f'_right -
     /// f'_left) > 0`, both pieces the table's (a table without a period
     /// has no knot at its ends), and the change more than roundoff
-    /// (`Law::turn`, rung AJ.9).  A spline has none (it is C^1).
+    /// (`Law::turn`, 1.23.1).  A spline has none (it is C^1).
     #[must_use]
     pub fn convex(&self, g: i64) -> bool {
         self.turn(g) > 0.0
@@ -377,7 +376,7 @@ impl Law {
     /// f'_left) < 0`, the follower's side of it a convex region's outside
     /// (a ratchet tooth's tip, a polyline cam's corner), which a chord
     /// between two points on the follower's side can pass below; the
-    /// change more than roundoff (`Law::turn`, rung AJ.9).
+    /// change more than roundoff (`Law::turn`, 1.23.1).
     #[must_use]
     pub fn concave(&self, g: i64) -> bool {
         self.turn(g) < 0.0
@@ -385,7 +384,7 @@ impl Law {
 
     /// The knot between global pieces `g - 1` and `g` for the law's side:
     /// `s (f'_right - f'_left)`, or 0 where there is no knot: on a spline,
-    /// at a table's ends without a period, and (rung AJ.9, GitHub #12) where
+    /// at a table's ends without a period, and (1.23.1, GitHub #12) where
     /// the slopes differ by no more than [`KNOT_SLOPE_ROUNDOFF`] of the
     /// larger's size.  Two rows written to 12 digits on one straight face
     /// differ there by roundoff (#12's seam: 19.99999999957395 against 20,
@@ -467,7 +466,7 @@ impl Law {
     }
 }
 
-/// A natural cubic spline's moments through `(x, y)` (Z.0 section 5): `M_0
+/// A natural cubic spline's moments through `(x, y)`: `M_0
 /// = M_n = 0` and, at each interior knot, `h_{i-1} M_{i-1} + 2 (h_{i-1} +
 /// h_i) M_i + h_i M_{i+1} = 6 (s_i - s_{i-1})`, `s_i` piece i's chord
 /// slope; tridiagonal and diagonally dominant, so the elimination down and
@@ -492,7 +491,7 @@ pub fn natural_moments(x: &[f64], y: &[f64]) -> Vec<f64> {
 }
 
 /// A periodic cubic spline's moments through a closed table `(x, y)`, `y_n
-/// = y_0` (Z.0 section 5): the interior equations at every knot i = 0..n-1,
+/// = y_0`: the interior equations at every knot i = 0..n-1,
 /// indices mod n (`h_{-1} = h_{n-1}`), a cyclic tridiagonal system that is
 /// diagonally dominant; `M_n = M_0`.  Solved by Sherman and Morrison over
 /// `thomas` (the corners as one rank-one update: Press et al., *Numerical
@@ -575,8 +574,8 @@ fn thomas(sub: &[f64], diag: &[f64], sup: &[f64], rhs: &[f64]) -> Vec<f64> {
     u
 }
 
-/// The friction row's geometry at a law's point (rung Z.4; Z.0's sections
-/// 4.1 and 4.3), over the law's two coordinates `(q_a, q_b)`: b's point
+/// The friction row's geometry at a law's point (1.16.0), over the law's
+/// two coordinates `(q_a, q_b)`: b's point
 /// slides on a's surface along `t = f' e - u` (the profile's tangent in a's
 /// frame), `e = dp/dq_b` b's motion there per unit `q_b`, u a's material
 /// motion there per unit `q_a`; the slip rate `v_t = t^ . (e qdot_b - u
@@ -600,13 +599,13 @@ pub struct Slip {
     /// The unit tangent `t^` in the world: the friction force on b is `f
     /// t^`, on a `-f t^`.
     pub t: involve_geom::num::V3,
-    /// `T = |t| = J_t[a] + f' J_t[b]` (rung Z.4, attempt 2): the slip per
+    /// `T = |t| = J_t[a] + f' J_t[b]` (1.16.0): the slip per
     /// unit rate of `q_a` with b held on the profile (`v_b = f' v_a`), the
     /// kinematic slip's factor where one coordinate alone is free.
     pub tn: f64,
     /// `dT / dq[k]`: `f'' J_t[b]` over `q_a`, `t^ . (f' e' - u')` over `q_b`.
     pub dtn: [f64; 2],
-    /// The f' and f'' it was made from (rung Z.4, attempt 3): the slope of
+    /// The f' and f'' it was made from (1.16.0): the slope of
     /// the line the contact is on, which the kinematic slip's factor reads.
     pub fp: f64,
     /// f'' there.
@@ -620,7 +619,7 @@ pub struct Slip {
 #[must_use]
 #[expect(
     clippy::similar_names,
-    reason = "the derivation's symbols (Z.0-derive section 4): e, u, t, c, their norms and the \
+    reason = "the derivation's symbols: e, u, t, c, their norms and the \
               four dJ_i/dq_k"
 )]
 pub fn slip(
@@ -692,7 +691,7 @@ mod tests {
         (b - a).abs() / a.abs().max(b.abs())
     }
 
-    /// Rung AJ.9 (GitHub #12, triage 0016): the probe's `entry` law, a
+    /// 1.23.1 (GitHub #12, triage 0016): the probe's `entry` law, a
     /// periodic table whose seam lies in the middle of its slope-20 lock
     /// face, its last row written to 12 digits, has no knot at the seam
     /// (it read as convex, its second row 1.78e-12 rad under the table, and
