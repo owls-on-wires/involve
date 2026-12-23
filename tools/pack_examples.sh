@@ -52,7 +52,7 @@
 # Reproducible: the scenes packed by one binary are the same bytes (pack
 # writes no time), so two builds give the same files; the script prints the
 # folder's path, its gzipped size and the SHA-256 of that tar.gz, so the
-# record can show two builds agreeing.  GNU tar and gzip.
+# build log can show two builds agreeing.  GNU tar and gzip.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXAMPLES_MAX_BYTES=$((1000 * 1000))
@@ -88,7 +88,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/examples/cases"
 cp "$here/docs/examples.md" "$stage/examples/README.md"
 # pack SCENE FILE [--no-check]: the pack's report (stderr) is the scene's
-# check, not the record's; a refused pack stops the build with its words
+# check, not this script's; a refused pack stops the build with its words
 pack() {
     "$bin" pack "$1" -o "$2" "${@:3}" > /dev/null 2> "$stage/pack.err" \
         || { cat "$stage/pack.err" >&2; echo "tools/pack_examples.sh: involve pack $1 refused" >&2; exit 1; }

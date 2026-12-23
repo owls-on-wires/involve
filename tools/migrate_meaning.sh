@@ -31,7 +31,7 @@
 #
 #   tools/migrate_meaning.sh [OUT]
 #     OUT              default out/migrate_meaning: the two trees, the runs,
-#                      and table.md (one row a scene), which the record quotes
+#                      and table.md (one row a scene), the comparison to read
 #     INVOLVE_OLD_BIN  1.27.0's binary; default: built from the tag
 #                      involve-v1.27.0, `git archive`d into a folder under
 #                      TMPDIR with its own CARGO_TARGET_DIR (a copy never

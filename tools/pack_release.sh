@@ -112,7 +112,7 @@ for f in README.md CHANGELOG.md LICENSE NOTICE; do
 done
 cp -R "$here/docs" "$root/docs"
 # the examples, by a binary that runs here (the shipped one when it does);
-# pack_examples.sh's words go to stderr, the record's, not this script's line
+# pack_examples.sh's words go to stderr, the build log's, not this script's line
 INVOLVE_BIN="${INVOLVE_BIN:-$bin}" "$here/tools/pack_examples.sh" "$root" >&2
 # fixed modes on disk too, so the zip (which takes them from the files) and
 # the tar (which masks them) agree
