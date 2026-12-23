@@ -1,36 +1,35 @@
-//! STL meshes, read as the Python engine reads them: `trimesh.load(path,
-//! force="mesh")` (trimesh 4.10.1), into an indexed triangle mesh whose
-//! vertices and faces are, number for number and in the same order, the
-//! arrays `proximity.MeshQuery` is built from (`tm.vertices`, `tm.faces`).
-//! The order matters: `MeshQuery`'s candidate lists, its face indices and its
-//! pseudo-normals (summed over a vertex's faces) all follow it, and rung
-//! R.2's queries must equal `MeshQuery`'s.
+//! STL meshes, read into an indexed triangle mesh whose vertices and faces
+//! are, number for number and in the same order, the arrays the first
+//! engine built its mesh queries from, so that a scene written before 1.0.0
+//! meets the same mesh.  The order matters: `involve_geom::mesh::MeshQuery`'s
+//! candidate lists, its face indices and its pseudo-normals (summed over a
+//! vertex's faces) all follow it, and its queries were held equal to the
+//! first engine's (0.2.0).
 //!
-//! What trimesh does, and so what this does:
+//! The reader's rules:
 //!
 //! 1. **Binary or ASCII.** A file is binary when it has the 84-byte header
 //!    and its length after the header is exactly the header's face count
 //!    times 50 bytes; otherwise it is read as ASCII.  Binary vertices are
 //!    little-endian float32, widened to float64.  Each facet's normal and
 //!    attribute bytes are not used (`MeshQuery` computes its own normals).
-//! 2. **ASCII** is read as trimesh reads it: the text lower-cased and
-//!    stripped; each `solid` ... `endsolid` chunk a mesh of its own; in a
-//!    chunk, the text after each `vertex` up to the end of its line, all of
-//!    those joined and read as whitespace-separated floats, every three a
-//!    vertex and every three vertices a face.  A chunk with fewer than three
-//!    numbers is skipped.  Several chunks are each merged on their own
-//!    (step 4) and then concatenated, without merging across them.
-//! 3. **Non-finite vertices** (`remove_infinite_values`): a vertex with a
-//!    NaN or infinite coordinate is dropped, and - trimesh's behaviour,
-//!    kept - a face that used it is re-pointed at vertex 0 rather than
-//!    dropped.
-//! 4. **Merging** (`merge_vertices`, with trimesh's `tol.merge` = 1e-8, 8
-//!    digits): every vertex a face uses is multiplied by 1e8 and rounded to
-//!    the nearest integer, ties to even (`np.round`); vertices whose three
-//!    integers are equal are one vertex, kept at the FIRST occurrence's
-//!    exact float coordinates, numbered in order of first occurrence; faces
-//!    are renumbered onto them; a vertex no face uses is dropped.  Faces are
-//!    kept as they are, degenerate ones (two corners merged) included.
+//! 2. **ASCII**: the text lower-cased and stripped; each `solid` ...
+//!    `endsolid` chunk a mesh of its own; in a chunk, the text after each
+//!    `vertex` up to the end of its line, all of those joined and read as
+//!    whitespace-separated floats, every three a vertex and every three
+//!    vertices a face.  A chunk with fewer than three numbers is skipped.
+//!    Several chunks are each merged on their own (step 4) and then
+//!    concatenated, without merging across them.
+//! 3. **Non-finite vertices**: a vertex with a NaN or infinite coordinate
+//!    is dropped, and (the first engine's behaviour, kept) a face that used
+//!    it is re-pointed at vertex 0 rather than dropped.
+//! 4. **Merging** (to 1e-8, [`MERGE_DIGITS`] digits): every vertex a face
+//!    uses is multiplied by 1e8 and rounded to the nearest integer, ties to
+//!    even; vertices whose three integers are equal are one vertex, kept at
+//!    the FIRST occurrence's exact float coordinates, numbered in order of
+//!    first occurrence; faces are renumbered onto them; a vertex no face
+//!    uses is dropped.  Faces are kept as they are, degenerate ones (two
+//!    corners merged) included.
 //!
 //! Units are the file's; Involve's meshes are in metres, in the body's own
 //! frame.
@@ -43,7 +42,7 @@ use std::path::Path;
 /// indices each, counter-clockwise seen from outside, as the file has them).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
-    /// The vertices, in trimesh's order.
+    /// The vertices, in order of first occurrence (see the module docs).
     pub vertices: Vec<[f64; 3]>,
     /// The faces, each three indices into `vertices`.
     pub faces: Vec<[u32; 3]>,
@@ -57,7 +56,7 @@ pub struct StlError {
     /// What was wrong with it.
     pub message: String,
     /// Whose fault: the bytes, or the system that would not hand them
-    /// over (the command line's exit 65 or 74, rung V.2).
+    /// over (the command line's exit 65 or 74, 1.0.0).
     pub cause: Cause,
 }
 
@@ -90,7 +89,7 @@ fn err(message: impl Into<String>) -> StlError {
     }
 }
 
-/// `trimesh.tol.merge`'s digits: vertices are one when they agree to 1e-8
+/// The merge's digits: vertices are one when they agree to 1e-8
 /// (of the file's unit) after rounding.
 pub const MERGE_DIGITS: i32 = 8;
 
@@ -158,7 +157,7 @@ fn read_binary(data: &[u8], n: usize) -> Mesh {
     process(v)
 }
 
-/// Python's `str.find(sub, start)` on byte strings (-1 as None).
+/// The first index at or after `start` where `needle` occurs in `h`, or `None`.
 fn find(h: &[u8], needle: &[u8], start: usize) -> Option<usize> {
     if start > h.len() {
         return None;
@@ -174,10 +173,10 @@ fn read_ascii(bytes: &[u8]) -> Result<Mesh, StlError> {
 }
 
 /// The triangle soups of an ASCII STL, one a `solid` ... `endsolid` chunk
-/// that has at least three numbers (trimesh's parse, step 2 of the module
-/// docs), each before [`process`].
+/// that has at least three numbers (step 2 of the module docs), each
+/// before [`process`].
 fn ascii_soups(bytes: &[u8]) -> Result<Vec<Vec<[f64; 3]>>, StlError> {
-    // trimesh: decode_text (UTF-8, else a guessed encoding ignoring errors), strip(), lower()
+    // the text as UTF-8 (a byte that is not UTF-8 replaced), stripped and lower-cased
     let text = String::from_utf8_lossy(bytes);
     let lower = text.trim().to_lowercase();
     let low = lower.as_bytes();
@@ -194,8 +193,8 @@ fn ascii_soups(bytes: &[u8]) -> Result<Vec<Vec<[f64; 3]>>, StlError> {
             return Err(err("`endsolid` precedes `solid`"));
         }
         let solid = &lower[s..e];
-        // the text after each "vertex" up to its line's end; line[:line.find("\n")], so a
-        // piece with no newline loses its last character, as in trimesh
+        // the text after each "vertex" up to its line's end; a piece with no newline (the
+        // text's last) loses its last character, as the first engine read it
         let mut nums = Vec::new();
         for piece in solid.split("vertex").skip(1) {
             let line = match piece.find('\n') {
@@ -230,11 +229,11 @@ fn ascii_soups(bytes: &[u8]) -> Result<Vec<Vec<[f64; 3]>>, StlError> {
     Ok(soups)
 }
 
-/// Several solids: each processed on its own, then concatenated
-/// (trimesh's `force="mesh"`).
+/// Several solids: each processed on its own, then concatenated into one
+/// mesh.
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 fn assemble(soups: Vec<Vec<[f64; 3]>>) -> Mesh {
     let mut out = Mesh::default();
@@ -251,7 +250,7 @@ fn assemble(soups: Vec<Vec<[f64; 3]>>) -> Mesh {
     out
 }
 
-/// The most faces a mesh a scene names may have (rung V.3): ten million,
+/// The most faces a mesh a scene names may have (1.0.0): ten million,
 /// 30 times the golden set's largest (310,000) and 500 MB of binary STL;
 /// reading one holds about 200 bytes a face (the soup, the weld's table,
 /// the faces), so 2 GB at the bound.  Past it a mesh is refused by its
@@ -259,21 +258,20 @@ fn assemble(soups: Vec<Vec<[f64; 3]>>) -> Mesh {
 pub const MAX_FACES: usize = 10_000_000;
 
 /// The largest coordinate a mesh a scene names may have, in the file's
-/// unit (rung V.3): a million, a kilometre in millimetres, where the golden
+/// unit (1.0.0): a million, a kilometre in millimetres, where the golden
 /// set's meshes reach 0.2 m.  Past it a mesh is not a part (the scene's own
 /// coordinates are bounded at 1 km, `validate::LENGTH`), and a float32 at
 /// 1e30 squares to infinity: the viewer's decimation then doubled its error
 /// bound a thousand times, for seconds a mesh (the `viewer_mesh` fuzz target).
 pub const MAX_COORDINATE: f64 = 1e6;
 
-/// The bytes a facet of a scene's mesh holds in memory once read and
-/// indexed (rung AL.11, 1.26.0's item 4): what
-/// [`Scene::mesh_bytes`](crate::Scene::mesh_bytes) multiplies a mesh's
-/// facet count by.  A run holds each body's mesh as the route monitor's
-/// tree (`involve_geom::mesh::MeshQuery::from_arrays`), and the scene's
-/// own `Mesh` is dropped once its tree is built.  Measured by DHAT
-/// (`involve run --dry-run --no-check`, the release binary, the sites by
-/// the profiling build's lines), a facet's bytes in the tree:
+/// The bytes a facet of a scene's mesh holds in memory once read and indexed
+/// (1.26.0): what [`Scene::mesh_bytes`](crate::Scene::mesh_bytes) multiplies a
+/// mesh's facet count by.  A run holds each body's mesh as the route monitor's
+/// tree (`involve_geom::mesh::MeshQuery::from_arrays`), and the scene's own
+/// `Mesh` is dropped once its tree is built.  Measured by DHAT
+/// (`involve run --dry-run --no-check`, the release binary, the sites by the
+/// profiling build's lines), a facet's bytes in the tree:
 ///
 /// - the seven feature normals (`pn`), 7 x 3 x 8 = 168;
 /// - the corners (`tri`), 3 x 3 x 8 = 72;
@@ -300,7 +298,7 @@ pub const MAX_COORDINATE: f64 = 1e6;
 pub const FACET_BYTES: u64 = (168 + 72 + 72 + 32 + 12 + 12 + 8 + 4 + 1 + 4) + (8 + 24 + 12);
 
 /// The most bytes a scene's meshes may take together, as
-/// [`FACET_BYTES`] reckons them (rung AL.11, the owner's Q2 (a)): a fixed
+/// [`FACET_BYTES`] reckons them (1.26.0): a fixed
 /// 4 GiB, equal to `involve run`'s `--max-memory` default and separate
 /// from it (that one is the frames'), so the same scene is refused or run
 /// alike on every machine.  Past it a scene is refused before any mesh is
@@ -310,7 +308,7 @@ pub const FACET_BYTES: u64 = (168 + 72 + 72 + 32 + 12 + 12 + 8 + 4 + 1 + 4) + (8
 pub const MESHES_MOST: u64 = 4 << 30;
 
 /// The facets the STL `bytes` holds, counted without building its mesh
-/// (rung AL.11): a binary STL's header count, when the bytes are a binary
+/// (1.26.0): a binary STL's header count, when the bytes are a binary
 /// STL of that count (as [`read_stl`] decides it); otherwise the ASCII
 /// text's `vertex` keywords (any case) over three, which is the reader's
 /// face count for an ASCII STL whose every corner is one `vertex` line, and
@@ -407,7 +405,7 @@ impl VertexWords {
     }
 }
 
-/// [`load_stl`] with the input rules of rung V.3 ([`read_stl_valid`]):
+/// [`load_stl`] with the input rules of 1.0.0 ([`read_stl_valid`]):
 /// what the program reads a scene's mesh with.
 ///
 /// # Errors
@@ -427,15 +425,15 @@ pub fn load_stl_valid(path: impl AsRef<Path>) -> Result<Mesh, StlError> {
     })
 }
 
-/// [`read_stl`] with the input rules of rung V.3: the same mesh for every
+/// [`read_stl`] with the input rules of 1.0.0: the same mesh for every
 /// file it takes, and refused, by what is wrong, where [`read_stl`] (as
-/// trimesh) would make a mesh no part is:
+/// the first engine) would make a mesh no part is:
 ///
 /// - bytes that are neither a binary STL of their size nor an ASCII STL
-///   with a facet (trimesh reads them as an empty mesh: a text file, a
+///   with a facet ([`read_stl`] reads them as an empty mesh: a text file, a
 ///   binary STL whose header claims 1e9 facets it does not hold);
 /// - a mesh with no facets (a binary count of 0, solids without vertices);
-/// - a vertex that is not finite (trimesh drops it and re-points its faces
+/// - a vertex that is not finite ([`read_stl`] drops it and re-points its faces
 ///   at vertex 0, a mesh with a spike to the origin), or a coordinate past
 ///   [`MAX_COORDINATE`];
 /// - more than [`MAX_FACES`] facets.
@@ -533,19 +531,20 @@ fn valid(bytes: &[u8], max_faces: usize) -> Result<Mesh, StlError> {
     Ok(assemble(soups))
 }
 
-/// A triangle soup (every three vertices a face) as trimesh processes it:
-/// `remove_infinite_values`, then `merge_vertices` (see the module docs).
+/// A triangle soup (every three vertices a face) made a mesh: its
+/// non-finite vertices dropped, then its vertices merged (steps 3 and 4 of
+/// the module docs).
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL)"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL)"
 )]
 fn process(soup: Vec<[f64; 3]>) -> Mesh {
     let mut faces: Vec<[u32; 3]> = (0..soup.len() as u32 / 3)
         .map(|k| [3 * k, 3 * k + 1, 3 * k + 2])
         .collect();
     let mut vertices = soup;
-    // remove_infinite_values -> update_vertices(mask): kept vertices renumbered in order,
-    // a dropped one's index mapped to 0 (inverse is zeros where the mask is false)
+    // the kept vertices renumbered in order, a dropped one's index mapped to 0 (`inverse`
+    // stays 0 where a vertex is dropped)
     if vertices.iter().any(|v| !v.iter().all(|x| x.is_finite())) {
         let mut inverse = vec![0u32; vertices.len()];
         let mut kept = Vec::with_capacity(vertices.len());
@@ -567,10 +566,10 @@ fn process(soup: Vec<[f64; 3]>) -> Mesh {
     merge(vertices, faces)
 }
 
-/// trimesh's `merge_vertices` (see the module docs).
+/// Merges the vertices the faces use (step 4 of the module docs).
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "a mesh's face, vertex and node indices fit u32 below V.4's size cap (4 G faces is 200 GB of STL); a vertex's weld key saturates for an absurd coordinate, which then only welds with its like"
+    reason = "a mesh's face, vertex and node indices fit u32 below the reader's size cap (1.0.0; 4 G faces is 200 GB of STL); a vertex's weld key saturates for an absurd coordinate, which then only welds with its like"
 )]
 fn merge(vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>) -> Mesh {
     if vertices.is_empty() {
@@ -583,7 +582,7 @@ fn merge(vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>) -> Mesh {
         }
     }
     let scale = 10f64.powi(MERGE_DIGITS);
-    // (vertices * 10**digits).round().astype(int64): round half to even, as np.round
+    // each coordinate times 10^MERGE_DIGITS, rounded half to even, as an integer
     let key = |v: &[f64; 3]| v.map(|x| (x * scale).round_ties_even() as i64);
     let mut first: HashMap<[i64; 3], u32> = HashMap::with_capacity(vertices.len());
     let mut inverse = vec![0u32; vertices.len()];
@@ -601,7 +600,7 @@ fn merge(vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>) -> Mesh {
         inverse[i] = j;
     }
     if kept.is_empty() {
-        // update_vertices with an empty mask returns early: nothing changes
+        // no vertex is used: the mesh is left as it is, as the first engine left it
         return Mesh { vertices, faces };
     }
     let faces = faces
@@ -624,7 +623,7 @@ mod tests {
         reason = "a value read back or computed by the same arithmetic must equal its expectation to the bit"
     )]
     fn binary_or_ascii_by_length() {
-        // a "solid" header on a binary file of the right length is still binary (trimesh's test)
+        // a "solid" header on a binary file of the right length is still binary
         let mut b = b"solid looks like ascii".to_vec();
         b.resize(80, b' ');
         b.extend(1u32.to_le_bytes());
@@ -671,7 +670,7 @@ mod tests {
         e.message
     }
 
-    /// Rung V.3: what trimesh reads as an empty or spiked mesh, refused by
+    /// 1.0.0: what `read_stl` reads as an empty or spiked mesh, refused by
     /// what is wrong; every mesh the plain reader makes of a good file the
     /// valid one makes the same.
     #[test]
@@ -683,7 +682,7 @@ mod tests {
                       vertex 0 1 0\nendloop\nendfacet\nendsolid t\n";
         assert_eq!(valid(ascii, MAX_FACES).unwrap(), read_stl(ascii).unwrap());
         let mut rows = Vec::new();
-        // text that is not an STL (V.2 found it read as an empty mesh)
+        // text that is not an STL (1.0.0 found it read as an empty mesh)
         rows.push(refused(
             b"this is not a mesh\n",
             MAX_FACES,

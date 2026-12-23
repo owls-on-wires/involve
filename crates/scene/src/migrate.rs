@@ -1,5 +1,5 @@
-//! The scene format's version 19 (rung AN.5, 2.0.0's item 2) and the
-//! migration of every earlier version to it.
+//! The scene format's version 19 (2.0.0) and the migration of every
+//! earlier version to it.
 //!
 //! Version 19 is one format with no modes and no history: no `solver.mode`
 //! and none of the particle solver's fields (the top-level `cables`, a
@@ -7,7 +7,7 @@
 //! step's own); the elements the `tendons` section held stand at the top
 //! level, named for what they are ([`ELEMENTS`]: `cords`, `joints`, ...);
 //! the scenario's `loads`, `stops` and `contacts` stand beside them
-//! ([`RISEN`], decision 12); `scenario` keeps the run's world
+//! ([`RISEN`]); `scenario` keeps the run's world
 //! ([`SCENARIO_FIELDS`]); and `solver` holds what `tendons.settings` held.
 //! [`TOP`] is the top level in the order written.
 //!
@@ -19,14 +19,15 @@
 //! the tests hold it so over every scene of the repository.
 //!
 //! The written form ([`Scene::to_json`]) is `written` of the old written
-//! form: a dataclass section's field (a body's, a drive's, the scenario's)
-//! is written when it is not null and not an empty list, in the old table's
-//! order, so a body keeps its `kind`, `material`, `position` and
-//! `quaternion` as the old writer wrote them; every element of the old
-//! `tendons` section and of `loads`, `stops` and `contacts` is written as it
-//! was read (the old writer kept them so too); a section with no element,
-//! a `false` `design_check` and an empty `acknowledged` are left out.  One
-//! version is written, [`FORMAT_VERSION`], whatever the scene holds.
+//! form: a field of a section the old reader read by its table (a body's, a
+//! drive's, the scenario's) is written when it is not null and not an empty
+//! list, in the old table's order, so a body keeps its `kind`, `material`,
+//! `position` and `quaternion` as the old writer wrote them; every element
+//! of the old `tendons` section and of `loads`, `stops` and `contacts` is
+//! written as it was read (the old writer kept them so too); a section with
+//! no element, a `false` `design_check` and an empty `acknowledged` are left
+//! out.  One version is written, [`FORMAT_VERSION`], whatever the scene
+//! holds.
 
 use std::path::PathBuf;
 
@@ -39,8 +40,7 @@ use crate::model::{Kind, Scene};
 use crate::read::unlisted;
 
 /// The version this release writes, the next integer after the last of
-/// [`READ_VERSIONS`] (decision 10: the pages call the format 2.0, its field
-/// says 19).
+/// [`READ_VERSIONS`] (the pages call the format 2.0, its field says 19).
 pub const FORMAT_VERSION: i64 = STRICT_SCENE_VERSION + 1;
 
 /// Every version read: [`READ_VERSIONS`] by the old reader, then
@@ -69,11 +69,11 @@ pub const ELEMENTS: [(&str, &str); 8] = [
     ("forces", "forces"),
 ];
 
-/// The scenario's lists that stand at version 19's top level (decision 12),
-/// each under its own name.
+/// The scenario's lists that stand at version 19's top level, beside the
+/// other elements, each under its own name.
 pub const RISEN: [&str; 3] = ["loads", "stops", "contacts"];
 
-/// The scenario's fields at version 19: the run's world (decision 12).
+/// The scenario's fields at version 19: the run's world.
 pub const SCENARIO_FIELDS: [&str; 5] = ["gravity", "duration", "output_rate", "expect", "taut"];
 
 /// A body's fields that only the particle solver read, dropped by the
@@ -121,7 +121,7 @@ pub const TOP: [&str; 21] = [
 ];
 
 /// The top-level keys a reader of versions 1 to 18 read; any other was
-/// dropped as it read (Python's `d.get`).
+/// dropped as it read, unrefused.
 const OLD_TOP: [&str; 12] = [
     "involve_scene",
     "friction",
@@ -221,7 +221,7 @@ pub(crate) fn read_current(d: &Json, path: Option<PathBuf>) -> Result<Scene, Sce
     Ok(s)
 }
 
-/// The input commands' gate (rung AN.6, decision 9): a document that says
+/// The input commands' gate (2.0.0): a document that says
 /// one of versions 1 to 18 is refused at `involve_scene`, naming every one
 /// of them, with the one remedy, `involve migrate FILE` (`file` as the
 /// command was given it).  A version neither reader takes is left to the
@@ -524,8 +524,8 @@ fn kept(v: &Json) -> bool {
     !matches!(v, Json::Null) && !matches!(v, Json::Array(a) if a.is_empty())
 }
 
-/// A dataclass item in its table's order, its unwritten fields and `drop`
-/// left out.
+/// An item read by a table (a body, a drive, the scenario) in its table's
+/// order, its unwritten fields and `drop` left out.
 fn item(v: &Json, table: &[Field], drop: &[&str]) -> Json {
     let Json::Object(kv) = v else {
         return v.clone();
@@ -699,7 +699,7 @@ impl Migration {
     }
 }
 
-/// `docs/migrating.md` (rung AN.7): where each field of versions 1 to 18
+/// `docs/migrating.md` (2.0.0): where each field of versions 1 to 18
 /// went, written from this module's own tables ([`ELEMENTS`], [`RISEN`],
 /// [`SCENARIO_FIELDS`], [`PARTICLE_BODY_FIELDS`], [`STEP_FIELDS`], the old
 /// reader's `solver` table and version 19's [`solver_fields`]) and the
@@ -858,8 +858,8 @@ fn node_bodies(c: &Json) -> Vec<&str> {
 /// The names of the bodies of `s` fixed to the world: kind `fixed` with no
 /// `parent`, or with a parent itself fixed to the world.  A fixed body a
 /// moving parent carries moves with it (and weighs on it), so a cord to it
-/// pulls something (rung AN.5, attempt 2: attempt 1 counted it fixed, and
-/// dropped a cord that lifted a load, and the load with it).
+/// pulls something (2.0.0: counting it fixed dropped a cord that lifted a
+/// load, and the load with it).
 pub(crate) fn on_the_world(s: &Scene) -> Vec<&str> {
     let mut on: Vec<&str> = Vec::new();
     // a chain of n bodies settles in n rounds; a cycle (refused by the reader) never joins
@@ -979,7 +979,7 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
     record(raw, &mut m, &on_the_world(&old));
     let mut skip = stays(n, &old);
     let mut doc = written(n, &skip);
-    // a stay is kept where dropping it leaves bodies alone (rung AN.7: the reader takes such a
+    // a stay is kept where dropping it leaves bodies alone (2.0.0: the reader takes such a
     // scene and the input commands refuse it, `Scene::runnable`)
     if skip != Skip::default() && read_current(&doc, None).and_then(|s| s.runnable()).is_err() {
         for &i in &skip.cords {
@@ -1026,7 +1026,7 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
     }
     // the version-19 text must read: a scene of the particle solver with nothing the one mode
     // runs (bodies alone, as version 2 could be) is refused here, not written unreadable
-    // (rung AN.7: and the input commands must run it, `Scene::runnable`)
+    // (2.0.0: and the input commands must run it, `Scene::runnable`)
     if let Err(e) = read_current(&doc, None).and_then(|s| s.runnable()) {
         return Err(SceneError {
             found: format!(
@@ -1044,10 +1044,10 @@ pub fn migrate(raw: &Json) -> Result<Migration, SceneError> {
 /// density with no mass, on a body not fixed to the world (a moving one,
 /// or a fixed one a parent carries).  The run said "give the body its
 /// mass"; dropping the density as the particle solver's would make a scene
-/// that did not run into one that runs the part weighing nothing (rung
-/// AN.5, attempt 2, its verifier's question 2), so the migration refuses
-/// it with the run's field and remedy.  On a body fixed to the world the
-/// run read the density as nothing, and [`record`] says so.
+/// that did not run into one that runs the part weighing nothing (found in
+/// 2.0.0), so the migration refuses it with the run's field and remedy.
+/// On a body fixed to the world the run read the density as nothing, and
+/// [`record`] says so.
 fn massless(s: &Scene) -> Result<(), SceneError> {
     let world = on_the_world(s);
     for (i, b) in s.bodies.iter().enumerate() {
@@ -1221,8 +1221,8 @@ fn record_solver(d: &Json, tendons: Option<&Json>, m: &mut Migration) {
                 } else {
                     // the default is the step's own (`involve_tendon`'s, the step's from the
                     // output rate), which this crate does not compute, so the words do not
-                    // say whether the value equalled it (AN.5 attempt 1's verifier's note 6:
-                    // "differed ... (not given: the default)" said it differed when it may not)
+                    // say whether the value equalled it (2.0.0's first words, "differed ...
+                    // (not given: the default)", said it differed when it may not have)
                     m.differed.push(Note::new(
                         p,
                         format!(
@@ -1272,10 +1272,11 @@ mod tests {
         }
     }
 
-    /// Rung AN.6: the viewer answers a version-19 scene from its old written
-    /// form (`Scene::legacy_doc`, ground rule 4), so that form must be the
-    /// same scene: read back by the old reader and written by Involve's
-    /// writer, every repository scene of version 19 is its own text.
+    /// 2.0.0: the viewer answers a version-19 scene from its old written
+    /// form (`Scene::legacy_doc`, so its answers stay as they were), so that
+    /// form must be the same scene: read back by the old reader and written
+    /// by Involve's writer, every repository scene of version 19 is its own
+    /// text.
     #[test]
     fn a_version_19_scenes_old_form_is_the_same_scene() {
         let mut files = Vec::new();

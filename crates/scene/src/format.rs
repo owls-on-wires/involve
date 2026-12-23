@@ -1,9 +1,9 @@
-//! The scene format's reference (rung V.9): every field a scene file may
+//! The scene format's reference (1.0.0): every field a scene file may
 //! hold, its type, whether it is required or what it defaults to, the
 //! bound Involve's input rules hold it to, and what it means - and
 //! [`reference()`], which writes `docs/scene-format.md` from them.
 //!
-//! The table is keyed by the paths of the format's version 19 (rung AN.7):
+//! The table is keyed by the paths of the format's version 19 (2.0.0):
 //! the element lists at the top level (`cords[]`, `joints[]`, ...), the
 //! step's settings in `solver`, no particle solver's field.  The reader of
 //! version 19 reads through the reader of versions 1 to 18
@@ -49,12 +49,11 @@ pub enum Need {
     Table,
     /// Required in the case named, else absent (null).
     When(&'static str),
-    /// Required on the node type named and refused on every other (rung
-    /// K.2: a runner's `guide`): written "none; required on a runner", the
-    /// field being absent from every node but that type's.  A body's
-    /// `shape` sides take it too (rung AH.8, its attempt 1's verifier's note
-    /// 5): a box's `size` is refused on a cylinder even as null, so its row
-    /// says "required on a box", not "else null".
+    /// Required on the node type named and refused on every other (1.10.0: a
+    /// runner's `guide`): written "none; required on a runner", the field being
+    /// absent from every node but that type's.  A body's `shape` sides take it
+    /// too (1.23.0): a box's `size` is refused on a cylinder even as null, so
+    /// its row says "required on a box", not "else null".
     OnKind(&'static str),
 }
 
@@ -462,7 +461,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The drives (below).",
     ),
-    // the elements' lists (rung AN.7: through version 18 the `tendons` section's)
+    // the elements' lists (2.0.0: through version 18 the `tendons` section's)
     f(
         "cords",
         "list of objects",
@@ -534,7 +533,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "Joint stops (below).",
     ),
-    // rung Y.2 (1.15.0): written only when given (WRITTEN_WHEN_SET)
+    // 1.15.0: written only when given (WRITTEN_WHEN_SET)
     f(
         "contacts",
         "list of objects",
@@ -597,7 +596,7 @@ pub const FIELDS: &[Field] = &[
     f(
         "bodies[].kind",
         // every name in `model::KINDS`, in its order: held to it by
-        // `the_kind_row_lists_every_kind` (AC.2 attempt 3, the verifier's defect 2)
+        // `the_kind_row_lists_every_kind` (1.19.0: the row once listed six of nine)
         "\"fixed\", \"free\", \"slide\", \"hinge\", \"driven\", \"screw\", \"ball\", \
          \"cylindrical\" or \"universal\"",
         T,
@@ -668,7 +667,7 @@ pub const FIELDS: &[Field] = &[
          joint's, world frame (at the scene's pose: with a `parent` it moves with the parent).  \
          Required for those kinds; refused on a `ball` and a `universal`.",
     ),
-    // a screw's thread (rung X.2, 1.14.0): written only when given (WRITTEN_WHEN_SET), required
+    // a screw's thread (1.14.0): written only when given (WRITTEN_WHEN_SET), required
     // on a screw and refused on any other kind; the pitch's form is the reader's, its size
     // SCREW_PITCH
     f(
@@ -689,7 +688,7 @@ pub const FIELDS: &[Field] = &[
          hand's rule) advances along +`axis`, a `left`-hand one along -`axis`.  Required on a \
          screw, refused on any other kind.  Written only when given.",
     ),
-    // a joint of more than one coordinate's fields (rung AC.2, 1.19.0): written only when given
+    // a joint of more than one coordinate's fields (1.19.0): written only when given
     // (WRITTEN_WHEN_SET), required on their kinds and refused on any other; their sizes LENGTH
     // and DIRECTION, the two axes across each other within AXES_PARALLEL's bound (a rule)
     f(
@@ -1096,7 +1095,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "What kind of drive (the section's text).",
     ),
-    // rung AC.2 (1.19.0): written only when given (WRITTEN_WHEN_SET)
+    // 1.19.0: written only when given (WRITTEN_WHEN_SET)
     f(
         "drives[].on",
         "\"turn\", \"travel\", \"a\", \"b\" or null",
@@ -1279,7 +1278,7 @@ pub const FIELDS: &[Field] = &[
          says \"colour cables by: scene\", and a scene alone by this; left out, the \
          route's grey.",
     ),
-    // rung AH.3 (1.23.0, ruling Q6 (a)): every cord's drawn width
+    // 1.23.0: every cord's drawn width, open or closed (a flat strap or a tape reads as one)
     f(
         "cords[].width",
         "number (m)",
@@ -1289,7 +1288,7 @@ pub const FIELDS: &[Field] = &[
          left out, it is drawn round at its `diameter`.  No solver, \
          check or output reads it (since 1.23.0).",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "cords[].draw",
         "boolean",
@@ -1299,7 +1298,7 @@ pub const FIELDS: &[Field] = &[
          out, the viewer's default for a cord, drawn.  The View's symbols switch for the kind \
          overrides it for a session.  No solver, check or output reads it (since 2.0.0).",
     ),
-    // a belt (rung AB.2, 1.18.0): the route closed on itself
+    // a belt (1.18.0): the route closed on itself
     f(
         "cords[].closed",
         "boolean",
@@ -1318,8 +1317,8 @@ pub const FIELDS: &[Field] = &[
     // cords[].nodes[]
     f(
         "cords[].nodes[].type",
-        // rung K.2, attempt 3: from the reader's list, not a literal (the
-        // row kept four types after the reader took `runner`)
+        // from the reader's list, not a literal (1.10.0: a literal row kept four types
+        // after the reader took `runner`)
         crate::tendons::NODE_TYPES_IN_WORDS,
         R,
         &[],
@@ -1387,7 +1386,7 @@ pub const FIELDS: &[Field] = &[
         &["RADIUS"],
         "wrap, drum: the cord's centre radius, > 0.",
     ),
-    // a toothed pulley (rung AB.2, 1.18.0, ruling 3 (a))
+    // a toothed pulley (1.18.0), allowed on any wrap, of an open cord or a closed one
     f(
         "cords[].nodes[].teeth",
         "boolean",
@@ -1396,7 +1395,7 @@ pub const FIELDS: &[Field] = &[
         "wrap: a toothed pulley (a timing belt's), on which the cord does not slip; refused \
          on any other node.",
     ),
-    // rung AH.3 (1.23.0): how a sheave or a barrel is drawn
+    // 1.23.0: how a sheave or a barrel is drawn
     f(
         "cords[].nodes[].width",
         "number (m)",
@@ -1424,7 +1423,7 @@ pub const FIELDS: &[Field] = &[
          digits; refused on any other node (since 1.23.0).  No solver, check or output reads \
          it.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "cords[].nodes[].draw",
         "boolean",
@@ -1647,7 +1646,7 @@ pub const FIELDS: &[Field] = &[
          caps >= 0): the duty's size is at most the cap at the joint's angle, min(|duty|, cap) \
          with the duty's sign, not the duty times the cap (GitHub #44).",
     ),
-    // a joint's pin (rung AA.2, 1.17.0): the reader checks the form (a radius > 0, a hinge's
+    // a joint's pin (1.17.0): the reader checks the form (a radius > 0, a hinge's
     // `pin_radius`, a hinge's or a slide's `pin`, the two radii one); the sizes are rule 3's
     f(
         "joints[].pin_radius",
@@ -1667,7 +1666,7 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The joint's pin (below).",
     ),
-    // a ball's damping on its turn (rung AC.4, 1.19.0, the owner's ruling 1 of 2026-12-07)
+    // a ball's damping on its turn (1.19.0: how a conical pendulum gives its damping)
     f(
         "joints[].damping",
         "number (N m s/rad)",
@@ -1677,7 +1676,7 @@ pub const FIELDS: &[Field] = &[
          its relative angular velocity w (MuJoCo's joint `damping` on a ball).  Refused on a \
          body that is not a ball (a hinge's or a slide's damper is a joint spring's).",
     ),
-    // rung AH.3 (1.23.0, ruling Q7 (a)): a screw's thread's drawn diameter
+    // 1.23.0: a screw's thread's drawn diameter, in its thread's entry beside `radius`
     f(
         "joints[].diameter",
         "number (m)",
@@ -1687,7 +1686,7 @@ pub const FIELDS: &[Field] = &[
          whose body is not a screw.  No solver or output reads it (since 1.23.0); the design \
          check reads it only to warn at or under 2 x `radius` (`screw N: diameter`).",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "joints[].draw",
         "boolean",
@@ -1727,9 +1726,9 @@ pub const FIELDS: &[Field] = &[
         &["SAFETY_FACTOR"],
         "`break_load` / `safety_factor` is the pin's limit; >= 1.",
     ),
-    // springs[] (rung E.2, 1.6.0; its bounds and travel rung E.3's).  The points and
+    // springs[] (1.6.0, with their bounds and travel).  The points and
     // lengths take LENGTH and the preload FORCE; the stiffness STIFFNESS and the damping
-    // SPRING_DAMPING (rung E.5, closing E.3's limit that they had no bound of their own)
+    // SPRING_DAMPING (1.6.0: at first they had no bound of their own)
     f(
         "springs[].name",
         "string",
@@ -1738,7 +1737,7 @@ pub const FIELDS: &[Field] = &[
         "Its name, unique among the springs (tendon.npz's `meta.springs`, its events and the \
          viewer name it).",
     ),
-    // a joint spring (rung X.2, 1.14.0) gives `joint` in place of the points
+    // a joint spring (1.14.0) gives `joint` in place of the points
     f(
         "springs[].joint",
         "string",
@@ -1847,10 +1846,9 @@ pub const FIELDS: &[Field] = &[
          (`min_length` and `max_length` are refused on a joint \
          spring).  Judged, not enforced; refused without `joint`.",
     ),
-    // a spring's sizes and colour (rung F.3, 1.7.0): two of them judged by the design check,
-    // read by no solver (the stiffness stays `stiffness`) and no output.  Rung F.7 draws the
-    // sizes and says so here; no sentence yet says the viewer draws the colour: F.9 adds it
-    // when it does (the owner's ruling on F.3's attempt 3, defect 1)
+    // a spring's sizes and colour (1.7.0): two of them judged by the design check,
+    // read by no solver (the stiffness stays `stiffness`) and no output; a row says the
+    // viewer draws a field only once the viewer does
     f(
         "springs[].diameter",
         "number (m)",
@@ -1890,7 +1888,7 @@ pub const FIELDS: &[Field] = &[
          viewer draws the coil in it as given, and in its own magenta when it is left \
          out.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "springs[].draw",
         "boolean",
@@ -1901,11 +1899,11 @@ pub const FIELDS: &[Field] = &[
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
          output reads it (since 2.0.0).",
     ),
-    // rung AN.9 (2.0.0's item 4): the real spring, its form and the sizes only a form reads;
-    // the reader refuses each size on a form that does not draw it, the validator bounds it
+    // 2.0.0: the real spring, its form and the sizes only a form reads; the reader refuses each
+    // size on a form that does not draw it, the validator bounds it
     f(
         "springs[].form",
-        // its four choices, so the schema writes them as an `enum` (AN.9's verifier's note 2):
+        // its four choices, so the schema writes them as an `enum`:
         // `tendons::SPRING_FORMS`' words, held to it by `the_form_row_lists_every_form`
         "\"helical\", \"spiral\", \"leaf\" or \"strut\"",
         D("null (a helical coil; a damper on a joint spring of stiffness 0)"),
@@ -1950,9 +1948,9 @@ pub const FIELDS: &[Field] = &[
          viewer draws the rod this thick out of its barrel.  Refused on any other form.  No \
          solver reads it.",
     ),
-    // couplings[] (rung U.2, 1.12.0): the reader checks the form (a ratio not 0, a
+    // couplings[] (1.12.0): the reader checks the form (a ratio not 0, a
     // radius > 0, an efficiency in (0, 1]); the sizes are rule 3's, RATIO on the ratio's size
-    // (its sign is the mesh's), PITCH_RADIUS and BACKLASH (attempt 2, the verifier's finding)
+    // (its sign is the mesh's), PITCH_RADIUS and BACKLASH (at first the numbers had no bound)
     f(
         "couplings[].name",
         "string",
@@ -2024,7 +2022,7 @@ pub const FIELDS: &[Field] = &[
         "Its dead band, >= 0, in `body_b`'s units (rad on a hinge, m on a slide), centred \
          where the coupling is laid: within it the coupling holds nothing.",
     ),
-    // rung AH.3 (1.23.0): how its gears are drawn
+    // 1.23.0: how its gears are drawn
     f(
         "couplings[].face_width",
         "number (m)",
@@ -2063,7 +2061,7 @@ pub const FIELDS: &[Field] = &[
         "The colour its gears are drawn in: a `#` and six hexadecimal digits (since 1.23.0).  No \
          solver, check or output reads it.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "couplings[].draw",
         "boolean",
@@ -2074,7 +2072,7 @@ pub const FIELDS: &[Field] = &[
          (the part shows the gear).  The View's symbols switch for the kind overrides it for a \
          session.  No solver, check or output reads it (since 2.0.0).",
     ),
-    // rung AN.10 (2.0.0's item 4): what it is drawn as, where, and a rack's or a worm's length
+    // 2.0.0: what it is drawn as, where, and a rack's or a worm's length
     f(
         "couplings[].kind",
         "\"gear\", \"rack\", \"worm\", \"bevel\" or \"belt\"",
@@ -2116,7 +2114,7 @@ pub const FIELDS: &[Field] = &[
         "A rack's drawn pitch line, centred on its pinion, or a worm's drawn cylinder; refused \
          on any other kind.  No solver, check or output reads it (since 2.0.0).",
     ),
-    // pins[] and slots[] (rung W.2, 1.13.0): the reader checks the form (the
+    // pins[] and slots[] (1.13.0): the reader checks the form (the
     // bodies of the scene and two, a direction not zero, a name once); the validator each body's
     // chain, the points meeting at the pose (PIN_GAP) and the count (PINS), after the ranges
     f(
@@ -2163,7 +2161,7 @@ pub const FIELDS: &[Field] = &[
         "The axis the two bodies turn about at the pin, in `body_a`'s frame, not zero: the \
          points are one in the plane normal to it.",
     ),
-    // rung AH.3 (1.23.0)
+    // 1.23.0
     f(
         "pins[].diameter",
         "number (m)",
@@ -2173,7 +2171,7 @@ pub const FIELDS: &[Field] = &[
          check reads it only to warn where it is not twice the `pin`'s `radius` of the joint the \
          pin is the pin of (`pin N: diameter`).",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "pins[].draw",
         "boolean",
@@ -2235,7 +2233,7 @@ pub const FIELDS: &[Field] = &[
         "The axis the loop turns about, in `body_b`'s frame, not zero: the point is held to \
          the line in the direction normal to both.",
     ),
-    // rung AH.3 (1.23.0)
+    // 1.23.0
     f(
         "slots[].diameter",
         "number (m)",
@@ -2243,7 +2241,7 @@ pub const FIELDS: &[Field] = &[
         &["DISPLAY_LENGTH"],
         "The riding pin's drawn diameter.  No solver, check or output reads it (since 1.23.0).",
     ),
-    // rung AN.10 (2.0.0's item 4)
+    // 2.0.0
     f(
         "slots[].length",
         "number (m)",
@@ -2252,7 +2250,7 @@ pub const FIELDS: &[Field] = &[
         "The slot's drawn line, centred on the riding point's place at the lay.  No solver, \
          check or output reads it (since 2.0.0).",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "slots[].draw",
         "boolean",
@@ -2262,7 +2260,7 @@ pub const FIELDS: &[Field] = &[
          drawn.  The View's symbols switch for the kind overrides it for a session.  No solver, \
          check or output reads it (since 2.0.0).",
     ),
-    // laws[] (rung Z.2, 1.16.0): the reader checks the form (the bodies' coordinates,
+    // laws[] (1.16.0): the reader checks the form (the bodies' coordinates,
     // the table's rows increasing, a period the span and closing, the words, a mu beside a
     // point); the sizes are rule 3's (LAW_ROWS, each row's numbers by its joint's unit, MU)
     f(
@@ -2337,7 +2335,7 @@ pub const FIELDS: &[Field] = &[
         &["MU"],
         "The friction coefficient at `point`; refused without a `point`.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "laws[].draw",
         "boolean",
@@ -2349,7 +2347,7 @@ pub const FIELDS: &[Field] = &[
          The View's symbols switch for the kind overrides it for a session.  No solver, check or \
          output reads it (since 2.0.0).",
     ),
-    // rung AN.10 (2.0.0's item 4)
+    // 2.0.0
     f(
         "laws[].size",
         "number (m)",
@@ -2358,11 +2356,12 @@ pub const FIELDS: &[Field] = &[
         "The diameter of its follower's point's drawn mark.  No solver, check or output reads \
          it (since 2.0.0).",
     ),
-    // forces[] (rung AD.2, 1.20.0): the reader checks the form (the kind, a field of
+    // forces[] (1.20.0): the reader checks the form (the kind, a field of
     // another kind, a magnet's F0 or table, F0 and g0 > 0, a damper's damping > 0, a bumper's
     // stiffness > 0, damping >= 0, preload >= 0, rest_length > 0, not both); the sizes are rule
     // 3's (MAGNET_FORCE, MAGNET_GAP, FORCE_TABLE_ROWS, LENGTH, STIFFNESS, SPRING_DAMPING, FORCE),
-    // and the table's order is the validator's after its bounds (AD.2's decision rule 2)
+    // and the table's order is the validator's after its bounds, so a value out of bounds is
+    // named by its bound
     f(
         "forces[].name",
         "string",
@@ -2459,7 +2458,7 @@ pub const FIELDS: &[Field] = &[
         "A bumper's push at the lay, >= 0: its free length is the lay's length plus preload \
          / k.  Not with `rest_length`.",
     ),
-    // rung AH.3 (1.23.0): how its glyph is drawn
+    // 1.23.0: how its glyph is drawn
     f(
         "forces[].size",
         "number (m)",
@@ -2468,7 +2467,7 @@ pub const FIELDS: &[Field] = &[
         "The size across its line of the glyph the viewer draws: a magnet's faces, a damper's or \
          a bumper's barrel.  No solver, check or output reads it (since 1.23.0).",
     ),
-    // rung AN.10 (2.0.0's item 4)
+    // 2.0.0
     f(
         "forces[].length",
         "number (m)",
@@ -2485,7 +2484,7 @@ pub const FIELDS: &[Field] = &[
         "The colour its glyph is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "forces[].draw",
         "boolean",
@@ -2512,7 +2511,7 @@ pub const FIELDS: &[Field] = &[
         &["TABLE_TIME", "FORCE"],
         "The force (N, world frame) at time t (s), linear between rows.",
     ),
-    // rung AN.11 (2.0.0's item 4): how a load is drawn
+    // 2.0.0: how a load is drawn
     f(
         "loads[].color",
         "string \"#rrggbb\"",
@@ -2549,8 +2548,8 @@ pub const FIELDS: &[Field] = &[
         &[],
         "The name of a `face` guide on `body_b`: the joint stops where the two faces meet.",
     ),
-    // contacts[] (rung Y.2, 1.15.0)
-    // rung AH.3 (1.23.0): how a stop is drawn
+    // contacts[] (1.15.0)
+    // 1.23.0: how a stop is drawn
     f(
         "stops[].depth",
         "number (m)",
@@ -2567,7 +2566,7 @@ pub const FIELDS: &[Field] = &[
         "The colour its block is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "stops[].draw",
         "boolean",
@@ -2625,7 +2624,7 @@ pub const FIELDS: &[Field] = &[
         &["MU"],
         "The friction coefficient between the two patches.",
     ),
-    // rung AH.3 (1.23.0): how its mark is drawn (its size stays its force's)
+    // 1.23.0: how its mark is drawn (its size stays its force's)
     f(
         "contacts[].color",
         "string \"#rrggbb\"",
@@ -2634,7 +2633,7 @@ pub const FIELDS: &[Field] = &[
         "The colour its mark is drawn in: a `#` and six hexadecimal digits (since 1.23.0).  \
          No solver, check or output reads it.",
     ),
-    // rung AN.10 (2.0.0's item 4)
+    // 2.0.0
     f(
         "contacts[].size",
         "number (m)",
@@ -2643,7 +2642,7 @@ pub const FIELDS: &[Field] = &[
         "The diameter of its drawn mark at its largest force (its area in proportion to the \
          force).  No solver, check or output reads it (since 2.0.0).",
     ),
-    // rung AN.8 (2.0.0's item 4): whether the viewer draws it
+    // 2.0.0: whether the viewer draws it
     f(
         "contacts[].draw",
         "boolean",
@@ -2733,7 +2732,7 @@ pub const FIELDS: &[Field] = &[
         &["TIME"],
         "Check the spans at most this often.",
     ),
-    // rung AI.3 (1.24.0, item 4): the rigid verdict
+    // 1.24.0: the rigid verdict
     f(
         "solver.strict",
         "boolean",
@@ -2774,14 +2773,14 @@ pub fn name_of(path: &str) -> &str {
     path.rfind('.').map_or(path, |i| &path[i + 1..])
 }
 
-/// The display fields (rung AN.14, 2.0.0's item 6): the fields the viewer
-/// draws from and no solver reads, each a path of [`FIELDS`].  The page's
-/// section "What the viewer draws" lists them with the sentences of their
-/// own words that say what is drawn ([`drawn`]), so what a field draws is
-/// written once, in its [`Field::doc`] (the schema's `description` starts
-/// with the same words).  A test holds the list: every path a field, each
-/// field's words saying what is drawn, and every field whose words say no
-/// solver reads it here or in [`NOT_DRAWN`].
+/// The display fields (2.0.0): the fields the viewer draws from and no solver
+/// reads, each a path of [`FIELDS`].  The page's section "What the viewer
+/// draws" lists them with the sentences of their own words that say what is
+/// drawn ([`drawn`]), so what a field draws is written once, in its
+/// [`Field::doc`] (the schema's `description` starts with the same words).  A
+/// test holds the list: every path a field, each field's words saying what is
+/// drawn, and every field whose words say no solver reads it here or in
+/// [`NOT_DRAWN`].
 pub const DISPLAY: &[&str] = &[
     "bodies[].color",
     "bodies[].shape",
@@ -2834,14 +2833,14 @@ pub const DISPLAY: &[&str] = &[
 ];
 
 /// The fields whose words say no solver reads them that are not display
-/// fields (rung AN.14), each with why: what reads them is the design check.
+/// fields (2.0.0), each with why: what reads them is the design check.
 pub const NOT_DRAWN: &[(&str, &str)] = &[(
     "cords[].min_bend_radius",
     "the design check's bound on a guide's bend, not drawn",
 )];
 
 /// The sentences of `field`'s words that say what the viewer draws from it
-/// (rung AN.14): each sentence (the words end one with a full stop and two
+/// (2.0.0): each sentence (the words end one with a full stop and two
 /// spaces) that names the viewer or a drawing, in order.  Empty for a field
 /// whose words say neither.
 #[must_use]
@@ -2892,7 +2891,7 @@ pub fn need_text(field: &Field) -> String {
 }
 
 /// Whether a field of the format or a rule between fields names the limit
-/// `name` (rung AN.7: [`LIMITS`] also holds the particle solver's, which the
+/// `name` (2.0.0: [`LIMITS`] also holds the particle solver's, which the
 /// reader of versions 1 to 18 still holds an old scene to and `involve
 /// limits` keeps printing, a key once printed never dropped; this page and
 /// the schema name only version 19's).
@@ -2914,21 +2913,20 @@ fn cell(text: &str) -> String {
 }
 
 /// The token a text of [`SECTIONS`] or [`FIELDS`] writes where it states the
-/// angle from x within which an axis takes y as its default `ref`: the rule
-/// is a share of the axis (`involve_geom::consts::REF_FALLBACK_X`, 0.9), a
-/// crate this one does not depend on, so [`reference()`] is given the angle
-/// it makes (`ref_fallback_deg()`, `acos(0.9)` in degrees) and prints it to
-/// one decimal in its place (rung P.3, 1.3.1's item 7: these texts
-/// said 26, the model page 25.8).
+/// angle from x within which an axis takes y as its default `ref`: the rule is
+/// a share of the axis (`involve_geom::consts::REF_FALLBACK_X`, 0.9), a crate
+/// this one does not depend on, so [`reference()`] is given the angle it makes
+/// (`ref_fallback_deg()`, `acos(0.9)` in degrees) and prints it to one decimal
+/// in its place (1.3.1: these texts said 26, the model page 25.8).
 pub const REF_FALLBACK_DEG: &str = "{REF_FALLBACK_DEG}";
 
-/// The placeholder a row writes for the format's version (rung AN.7):
+/// The placeholder a row writes for the format's version (2.0.0):
 /// [`reference()`] and the schema put [`crate::FORMAT_VERSION`] in its place,
 /// so the rows never state the number themselves.
 pub const FORMAT_VERSION: &str = "{FORMAT_VERSION}";
 
 /// The placeholder a row writes for the last earlier version, the last
-/// the input commands refuse naming `involve migrate` (rung AN.7), put in its
+/// the input commands refuse naming `involve migrate` (2.0.0), put in its
 /// place as [`FORMAT_VERSION`] is.
 pub const LAST_OLD_VERSION: &str = "{LAST_OLD_VERSION}";
 
@@ -2975,7 +2973,7 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         crate::FORMAT_VERSION,
         crate::FORMAT_VERSION - 1,
     );
-    // the example refusal, made as the reader makes it (rung AK.9: its
+    // the example refusal, made as the reader makes it (1.25.0: its
     // adjustment is the bound's own, so the page cannot drift from it)
     let mass = crate::error::Path::root()
         .key("bodies")
@@ -3039,8 +3037,8 @@ pub fn reference(ref_fallback_deg: f64) -> String {
         }
         let _ = writeln!(o);
     }
-    // rung AN.14 (2.0.0's item 6): the display fields gathered, each with the sentences of its
-    // own row that say what is drawn, so the fact stays in the row's words (DISPLAY, drawn)
+    // 2.0.0: the display fields gathered, each with the sentences of its own row that say what
+    // is drawn, so the fact stays in the row's words (DISPLAY, drawn)
     let _ = writeln!(
         o,
         "## What the viewer draws\n\nThe display fields: what the viewer draws from each, in \
@@ -3140,7 +3138,7 @@ fn edits(from: &str, to: &str) -> usize {
 /// Whether `key` is `field`'s words in another order, written with any of
 /// `_`, `-`, a space or a change of case between them (`check_design`,
 /// `Check-Design` for `design_check`): two words swapped are many edits
-/// apart, and the stranger's walk 3 (rung M.6, finding 8) wrote one.
+/// apart, and a first-time user's scene wrote one (1.2.0).
 fn same_words(key: &str, field: &str) -> bool {
     let words = |s: &str| {
         let mut w: Vec<String> = s
@@ -3159,7 +3157,7 @@ fn same_words(key: &str, field: &str) -> bool {
 /// [`NEAR_EDITS`] edits (and closer than half its length), else its words
 /// in another order; the closest, the first of equals.  What
 /// [`near_misses`] names a top-level key's field by, and what the
-/// adjustment of a field the format does not have offers (rung AK.9).
+/// adjustment of a field the format does not have offers (1.25.0).
 pub(crate) fn nearest<'n>(key: &str, names: &[&'n str]) -> Option<&'n str> {
     names
         .iter()
@@ -3170,19 +3168,19 @@ pub(crate) fn nearest<'n>(key: &str, names: &[&'n str]) -> Option<&'n str> {
         .or_else(|| names.iter().copied().find(|n| same_words(key, n)))
 }
 
-/// The top-level keys of a scene's text that the format does not have and
-/// that are within [`NEAR_EDITS`] of a field the document has (and closer
-/// than half its length), or are its words in another order (`check_design`;
-/// M.6, walk 3), each with that field: `("desgin_check", "design_check")`.  Such a key is kept and not read (the document's
-/// rule), so a misspelled `design_check` is no check at all; `involve
-/// check` and `involve run` print a note for each and change nothing
-/// (M.6, the stranger's walk 2).  Empty for text that is not a JSON object.
+/// The top-level keys of a scene's text that the format does not have and that
+/// are within [`NEAR_EDITS`] of a field the document has (and closer than half
+/// its length), or are its words in another order (`check_design`), each with
+/// that field: `("desgin_check", "design_check")`.  Such a key is kept and not
+/// read (the document's rule), so a misspelled `design_check` is no check at
+/// all; `involve check` and `involve run` print a note for each and change
+/// nothing (1.2.0).  Empty for text that is not a JSON object.
 #[must_use]
 pub fn near_misses(text: &str) -> Vec<(String, &'static str)> {
     let Ok(crate::json::Json::Object(kv)) = crate::json::loads(text) else {
         return Vec::new();
     };
-    // a scene of version 19 (rung AN.6) is held to its own top level
+    // a scene of version 19 (2.0.0) is held to its own top level
     let doc = crate::json::Json::Object(kv.clone());
     let known: Vec<&'static str> = if crate::migrate::is_current(&doc) {
         crate::migrate::TOP.to_vec()
@@ -3220,13 +3218,12 @@ mod tests {
         FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// Rung AN.14 (2.0.0's item 6): [`DISPLAY`] is the format's display
-    /// fields.  Each path is a field, named once; each one's words say what
-    /// the viewer draws ([`drawn`] finds a sentence); and every field whose
-    /// words say no solver reads it is a display field or is in
-    /// [`NOT_DRAWN`], so a new field that only draws cannot be left off the
-    /// page's "What the viewer draws", nor one listed whose words stop saying
-    /// what is drawn.
+    /// 2.0.0: [`DISPLAY`] is the format's display fields.  Each path is a
+    /// field, named once; each one's words say what the viewer draws ([`drawn`]
+    /// finds a sentence); and every field whose words say no solver reads it is
+    /// a display field or is in [`NOT_DRAWN`], so a new field that only draws
+    /// cannot be left off the page's "What the viewer draws", nor one listed
+    /// whose words stop saying what is drawn.
     #[test]
     fn the_display_fields_each_say_what_is_drawn() {
         let mut seen = BTreeSet::new();
@@ -3290,16 +3287,15 @@ mod tests {
     }
 
     /// The scene holding every field of the format, from the repository's
-    /// root (rung AN.1 moved its folder under `tests/fixtures/`).
+    /// root (2.0.0 moved its folder under `tests/fixtures/`).
     const EVERY_FIELD: &str = "tests/fixtures/format/every_field.json";
 
-    /// The spring's part of the fixture (rung E.2, 1.6.0; its travel rung
-    /// E.3's): two springs that between them hold every spring field (a
-    /// preload and a rest length are not given together), on the fixture's
-    /// bodies.  It is spliced into the fixture's `tendons` here: the
-    /// fixture's file is under `tests/`, outside rung E.3's paths, so moving
-    /// it there is left to a rung that may change that file (the assertion
-    /// below says when it has).
+    /// The spring's part of the fixture (1.6.0, with its travel): two springs
+    /// that between them hold every spring field (a preload and a rest length
+    /// are not given together), on the fixture's bodies.  It is spliced into
+    /// the fixture's `tendons` here: the fixture's file is under `tests/`,
+    /// which 1.6.0 left unchanged, so moving it there is left to a release that
+    /// changes that file (the assertion below says when it has).
     const SPRINGS: &str = r##"[
         {"name": "return", "body_a": "Slider", "point_a": [0, 0, 0.01], "body_b": "Frame",
          "point_b": [0, 0, 0.05], "stiffness": 200, "damping": 0.5, "preload": 1.5,
@@ -3310,20 +3306,18 @@ mod tests {
          "stiffness": 50, "rest_length": 0.004}
     ]"##;
 
-    /// The colours of rung F.3 (1.7.0), spliced into the fixture's first body
-    /// and first tendon cable as [`SPRINGS`] is (its file is outside rung
-    /// F.3's paths too).
+    /// The colours of 1.7.0, spliced into the fixture's first body and first
+    /// tendon cable as [`SPRINGS`] is (1.7.0 left its file unchanged too).
     const BODY_COLOR: &str = "\"#3366CC\"";
-    /// A body's `shape` of rung AH.8 (1.23.0), spliced onto the fixture's
+    /// A body's `shape` of 1.23.0, spliced onto the fixture's
     /// first body as [`BODY_COLOR`] is, every field of a box and its offset
     /// given (a cylinder's are on [`COUPLED_BODIES`]' pinion).
     const BODY_SHAPE: &str = r#"{"type": "box", "size": [0.04, 0.02, 0.01],
         "offset": {"position": [0.0, 0.0, 0.005], "quaternion": [0.0, 0.0, 0.0, 1.0]}}"#;
 
-    /// The twisted segment of rung J.1 (1.9.0), spliced into the fixture's
-    /// `cords` as [`SPRINGS`] is (its file is outside rung J.1's
-    /// paths too): a sleeve from the hinged arm to the slider, its twist
-    /// giving every field.
+    /// The twisted segment of 1.9.0, spliced into the fixture's `cords` as
+    /// [`SPRINGS`] is (1.9.0 left its file unchanged too): a sleeve from the
+    /// hinged arm to the slider, its twist giving every field.
     const TWISTED: &str = r#"{"name": "sleeve", "EA": 500, "diameter": 0.0004, "nodes": [
         {"type": "end", "body": "Arm", "point": [0.0137, 0, 0],
          "twist": {"radius": 0.0137, "turns": 10.8, "axis": [1, 0, 0], "point": [0, 0, 0],
@@ -3331,23 +3325,21 @@ mod tests {
         {"type": "end", "body": "Slider", "point": [0.0137, 0, 0.168]}]}"#;
     const CABLE_COLOR: &str = "\"#ff8800\"";
 
-    /// The belt of rung AB.2 (1.18.0), spliced into the fixture's
-    /// `cords` after [`SHEATH`] (its file is outside rung AB.2's
-    /// paths too): a closed cord round a toothed wrap on the frame and a
-    /// plain one on the hinge `Arm`, laid at its route's length (`"slack":
-    /// 0`, the explicit zero a closed cord needs).
+    /// The belt of 1.18.0, spliced into the fixture's `cords` after [`SHEATH`]
+    /// (1.18.0 left its file unchanged too): a closed cord round a toothed wrap
+    /// on the frame and a plain one on the hinge `Arm`, laid at its route's
+    /// length (`"slack": 0`, the explicit zero a closed cord needs).
     const BELT: &str = r#"{"name": "belt", "closed": true, "EA": 2000, "diameter": 0.001,
         "slack": 0, "nodes": [
         {"type": "wrap", "body": "Frame", "point": [0.2, 0, 0], "axis": [0, 1, 0],
          "radius": 0.01, "teeth": true},
         {"type": "wrap", "body": "Arm", "point": [0, 0, 0], "axis": [0, 1, 0], "radius": 0.02}]}"#;
 
-    /// The runner of rung K.2 (1.10.0), spliced into the fixture's
-    /// `cords` as [`TWISTED`] is (its file is outside rung K.2's
-    /// paths too): a sleeve on the frame's cylinder guide `post`, twisted
-    /// from an end over a runner to an end, its first twist bearing on the
-    /// rope's via and its runner on the rope's wrap, every runner field
-    /// given.
+    /// The runner of 1.10.0, spliced into the fixture's `cords` as [`TWISTED`]
+    /// is (1.10.0 left its file unchanged too): a sleeve on the frame's
+    /// cylinder guide `post`, twisted from an end over a runner to an end, its
+    /// first twist bearing on the rope's via and its runner on the rope's wrap,
+    /// every runner field given.
     const SHEATH: &str = r#"{"name": "sheath", "EA": 500, "diameter": 0.0004, "nodes": [
         {"type": "end", "body": "Frame", "point": [0.01, 0, -0.01],
          "twist": {"radius": 0.01, "axis": [0, 0, 1], "turns": 1,
@@ -3356,12 +3348,12 @@ mod tests {
          "twist": {"turns": 1}, "bears_on": [{"cable": "rope", "node": 2}]},
         {"type": "end", "body": "Frame", "point": [0.01, 0, 0.01]}]}"#;
 
-    /// The couplings of rung U.2 (1.12.0), spliced into the fixture's
-    /// `tendons` as [`SPRINGS`] is (its file is outside rung U.2's paths
-    /// too), with the two hinges they need beside the fixture's arm and
-    /// slider ([`COUPLED_BODIES`]): a rack from the arm to the slider by the
-    /// arm's pitch radius, a mesh between the two hinges by both radii, and
-    /// a ratio from the arm to the pinion with every optional field given.
+    /// The couplings of 1.12.0, spliced into the fixture's `tendons` as
+    /// [`SPRINGS`] is (1.12.0 left its file unchanged too), with the two hinges
+    /// they need beside the fixture's arm and slider ([`COUPLED_BODIES`]): a
+    /// rack from the arm to the slider by the arm's pitch radius, a mesh
+    /// between the two hinges by both radii, and a ratio from the arm to the
+    /// pinion with every optional field given.
     const COUPLINGS: &str = r##"[
         {"name": "rack", "body_a": "Arm", "body_b": "Slider", "pitch_radius_a": 0.01,
          "kind": "rack", "length": 0.08, "z": 0.002},
@@ -3380,11 +3372,11 @@ mod tests {
          "axis": [0.0, 1.0, 0.0], "mass": 0.03}
     ]"#;
 
-    /// The pin and the slot of rung W.2 (1.13.0), spliced into the fixture's
-    /// `tendons` as [`COUPLINGS`] is (its file is outside rung W.2's paths
-    /// too): the arm pinned to the wheel where their points meet at the pose
-    /// (the world's [0.15, 0, 0.012]), and the slider's origin on the
-    /// arm's line through the world's origin along z, every field given.
+    /// The pin and the slot of 1.13.0, spliced into the fixture's `tendons` as
+    /// [`COUPLINGS`] is (1.13.0 left its file unchanged too): the arm pinned to
+    /// the wheel where their points meet at the pose (the world's
+    /// [0.15, 0, 0.012]), and the slider's origin on the arm's line through
+    /// the world's origin along z, every field given.
     const PINS: &str = r#"[
         {"name": "knuckle", "body_a": "Arm", "point_a": [0.05, 0.0, 0.012], "body_b": "Wheel",
          "point_b": [-0.05, 0.0, -0.012], "axis": [0.0, 1.0, 0.0], "diameter": 0.004,
@@ -3396,12 +3388,11 @@ mod tests {
          "diameter": 0.003, "draw": false, "length": 0.05}
     ]"#;
 
-    /// The screw and the joint springs of rung X.2 (1.14.0), spliced into
-    /// the fixture as [`PINS`] is (its file is outside rung X.2's paths
-    /// too): a screw on the world beside the fixture's bodies with its
-    /// thread's entry in `joints` (every thread field given), a
-    /// torsion spring on the arm laid at a `rest` with its travel, and a
-    /// damper on the screw's travel laid at a preload.
+    /// The screw and the joint springs of 1.14.0, spliced into the fixture as
+    /// [`PINS`] is (1.14.0 left its file unchanged too): a screw on the world
+    /// beside the fixture's bodies with its thread's entry in `joints` (every
+    /// thread field given), a torsion spring on the arm laid at a `rest` with
+    /// its travel, and a damper on the screw's travel laid at a preload.
     const SCREW_BODY: &str = r#"{"name": "Lead", "kind": "screw", "position": [0.3, 0.0, 0.0],
         "axis": [0.0, 0.0, 1.0], "pitch": 0.002, "hand": "left", "mass": 0.05,
         "inertia": [[1e-6, 0, 0], [0, 1e-6, 0], [0, 0, 2e-7]]}"#;
@@ -3414,28 +3405,28 @@ mod tests {
         {"name": "nut", "joint": "Lead", "stiffness": 50, "preload": 0.5}
     ]"##;
 
-    /// The contact of rung Y.2 (1.15.0), spliced into the fixture's
-    /// scenario as [`PINS`] is into its tendons (its file is outside rung
-    /// Y.2's paths too): the slider's stop face's point on the frame's
-    /// plate, a point on a face, every contact field given.
+    /// The contact of 1.15.0, spliced into the fixture's scenario as [`PINS`]
+    /// is into its tendons (1.15.0 left its file unchanged too): the slider's
+    /// stop face's point on the frame's plate, a point on a face, every contact
+    /// field given.
     const CONTACTS: &str = r##"[
         {"name": "touch", "body_a": "Slider", "guide_a": "stop_face", "body_b": "Frame",
          "guide_b": "plate", "mu": 0.2, "color": "#00aa00", "draw": true, "size": 0.004}
     ]"##;
 
-    /// A joint's pin (rung AA.2, 1.17.0), spliced into the fixture's
-    /// `joints` as [`LAWS`] is (its file is outside rung AA.2's
-    /// paths): the hinge `Arm`'s entry gains a `pin` with its four fields,
-    /// and the driven `Spool` an entry of its own with a `pin_radius`.  The
-    /// two are on two joints, so a probe of one radius's bound is not met
-    /// first by the rule that the two radii of one joint agree.
+    /// A joint's pin (1.17.0), spliced into the fixture's `joints` as [`LAWS`]
+    /// is (1.17.0 left its file unchanged): the hinge `Arm`'s entry gains a
+    /// `pin` with its four fields, and the driven `Spool` an entry of its own
+    /// with a `pin_radius`.  The two are on two joints, so a probe of one
+    /// radius's bound is not met first by the rule that the two radii of one
+    /// joint agree.
     const PIN: &str = r#"{"radius": 0.003, "material": "steel", "break_load": 500.0,
         "safety_factor": 2.0}"#;
     /// [`PIN`]'s companion: a driven hinge's entry with a `pin_radius`.
     const PIN_RADIUS_JOINT: &str = r#"{"body": "Spool", "pin_radius": 0.002}"#;
 
     /// [`PIN`] put on the fixture's `Arm` joint and [`PIN_RADIUS_JOINT`]
-    /// added to its joints (rung AA.2), `text` the fixture's file.
+    /// added to its joints (1.17.0), `text` the fixture's file.
     fn put_pins(joints: &mut Vec<Json>, text: &str) {
         assert!(
             !text.contains("\"pin_radius\"") && !text.contains("\"break_load\": 500"),
@@ -3452,12 +3443,12 @@ mod tests {
         joints.push(loads(PIN_RADIUS_JOINT).unwrap());
     }
 
-    /// The laws of rung Z.2 (1.16.0), spliced into the fixture's `tendons`
-    /// as [`PINS`] is (its file is outside rung Z.2's paths too): a cam on
-    /// the pinion lifting the slider, read as a spline, its point and mu
-    /// given, and a ratchet's tooth from the pinion to the wheel, periodic,
-    /// read straight.  The first has no `period`, so a probe of its table's
-    /// last number reaches the bound and not the period's closing rule.
+    /// The laws of 1.16.0, spliced into the fixture's `tendons` as [`PINS`] is
+    /// (1.16.0 left its file unchanged too): a cam on the pinion lifting the
+    /// slider, read as a spline, its point and mu given, and a ratchet's tooth
+    /// from the pinion to the wheel, periodic, read straight.  The first has no
+    /// `period`, so a probe of its table's last number reaches the bound and
+    /// not the period's closing rule.
     const LAWS: &str = r#"[
         {"name": "lift", "body_a": "Pinion", "body_b": "Slider", "sense": ">=",
          "profile": [[0.0, 0.0], [0.5, 0.004], [1.0, 0.01]], "interp": "spline",
@@ -3466,12 +3457,12 @@ mod tests {
          "profile": [[0.0, 0.0], [0.5, 0.2], [0.52, 0.0]], "period": 0.52}
     ]"#;
 
-    /// The joints of more than one coordinate of rung AC.2 (1.19.0), put
-    /// last among the fixture's bodies as [`SCREW_BODY`] is (its file is
-    /// outside rung AC.2's paths too): a universal (its `point`, `axis_a`
-    /// and `axis_b`), a ball (its `point`), a cylindrical joint (its
-    /// `axis`) and the tendon mode's free body, each with its mass and
-    /// inertia; and [`JOINT_DRIVES`] after the fixture's drives.
+    /// The joints of more than one coordinate of 1.19.0, put last among the
+    /// fixture's bodies as [`SCREW_BODY`] is (1.19.0 left its file unchanged
+    /// too): a universal (its `point`, `axis_a` and `axis_b`), a ball (its
+    /// `point`), a cylindrical joint (its `axis`) and the tendon mode's free
+    /// body, each with its mass and inertia; and [`JOINT_DRIVES`] after the
+    /// fixture's drives.
     const JOINT_BODIES: &str = r#"[
         {"name": "Cross", "kind": "universal", "position": [0.5, 0.0, 0.0],
          "point": [0.0, 0.0, 0.01], "axis_a": [0.0, 0.0, 1.0], "axis_b": [1.0, 0.0, 0.0],
@@ -3493,14 +3484,13 @@ mod tests {
         {"body": "Shaft", "type": "velocity", "on": "travel", "velocity": 0.01}
     ]"#;
 
-    /// [`JOINT_BODIES`]' ball's `joints[]` entry (rung AC.4, the
-    /// owner's ruling 1 of 2026-12-07): its damping on its turn, the one
-    /// field of a joint's entry a ball reads.
+    /// [`JOINT_BODIES`]' ball's `joints[]` entry (1.19.0): its damping on its
+    /// turn, the one field of a joint's entry a ball reads.
     const BALL_JOINT: &str = r#"{"body": "Socket", "damping": 0.01}"#;
 
     /// [`JOINT_BODIES`] put last among the fixture's bodies and
-    /// [`JOINT_DRIVES`] after its drives (rung AC.2), and [`BALL_JOINT`]
-    /// last among its tendon joints (rung AC.4), `top` the fixture's
+    /// [`JOINT_DRIVES`] after its drives (1.19.0), and [`BALL_JOINT`]
+    /// last among its tendon joints (1.19.0), `top` the fixture's
     /// document and `text` its file.
     fn put_joints(top: &mut [(String, Json)], text: &str) {
         assert!(
@@ -3526,7 +3516,7 @@ mod tests {
         joints.push(loads(BALL_JOINT).unwrap());
     }
 
-    /// [`BELT`] put last among the fixture's cords (rung AB.2), `text` the
+    /// [`BELT`] put last among the fixture's cords (1.18.0), `text` the
     /// fixture's file.
     fn put_belt(cables: &mut Vec<Json>, text: &str) {
         assert!(
@@ -3536,15 +3526,14 @@ mod tests {
         cables.push(loads(BELT).unwrap());
     }
 
-    /// The force laws of rung AD.2 (1.20.0), spliced into the fixture's
-    /// `tendons` as [`LAWS`] is (its file is outside the rung's paths): a
-    /// magnet by its closed form and one by a table, a damper, a bumper at a
-    /// rest length (to the world) and one at a preload, so every field is
-    /// in one.  The bumper at a rest length comes before the damper, so the
-    /// first entry giving `damping` is one where it may be left out; the
-    /// table's last row's last number is its force, which a probe takes
-    /// past `MAGNET_FORCE` before the order rule that it is 0 (the order is
-    /// the validator's, after the bounds).
+    /// The force laws of 1.20.0, spliced into the fixture's `tendons` as
+    /// [`LAWS`] is (1.20.0 left its file unchanged): a magnet by its closed
+    /// form and one by a table, a damper, a bumper at a rest length (to the
+    /// world) and one at a preload, so every field is in one.  The bumper at a
+    /// rest length comes before the damper, so the first entry giving `damping`
+    /// is one where it may be left out; the table's last row's last number is
+    /// its force, which a probe takes past `MAGNET_FORCE` before the order rule
+    /// that it is 0 (the order is the validator's, after the bounds).
     const FORCES: &str = r##"[
         {"name": "catch", "kind": "magnet", "body_a": "Pinion", "point_a": [0, 0, 0],
          "body_b": "Slider", "point_b": [0.001, 0, 0], "F0": 12.5, "g0": 0.004,
@@ -3560,14 +3549,14 @@ mod tests {
          "point_b": [0, 0, 0.02], "stiffness": 500, "preload": 0.5}
     ]"##;
 
-    /// The display fields of rung AH.3 (1.23.0) the splices above do not
-    /// carry, put on the fixture's own elements (its file is outside the
-    /// rung's paths too): a cord's `width` on its first cord, a `wrap`'s
-    /// `width` and `color` and a `drum`'s `length` and `color` on the
-    /// rope's, and a stop's `depth` and `color` on its stop.
+    /// The display fields of 1.23.0 the splices above do not carry, put on the
+    /// fixture's own elements (1.23.0 left its file unchanged too): a cord's
+    /// `width` on its first cord, a `wrap`'s `width` and `color` and a `drum`'s
+    /// `length` and `color` on the rope's, and a stop's `depth` and `color` on
+    /// its stop.
     const LOOKS: [(&str, &str, &str); 13] = [
         ("cable", "width", "0.003"),
-        // rung AN.8 (2.0.0's item 4): each kind's `draw`, both values among them
+        // 2.0.0: each kind's `draw`, both values among them
         ("cable", "draw", "true"),
         ("wrap", "draw", "false"),
         ("drum", "draw", "true"),
@@ -3578,13 +3567,13 @@ mod tests {
         ("drum", "color", "\"#445566\""),
         ("stop", "depth", "0.002"),
         ("stop", "color", "\"#ff0000\""),
-        // rung AN.11 (2.0.0's item 4): a load's `draw` and `color`
+        // 2.0.0: a load's `draw` and `color`
         ("load", "draw", "true"),
         ("load", "color", "\"#aa6600\""),
     ];
 
-    /// [`LOOKS`] put on the fixture's first cord, its first `wrap` and
-    /// `drum` nodes and its first stop (rung AH.3) and load (rung AN.11), `top` the fixture's
+    /// [`LOOKS`] put on the fixture's first cord, its first `wrap` and `drum`
+    /// nodes and its first stop (1.23.0) and load (2.0.0), `top` the fixture's
     /// document and `text` its file.
     fn put_looks(top: &mut [(String, Json)], text: &str) {
         fn on(x: &mut Json, key: &str, value: &str) {
@@ -3644,17 +3633,17 @@ mod tests {
 
     /// The fixture that holds every field at least once
     /// (`tests/fixtures/format/every_field.json`, with [`SPRINGS`] in its `tendons`,
-    /// rung F.3's colours on its first body and first tendon cable, and
-    /// rung J.1's [`TWISTED`] cable and rung K.2's [`SHEATH`] last among its
-    /// cables, and rung U.2's [`COUPLINGS`] with their [`COUPLED_BODIES`],
-    /// and rung W.2's [`PINS`] and [`SLOTS`], and rung X.2's [`SCREW_BODY`]
+    /// 1.7.0's colours on its first body and first tendon cable, and
+    /// 1.9.0's [`TWISTED`] cable and 1.10.0's [`SHEATH`] last among its
+    /// cables, and 1.12.0's [`COUPLINGS`] with their [`COUPLED_BODIES`],
+    /// and 1.13.0's [`PINS`] and [`SLOTS`], and 1.14.0's [`SCREW_BODY`]
     /// with its [`SCREW_JOINT`] and the [`JOINT_SPRINGS`] after the
-    /// springs, and rung Z.2's [`LAWS`], and rung AB.2's [`BELT`] last among its
-    /// cables, and rung AC.2's [`JOINT_BODIES`] last among its bodies with
+    /// springs, and 1.16.0's [`LAWS`], and 1.18.0's [`BELT`] last among its
+    /// cables, and 1.19.0's [`JOINT_BODIES`] last among its bodies with
     /// their [`JOINT_DRIVES`]).
     #[expect(
         clippy::too_many_lines,
-        reason = "one splice a rung, each beside the assertion that its file does not hold it yet (rung AC.2's the hundred-and-first line)"
+        reason = "one splice a release, each beside the assertion that its file does not hold it yet (1.19.0's splice made it 101 lines)"
     )]
     fn every_display_field() -> Json {
         let p = repo().join(EVERY_FIELD);
@@ -3744,7 +3733,7 @@ mod tests {
         put_belt(list, &text);
         let bodies = &mut top.iter_mut().find(|(k, _)| k == "bodies").unwrap().1;
         put(bodies, "color", BODY_COLOR);
-        // rung AH.8 (1.23.0): a box with its offset on the first body, a cylinder on
+        // 1.23.0: a box with its offset on the first body, a cylinder on
         // COUPLED_BODIES' pinion
         put(bodies, "shape", BODY_SHAPE);
         let Json::Array(list) = bodies else {
@@ -3769,15 +3758,15 @@ mod tests {
         doc
     }
 
-    /// `doc`, a document of versions 1 to 18, in version 19's layout (rung
-    /// AN.7: the table is keyed by version 19's paths): the old `tendons`
-    /// section's lists at the top level (`cables` as `cords`), its
-    /// `settings` as `solver`, the scenario's `loads`, `stops` and
-    /// `contacts` at the top level, and what version 19 does not have (the
-    /// particle solver's `cables`, `solver` and body fields) dropped.  A
-    /// move of the layout only, every field the document gives kept, where
-    /// `involve migrate` would also drop a stay (the fixture's sheath is
-    /// one, its every node on the frame) and its run's defaults.
+    /// `doc`, a document of versions 1 to 18, in version 19's layout (2.0.0:
+    /// the table is keyed by version 19's paths): the old `tendons` section's
+    /// lists at the top level (`cables` as `cords`), its `settings` as
+    /// `solver`, the scenario's `loads`, `stops` and `contacts` at the top
+    /// level, and what version 19 does not have (the particle solver's
+    /// `cables`, `solver` and body fields) dropped.  A move of the layout only,
+    /// every field the document gives kept, where `involve migrate` would also
+    /// drop a stay (the fixture's sheath is one, its every node on the frame)
+    /// and its run's defaults.
     fn to_current(doc: &Json) -> Json {
         let Json::Object(top) = doc else {
             panic!("a scene: an object")
@@ -3858,9 +3847,9 @@ mod tests {
             .collect()
     }
 
-    /// [`every_display_field`] with the solver's `strict` (rung AI.3,
-    /// 1.24.0) at its default, in version 19's layout ([`to_current`]): every
-    /// field of the table.  Apart, so the fuzz root's display scene
+    /// [`every_display_field`] with the solver's `strict` (1.24.0) at its
+    /// default, in version 19's layout ([`to_current`]): every field of the
+    /// table.  Apart, so the fuzz root's display scene
     /// (`the_fuzz_roots_display_scene_is_every_field`), written from the
     /// display fields alone, stays at the display version.
     fn every_field() -> Json {
@@ -3894,10 +3883,9 @@ mod tests {
         })
     }
 
-    /// The page shows the spring (rung E.3, which ended rung E.2's
-    /// `NOT_ON_THE_PAGE_YET`): its section, each of its fields (eleven, and
-    /// rung F.3's four: three sizes and a colour), and the versions a scene
-    /// with one, and one with a size or a colour, are written as.
+    /// The page shows the spring (1.6.0): its section, each of its fields
+    /// (eleven, and 1.7.0's four: three sizes and a colour), and the versions a
+    /// scene with one, and one with a size or a colour, are written as.
     #[test]
     fn the_page_shows_the_spring() {
         let page = reference(25.8);
@@ -3906,8 +3894,8 @@ mod tests {
             .map(|x| x.path)
             .filter(|p| p.starts_with("springs[]."))
             .collect();
-        // rung X.2 (1.14.0): the joint spring's three, `joint`, `rest` and `max_deflection`
-        // rung AN.8 (2.0.0's item 4): its `draw`; rung AN.9 its `form`, `length`, `width`, `rod`
+        // 1.14.0: the joint spring's three, `joint`, `rest` and `max_deflection`
+        // 2.0.0: its `draw`, `form`, `length`, `width` and `rod`
         assert_eq!(fields.len(), 11 + 4 + 3 + 1 + 4, "{fields:?}");
         let at = page
             .find("## springs[]: linear springs")
@@ -3917,14 +3905,14 @@ mod tests {
             let row = format!("| `{}` |", name_of(p));
             assert!(section.contains(&row), "{p} is not in the section");
         }
-        // rung F.3: each colour's row, in its section
+        // 1.7.0: each colour's row, in its section
         for p in ["bodies[].color", "cords[].color"] {
             assert!(FIELDS.iter().any(|x| x.path == p), "{p}");
         }
     }
 
-    /// The page shows the twist (rung J.1, 1.9.0): its section after the
-    /// nodes', each of its five fields in it (and rung K.2's `bears_on`), the
+    /// The page shows the twist (1.9.0): its section after the
+    /// nodes', each of its five fields in it (and 1.10.0's `bears_on`), the
     /// node's row, the version a scene with one is written as, and the rule
     /// that places it.
     #[test]
@@ -3972,20 +3960,18 @@ mod tests {
         ));
     }
 
-    /// The page shows the runner and the `bears_on` (rung K.2, 1.10.0): the
-    /// node's two rows (`guide` required on a runner, `bears_on` an empty
-    /// list when left out), the twist's `bears_on` row, the two item
-    /// sections with their `cable` and `node`, the version a scene with one
-    /// is written as (first in the writer's sentence, and in each section's
-    /// words, from [`crate::RUNNER_SCENE_VERSION`]), and the rules that place
-    /// a runner and name what a `bears_on` bears on.
-    /// The node `type` row is the reader's [`crate::tendons::NODE_TYPES`]
-    /// (rung K.2, attempt 3, the verifier's defect 1: the row was a literal
-    /// that still read four types after the reader took `runner`): its type
-    /// cell is the list quoted and joined, built here at run time to hold the
-    /// compile-time constant, every type named in its words, and the page's
-    /// row is that cell; the `body` and `point` rows say what they are on a
-    /// runner.
+    /// The page shows the runner and the `bears_on` (1.10.0): the node's two
+    /// rows (`guide` required on a runner, `bears_on` an empty list when left
+    /// out), the twist's `bears_on` row, the two item sections with their
+    /// `cable` and `node`, the version a scene with one is written as (first in
+    /// the writer's sentence, and in each section's words, from
+    /// [`crate::RUNNER_SCENE_VERSION`]), and the rules that place a runner and
+    /// name what a `bears_on` bears on.  The node `type` row is the reader's
+    /// [`crate::tendons::NODE_TYPES`] (1.10.0: the row was a literal that still
+    /// read four types after the reader took `runner`): its type cell is the
+    /// list quoted and joined, built here at run time to hold the compile-time
+    /// constant, every type named in its words, and the page's row is that
+    /// cell; the `body` and `point` rows say what they are on a runner.
     #[test]
     fn the_node_type_row_is_node_types() {
         use crate::tendons::{NODE_TYPES, NODE_TYPES_IN_WORDS};
@@ -4062,7 +4048,7 @@ mod tests {
         }
     }
 
-    /// The page shows the coupling (rung U.2, 1.12.0): its section after the
+    /// The page shows the coupling (1.12.0): its section after the
     /// springs', each of its eight fields in it, the version a scene with
     /// one is written as (first in the writer's sentence, and in the
     /// section's words, from [`crate::COUPLING_SCENE_VERSION`]), and the
@@ -4109,7 +4095,7 @@ mod tests {
         assert!(page.contains("| `couplings` | list of objects | [] |"));
     }
 
-    /// The page shows the pin and the slot (rung W.2, 1.13.0): their
+    /// The page shows the pin and the slot (1.13.0): their
     /// sections and fields in the reader's order, the lists in `tendons`
     /// bounded by PINS, the version a scene with one is written as (first in
     /// the writer's sentence, and in each section's words, from
@@ -4167,7 +4153,7 @@ mod tests {
         )));
     }
 
-    /// The page shows the screw and the joint spring (rung X.2, 1.14.0): the
+    /// The page shows the screw and the joint spring (1.14.0): the
     /// screw's `pitch` and `hand` among the bodies' fields after `axis`, its
     /// thread's `flank_angle` among the joints', the joint spring's
     /// `joint`, `rest` and `max_deflection` among the springs', the version
@@ -4208,7 +4194,7 @@ mod tests {
         assert!(page.contains("a spring that names a `joint` (a joint spring)"));
     }
 
-    /// The page shows the contact (rung Y.2, 1.15.0): its section after the
+    /// The page shows the contact (1.15.0): its section after the
     /// stops', each of its six fields in it, the scenario's `contacts` row,
     /// the version a scene with one is written as (in the section's words,
     /// the field's and the page's first sentence) and the rule that names
@@ -4259,7 +4245,7 @@ mod tests {
         assert!(page.contains("a contact's `name` is unique among the contacts"));
     }
 
-    /// The page shows the law (rung Z.2, 1.16.0): its section after the
+    /// The page shows the law (1.16.0): its section after the
     /// slots', each of its nine fields in it, the tendons section's `laws`
     /// row, the version a scene with one is written as (in the section's
     /// words and the page's first sentence) and the rule that names its
@@ -4310,7 +4296,7 @@ mod tests {
         }
     }
 
-    /// The page shows a joint's pin (rung AA.2, 1.17.0): the joints' rows
+    /// The page shows a joint's pin (1.17.0): the joints' rows
     /// `pin_radius` and `pin`, the pin's section after the joints' with its
     /// four fields, the version a scene with one is written as (in the
     /// sections' words and the page's first sentence) and the rule that
@@ -4352,7 +4338,7 @@ mod tests {
         }
     }
 
-    /// The page shows a belt (rung AB.2, 1.18.0): the cords' row `closed`,
+    /// The page shows a belt (1.18.0): the cords' row `closed`,
     /// the nodes' row `teeth`, the version a scene with either is written
     /// as (in the cords' section's words and the page's first sentence),
     /// and the rule that names a closed cord's refusals.
@@ -4390,9 +4376,8 @@ mod tests {
 
     /// `bodies[].kind`'s Type column names every kind the reader takes,
     /// `crate::model::KINDS` in its order, quoted, joined by ", " and a
-    /// last " or " (AC.2 attempt 3, the verifier's defect 2: the row
-    /// listed six of the nine; a kind added to the reader and not to the
-    /// row fails here).
+    /// last " or " (1.19.0: the row listed six of the nine; a kind added to
+    /// the reader and not to the row fails here).
     #[test]
     fn the_kind_row_lists_every_kind() {
         let quoted: Vec<String> = crate::model::KINDS
@@ -4410,7 +4395,7 @@ mod tests {
 
     /// `springs[].form`'s type is the four words of
     /// [`crate::tendons::SPRING_FORMS`], in their order, so the schema's
-    /// `enum` is the reader's (AN.9's verifier's note 2); and
+    /// `enum` is the reader's (2.0.0); and
     /// `couplings[].kind`'s the five of [`crate::tendons::COUPLING_KINDS`].
     #[test]
     fn the_form_row_lists_every_form() {
@@ -4440,12 +4425,12 @@ mod tests {
         }
     }
 
-    /// The page shows the joints of more than one coordinate (rung AC.2,
-    /// 1.19.0): the kinds in the bodies' section with their coordinates,
-    /// the body's `point`, `axis_a` and `axis_b` and the drive's `on` in
-    /// their tables with their bounds, the version a scene with one is
-    /// written as (at the head of the writer's sentence and in the version
-    /// field's), and the rules that hold them.
+    /// The page shows the joints of more than one coordinate (1.19.0): the
+    /// kinds in the bodies' section with their coordinates, the body's `point`,
+    /// `axis_a` and `axis_b` and the drive's `on` in their tables with their
+    /// bounds, the version a scene with one is written as (at the head of the
+    /// writer's sentence and in the version field's), and the rules that hold
+    /// them.
     #[test]
     fn the_page_shows_the_joints_of_more_than_one_coordinate() {
         let page = reference(25.8);
@@ -4509,7 +4494,7 @@ mod tests {
         }
     }
 
-    /// The page shows the force laws (rung AD.2, 1.20.0): their section
+    /// The page shows the force laws (1.20.0): their section
     /// after the laws', each of its thirteen fields in it with its bounds,
     /// the tendons section's `forces` row, each kind's word, the version a
     /// scene with one is written as (in the section's words, at the head of
@@ -4589,12 +4574,11 @@ mod tests {
         }
     }
 
-    /// The `api` fuzz target's display-bearing scene (rung AH.8, AH.4's
-    /// verifier's note 3: the shared root held no scene that gives a display
-    /// field, so `display=1` was fuzzed only on its null branches):
-    /// `fuzz/scenes/every_display/scene.json` is this table's every-field
-    /// scene with its splices, as Involve writes it, which gives every
-    /// display field the format has ([`crate::DISPLAY_FIELDS`],
+    /// The `api` fuzz target's display-bearing scene (1.23.0: the shared root
+    /// held no scene that gives a display field, so `display=1` was fuzzed only
+    /// on its null branches): `fuzz/scenes/every_display/scene.json` is this
+    /// table's every-field scene with its splices, as Involve writes it, which
+    /// gives every display field the format has ([`crate::DISPLAY_FIELDS`],
     /// [`crate::DISPLAY_NODE_FIELDS`], [`crate::DISPLAY_BODY_FIELDS`] and a
     /// coupling's pitch radii beside its ratio), each at least once.
     /// `involve_fuzz::app_root` copies it into the shared root.  On a
@@ -4605,10 +4589,10 @@ mod tests {
     #[test]
     fn the_fuzz_roots_display_scene_is_every_field() {
         let doc = every_display_field();
-        // the fuzz root is the scene as Involve writes it, version 19 (rung AN.6:
+        // the fuzz root is the scene as Involve writes it, version 19 (2.0.0:
         // `Scene::to_json`, which keeps every element, where `involve migrate` would drop the
         // sheath's stay and the display fields it carries); each display field is looked for in
-        // it, its list named as version 19 names it (rung AN.7)
+        // it, its list named as version 19 names it (2.0.0)
         let sc = read_any(&doc).unwrap();
         let current = sc.to_json();
         let gives = |list: &str, key: &str| {
@@ -4651,10 +4635,10 @@ mod tests {
         }
     }
 
-    /// The version in words (rung AN.7; through 1.27.0 rung E.3's list of
-    /// the versions read): the rule's line and the version field's text say
-    /// [`crate::FORMAT_VERSION`] and the last earlier version, refused by
-    /// name, so a version that moves fails here until the words follow it.
+    /// The version in words (2.0.0; through 1.27.0, 1.6.0's list of the
+    /// versions read): the rule's line and the version field's text say
+    /// [`crate::FORMAT_VERSION`] and the last earlier version, refused by name,
+    /// so a version that moves fails here until the words follow it.
     #[test]
     fn the_versions_in_words_are_the_readers() {
         let v = crate::FORMAT_VERSION;
@@ -4686,7 +4670,7 @@ mod tests {
     /// they were packed from: the smoke subset) and the fixture above.
     fn committed_scenes() -> Vec<PathBuf> {
         let mut out = vec![repo().join(EVERY_FIELD)];
-        // the ladder cases (rung E.2): the spring's scenes are committed scenes too
+        // the ladder cases (1.6.0): the spring's scenes are committed scenes too
         let mut stack = vec![
             repo().join("tests/golden"),
             repo().join("tests/design"),
@@ -4711,7 +4695,7 @@ mod tests {
         out
     }
 
-    /// `doc` read as an input command reads it (rung AN.7: an earlier
+    /// `doc` read as an input command reads it (2.0.0: an earlier
     /// version refused by name, `Scene::parse_input`'s gate, which the schema
     /// holds to its one version) and held to the input rules.
     fn read(doc: &Json) -> Result<Scene, crate::SceneError> {
@@ -4735,7 +4719,7 @@ mod tests {
         let table: BTreeSet<&str> = FIELDS.iter().map(|x| x.path).collect();
         assert_eq!(table.len(), FIELDS.len(), "a field listed twice");
         let mut seen = BTreeSet::new();
-        // the fixture with what is spliced into it (the springs, rung F.3's colours)
+        // the fixture with what is spliced into it (the springs, 1.7.0's colours)
         let (r, read_fixture) = crate::read::record(|| read(&every_field()));
         r.unwrap_or_else(|e| panic!("every_field() with its splices: {e}"));
         seen.extend(current(read_fixture));
@@ -4772,7 +4756,7 @@ mod tests {
     fn the_sections_are_the_readers_tables() {
         for section in ["bodies[]", "drives[]", "scenario"] {
             // version 19's: the reader's table less the particle solver's fields and the lists
-            // that stand at the top level (rung AN.7)
+            // that stand at the top level (2.0.0)
             let want: Vec<&str> = table_of(section)
                 .unwrap()
                 .iter()
@@ -4871,7 +4855,7 @@ mod tests {
     /// out-of-range value of that field with; a numeric field the table
     /// gives no bound is refused by no bound (a guide's numbers excepted:
     /// GUIDE bounds them all, after the guide's own rules, and the table
-    /// names it on each since rung AK.13b, so a probe its own rule refuses
+    /// names it on each since 1.25.0, so a probe its own rule refuses
     /// first is taken as that rule's).
     #[test]
     fn each_bound_is_the_validators() {
@@ -4930,7 +4914,7 @@ mod tests {
                 ),
                 // a guide's own rule (a groove's radius under its
                 // helix's, a range in order) refuses the probe at the
-                // field before GUIDE is reached (rung AK.13b: GUIDE named
+                // field before GUIDE is reached (1.25.0: GUIDE named
                 // on every number of a guide, as the reader holds it)
                 (None, false) if in_guide && fld.limits == ["GUIDE"] && matched.is_some() => {}
                 (None, false) => panic!(
@@ -5038,7 +5022,7 @@ mod tests {
         }
     }
 
-    // ---- rung AK.8: the JSON Schema against the reader (crate::schema) ----
+    // ---- 1.25.0: the JSON Schema against the reader (crate::schema) ----
 
     /// Which objects [`find_where`] takes: an object's fields.
     type Pick<'p> = &'p dyn Fn(&[(String, Json)]) -> bool;
@@ -5156,12 +5140,12 @@ mod tests {
         Some(v)
     }
 
-    /// Each limit's out-of-range value is refused by both the schema and
-    /// the reader (the pass line of rung AK.8): every (field, limit) the
-    /// schema holds is probed just past the limit where it bounds the
-    /// field's range, at the place its route says, in the every-field scene;
-    /// every limit of `LIMITS` the schema holds is probed at least once, and
-    /// the relational ones (`schema::RELATIONAL`) are the reader's alone.
+    /// Each limit's out-of-range value is refused by both the schema and the
+    /// reader (1.25.0): every (field, limit) the schema holds is probed just
+    /// past the limit where it bounds the field's range, at the place its route
+    /// says, in the every-field scene; every limit of `LIMITS` the schema holds
+    /// is probed at least once, and the relational ones (`schema::RELATIONAL`)
+    /// are the reader's alone.
     #[test]
     fn each_limit_out_of_range_is_refused_by_the_schema_and_the_reader() {
         use crate::schema::{self, NORMS, Route};
@@ -5248,11 +5232,10 @@ mod tests {
     }
 
     /// The forms a field is set to beside its numbers in
-    /// `the_schema_refuses_no_value_the_reader_takes` (attempt 2 of rung
-    /// AK.8, after its verifier found the reader taking null, `0` and `1`
-    /// where attempt 1's schema refused them): null, each boolean, small
-    /// numbers, the empty string and another, an empty list, a vector, a
-    /// one-item list and an empty object.
+    /// `the_schema_refuses_no_value_the_reader_takes` (1.25.0, after the reader
+    /// was found taking null, `0` and `1` where a first schema refused them):
+    /// null, each boolean, small numbers, the empty string and another, an
+    /// empty list, a vector, a one-item list and an empty object.
     fn other_forms() -> Vec<Json> {
         let mut forms = vec![
             Json::Null,
@@ -5318,12 +5301,12 @@ mod tests {
     }
 
     /// Each required field's removal is refused by both the schema and the
-    /// reader (the pass line of rung AK.8): a field required everywhere from
-    /// the first object that has it; one a discriminator's value requires
-    /// (`schema::KINDED`) from the first object of that value, each value
-    /// found in the every-field scene; one another field needs
-    /// (`schema::DEPENDENT`) from the first object that gives that field.
-    /// Every field a kind requires (`Need::OnKind`) is listed under it.
+    /// reader (1.25.0): a field required everywhere from the first object that
+    /// has it; one a discriminator's value requires (`schema::KINDED`) from the
+    /// first object of that value, each value found in the every-field scene;
+    /// one another field needs (`schema::DEPENDENT`) from the first object that
+    /// gives that field.  Every field a kind requires (`Need::OnKind`) is listed
+    /// under it.
     #[test]
     fn each_required_field_removed_is_refused_by_the_schema_and_the_reader() {
         use crate::schema::{self, DEPENDENT, KINDED};
@@ -5418,14 +5401,13 @@ mod tests {
         println!("{} removals, each refused by both", removals.len());
     }
 
-    /// The tables of the forms the schema takes beyond a field's type
-    /// (attempt 2 of rung AK.8) are the reader's: each `TRUTH_READ` switch
-    /// takes every probe form of `other_forms`, and each boolean field not
-    /// listed refuses a string; each `LEFT_OUT_AS` value is taken at its
-    /// field, in the every-field scene or, where that scene's other fields
-    /// need it given (a stop naming a guide), in a docs example.  (Rung
-    /// AN.7: the version has no alias; `true`, which versions 1 to 18 read
-    /// as 1, is refused as an earlier version is.)
+    /// The tables of the forms the schema takes beyond a field's type are the
+    /// reader's: each `TRUTH_READ` switch takes every probe form of
+    /// `other_forms`, and each boolean field not listed refuses a string; each
+    /// `LEFT_OUT_AS` value is taken at its field, in the every-field scene or,
+    /// where that scene's other fields need it given (a stop naming a guide),
+    /// in a docs example.  (2.0.0: the version has no alias; `true`, which
+    /// versions 1 to 18 read as 1, is refused as an earlier version is.)
     #[test]
     fn the_schemas_extra_forms_are_the_readers() {
         use crate::schema::{LEFT_OUT_AS, TRUTH_READ};
@@ -5546,12 +5528,11 @@ mod tests {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
-    // ---- rung AK.9: every refusal names its field and an adjustment ----
+    // ---- 1.25.0: every refusal names its field and an adjustment ----
 
-    /// A refusal as the pass line of rung AK.9 holds it: a field path, an
-    /// adjustment, and the message the `path: expected X; found Y` prefix
-    /// with `; adjust: ...` appended (the owner's Q8).  `Err` says what is
-    /// wrong with it.
+    /// A refusal as 1.25.0 holds it: a field path, an adjustment, and the
+    /// message the `path: expected X; found Y` prefix with `; adjust: ...`
+    /// appended, the prefix unchanged.  `Err` says what is wrong with it.
     fn adjusted(e: &crate::SceneError) -> Result<(), String> {
         let prefix = format!("{}: expected {}; found {}", e.field, e.expected, e.found);
         if e.field.is_empty() {
@@ -5566,14 +5547,13 @@ mod tests {
         Ok(())
     }
 
-    /// Rung AK.9's pass line: each limit, type and missing-field refusal
-    /// the every-field scene's mutations reach (a field's numbers at
-    /// +-1e30, every number or the last, as `each_bound_is_the_validators`
-    /// probes them; [`other_forms`] in its place; the field left out; an
-    /// unknown field in each section) names its field's path and carries
-    /// an adjustment.  A refusal by a bound carries the bound's own
-    /// ([`Limit::adjustment`] of the value found, or of its size for a
-    /// signed ratio), and a field left out the words that name it.
+    /// Each limit, type and missing-field refusal the every-field scene's
+    /// mutations reach (a field's numbers at +-1e30, every number or the last,
+    /// as `each_bound_is_the_validators` probes them; [`other_forms`] in its
+    /// place; the field left out; an unknown field in each section) names its
+    /// field's path and carries an adjustment.  A refusal by a bound carries
+    /// the bound's own ([`Limit::adjustment`] of the value found, or of its
+    /// size for a signed ratio), and a field left out the words that name it.
     #[test]
     fn every_refusal_names_its_field_and_an_adjustment() {
         let base = every_field();

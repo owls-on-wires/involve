@@ -1,25 +1,24 @@
-//! A scene file's document as Python's `Scene.load` then `Scene.to_dict`
-//! make it: the written form (crate-internal).
+//! A scene file's document as versions 1 to 18 read and wrote it: the
+//! written form (crate-internal), kept byte for byte as the format's first
+//! writer wrote it.
 //!
-//! Python reads each section into a dataclass (`Body(**b)`, `Scenario(**d)`
-//! ...), which refuses a field it does not have and one it needs that is
-//! missing, and fills every other field with its default; `asdict` then
-//! writes every field, in the dataclass's order, with the value as it was
-//! read (an int stays an int, a nested dict keeps its keys' order).  The
-//! tables below are those dataclasses, field by field, in their order, with
-//! their defaults as Python writes them.  Top-level keys the Python does
-//! not read are dropped, as `d.get` drops them; `design_check` is written
-//! as `bool(x)`, `acknowledged` as `list(x)`; the version is 3 when the
-//! scene has a `tendons` section (not null), else 2, whatever was read;
-//! 4 when it has a spring (rung E.3), and 5 when it gives a spring's size
-//! or a colour (rung F.3); each later rung's version is its constant below
-//! (the settings' `strict`, rung AI.3, the last).
+//! Each section is read against its table of fields below, which refuses a
+//! field it does not have and one it needs that is missing, and fills every
+//! other field with its default; the written form then holds every field,
+//! in the table's order, with the value as it was read (an integer stays an
+//! integer, a nested object keeps its keys' order).  Top-level keys the
+//! reader does not read are dropped; `design_check` is written as its truth
+//! (a boolean), `acknowledged` as a list (`as_list`); the version is 3
+//! when the scene has a `tendons` section (not null), else 2, whatever was
+//! read; 4 when it has a spring (1.6.0), and 5 when it gives a spring's
+//! size or a colour (1.7.0); each later version is its constant below (the
+//! settings' `strict`, 1.24.0, the last).
 
 use crate::error::{Path, SceneError};
 use crate::json::Json;
 use crate::read::{label, unlisted};
 
-/// A dataclass field: its name, and its default (`None`: required).
+/// A section's field: its name, and its default (`None`: required).
 pub(crate) type Field = (&'static str, Option<fn() -> Json>);
 
 fn f(x: f64) -> Json {
@@ -46,7 +45,7 @@ fn s(x: &str) -> Json {
     Json::Str(x.to_string())
 }
 
-/// `scene.Body`'s fields.
+/// A body's fields.
 pub(crate) const BODY: &[Field] = &[
     ("name", None),
     ("kind", Some(|| s("fixed"))),
@@ -59,15 +58,15 @@ pub(crate) const BODY: &[Field] = &[
     ("inertia", Some(null)),
     ("density", Some(null)),
     ("axis", Some(null)),
-    // rung X.2 (1.14.0): a screw's thread, written only when set (WRITTEN_WHEN_SET)
+    // 1.14.0: a screw's thread, written only when set (WRITTEN_WHEN_SET)
     ("pitch", Some(null)),
     ("hand", Some(null)),
-    // rung AC.2 (1.19.0): a ball's or a universal's point and a universal's axes, written only
+    // 1.19.0: a ball's or a universal's point and a universal's axes, written only
     // when set (WRITTEN_WHEN_SET)
     ("point", Some(null)),
     ("axis_a", Some(null)),
     ("axis_b", Some(null)),
-    // rung M.4b: written only when set (WRITTEN_WHEN_SET)
+    // 1.2.0: written only when set (WRITTEN_WHEN_SET)
     ("parent", Some(null)),
     ("samples", Some(null)),
     ("grooves", Some(empty)),
@@ -78,33 +77,32 @@ pub(crate) const BODY: &[Field] = &[
     ("tilt", Some(null)),
     ("wrap", Some(|| Json::Bool(true))),
     ("guides", Some(empty)),
-    // rung F.3 (1.7.0): written only when set (WRITTEN_WHEN_SET)
+    // 1.7.0: written only when set (WRITTEN_WHEN_SET)
     ("color", Some(null)),
-    // rung AH.8 (1.23.0): the solid drawn without a mesh, written only when set (WRITTEN_WHEN_SET)
+    // 1.23.0: the solid drawn without a mesh, written only when set (WRITTEN_WHEN_SET)
     ("shape", Some(null)),
 ];
 
 /// Fields written only when the scene sets them (not null): absent, they
 /// mean what every scene before them meant, and a scene without them
-/// writes the bytes it always did (rung M.4b: a body's `parent`, absent
-/// for the world).  The Python dataclasses have no such field; Involve's
-/// format grows by them alone (1.2.0's ground rule 1, its named exception: M.4's serial joints).
-/// A body's `color` (rung F.3, 1.7.0) is the second: every scene without
-/// one writes the bytes it did.  A screw's `pitch` and `hand` (rung X.2,
-/// 1.14.0) are the third and fourth: no body before them has either, so
-/// none writes them.  The scenario's `contacts` (rung Y.2, 1.15.0) is the
-/// fifth: no scenario before it has one, so none writes it.  A body's
-/// `point`, `axis_a` and `axis_b` and a drive's `on` (rung AC.2, 1.19.0)
-/// are the sixth to ninth: no body or drive before them has one, so none
-/// writes them.  A body's `shape` (rung AH.8, 1.23.0) is the tenth: no
-/// body before it has one, so none writes it.  The names are looked up in
-/// every dataclass section, none of whose others has a field of these
-/// names.
+/// writes the bytes it always did (1.2.0: a body's `parent`, absent
+/// for the world).  The format's first writer had no such field; the
+/// format grows by them alone, so that no scene before them changes a byte
+/// (since 1.2.0's serial joints, the first).  A body's `color` (1.7.0) is
+/// the second: every scene without one writes the bytes it did.  A screw's
+/// `pitch` and `hand` (1.14.0) are the third and fourth: no body before
+/// them has either, so none writes them.  The scenario's `contacts`
+/// (1.15.0) is the fifth: no scenario before it has one, so none writes it.
+/// A body's `point`, `axis_a` and `axis_b` and a drive's `on` (1.19.0) are
+/// the sixth to ninth: no body or drive before them has one, so none writes
+/// them.  A body's `shape` (1.23.0) is the tenth: no body before it has
+/// one, so none writes it.  The names are looked up in every section read
+/// against a table, none of whose others has a field of these names.
 pub(crate) const WRITTEN_WHEN_SET: &[&str] = &[
     "parent", "color", "pitch", "hand", "contacts", "point", "axis_a", "axis_b", "on", "shape",
 ];
 
-/// `scene.Cable`'s fields (the particle solver's cables).
+/// A cable's fields (the particle solver's cables).
 pub(crate) const CABLE: &[Field] = &[
     ("name", None),
     ("points", None),
@@ -122,11 +120,11 @@ pub(crate) const CABLE: &[Field] = &[
     ("running_tension", Some(null)),
 ];
 
-/// `scene.Drive`'s fields.
+/// A drive's fields.
 pub(crate) const DRIVE: &[Field] = &[
     ("body", None),
     ("type", None),
-    // rung AC.2 (1.19.0): the coordinate it drives on a body of two, written only when set
+    // 1.19.0: the coordinate it drives on a body of two, written only when set
     // (WRITTEN_WHEN_SET)
     ("on", Some(null)),
     ("angle", Some(null)),
@@ -140,7 +138,7 @@ pub(crate) const DRIVE: &[Field] = &[
     ("stall_fraction", Some(|| f(0.05))),
 ];
 
-/// `scene.Scenario`'s fields.
+/// The scenario's fields.
 pub(crate) const SCENARIO: &[Field] = &[
     ("gravity", Some(|| floats(&[0.0, 0.0, -9.81]))),
     ("duration", Some(|| f(1.0))),
@@ -149,11 +147,11 @@ pub(crate) const SCENARIO: &[Field] = &[
     ("expect", Some(empty)),
     ("taut", Some(empty)),
     ("stops", Some(empty)),
-    // rung Y.2 (1.15.0): contacts between patches, written only when set (WRITTEN_WHEN_SET)
+    // 1.15.0: contacts between patches, written only when set (WRITTEN_WHEN_SET)
     ("contacts", Some(empty)),
 ];
 
-/// `scene.SolverSettings`'s fields.
+/// The solver settings' fields.
 pub(crate) const SOLVER: &[Field] = &[
     ("spacing", Some(|| f(3e-4))),
     ("substep", Some(|| f(1e-4))),
@@ -178,57 +176,56 @@ pub(crate) const SOLVER: &[Field] = &[
     ("newton_max", Some(null)),
 ];
 
-/// What a scene without tendons is written as (`scene.SCENE_VERSION`,
-/// unchanged since rung G.1).
+/// What a scene without tendons is written as (unchanged since 1.7.1).
 pub const SCENE_VERSION: i64 = 2;
-/// What a scene with a `tendons` section is written as
-/// (`scene.TENDON_SCENE_VERSION`, rung T.1).
+/// What a scene with a `tendons` section is written as (since the tendon
+/// mode was added, before 1.0.0).
 pub const TENDON_SCENE_VERSION: i64 = 3;
-/// What a scene whose `tendons` section has a spring is written as (rung
-/// E.3, 1.6.0): the version is raised with the field, so a reader of 1.5.0
+/// What a scene whose `tendons` section has a spring is written as
+/// (1.6.0): the version is raised with the field, so a reader of 1.5.0
 /// or before refuses such a scene by its version (a newer one) rather than
 /// by an unknown field, and every scene without a spring is written as it
 /// always was ([`SCENE_VERSION`] or [`TENDON_SCENE_VERSION`]), byte for
 /// byte.  A file that states an earlier version and holds springs (the
-/// spring's ladder scenes of rung E.2 say 3) is read all the same: every
+/// spring's ladder scenes of 1.6.0 say 3) is read all the same: every
 /// version reads the same way, and is written as this one.
 pub const SPRING_SCENE_VERSION: i64 = 4;
-/// What a scene that gives a spring's size or a colour is written as (rung
-/// F.3, 1.7.0), raised as [`SPRING_SCENE_VERSION`] was for a spring: a
+/// What a scene that gives a spring's size or a colour is written as
+/// (1.7.0), raised as [`SPRING_SCENE_VERSION`] was for a spring: a
 /// reader of 1.6.0 or before refuses such a scene by its version rather
 /// than by an unknown field, and every scene without one is written as it
 /// was (2, 3 or 4), byte for byte.  The fields are [`APPEARANCE_FIELDS`];
 /// none of them is read by a solver, a check other than the design check's
 /// spring class, or an output.
 pub const APPEARANCE_SCENE_VERSION: i64 = 5;
-/// What a scene with a twisted segment is written as (rung J.1, 1.9.0: a
+/// What a scene with a twisted segment is written as (1.9.0: a
 /// node's `twist`), the version after [`APPEARANCE_SCENE_VERSION`], raised
 /// as that one and [`SPRING_SCENE_VERSION`] were: a reader of 1.8.0 or
 /// before refuses such a scene by its version rather than by an unknown
 /// field, and every scene without a twist is written as it was (2 to 5),
 /// byte for byte.
 pub const TWIST_SCENE_VERSION: i64 = APPEARANCE_SCENE_VERSION + 1;
-/// What a scene with a runner or a `bears_on` is written as (rung K.2,
-/// 1.10.0: a node of type `runner`, a node's or a twist's `bears_on`), the
+/// What a scene with a runner or a `bears_on` is written as (1.10.0: a
+/// node of type `runner`, a node's or a twist's `bears_on`), the
 /// version after [`TWIST_SCENE_VERSION`], raised as that one was: a reader
 /// of 1.9.0 or before refuses such a scene by its version rather than by a
 /// node type or a field it does not have, and every scene without one is
 /// written as it was (2 to 6), byte for byte.  A file that states an
-/// earlier version and holds one (rung K.1's ladder cases state 6) is read
+/// earlier version and holds one (1.10.0's ladder cases state 6) is read
 /// all the same, and written as this one.
 pub const RUNNER_SCENE_VERSION: i64 = TWIST_SCENE_VERSION + 1;
-/// What a scene with a coupling is written as (rung U.2, 1.12.0:
+/// What a scene with a coupling is written as (1.12.0:
 /// `tendons.couplings[]`), the version after [`RUNNER_SCENE_VERSION`],
 /// raised as that one was: a reader of 1.11.0 or before refuses such a
 /// scene by its version rather than by a field its tendons section does not
 /// have, and every scene without one is written as it was (2 to 7), byte
 /// for byte.  A `couplings` key given and not null raises it, an empty list
-/// included (1.11.0's reader refuses the key itself, as rung K.2 held for an
+/// included (1.11.0's reader refuses the key itself, as 1.10.0 held for an
 /// empty `bears_on`).  A file that states an earlier version and holds one
-/// (rung U.1's ladder cases state 3) is read all the same, and written as
+/// (1.12.0's ladder cases state 3) is read all the same, and written as
 /// this one.
 pub const COUPLING_SCENE_VERSION: i64 = RUNNER_SCENE_VERSION + 1;
-/// What a scene with a pin or a slot is written as (rung W.2, 1.13.0:
+/// What a scene with a pin or a slot is written as (1.13.0:
 /// `tendons.pins[]` and `tendons.slots[]`, the closed loop), the version
 /// after [`COUPLING_SCENE_VERSION`], raised as that one was: a reader of
 /// 1.12.0 or before refuses such a scene by its version rather than by a
@@ -236,51 +233,50 @@ pub const COUPLING_SCENE_VERSION: i64 = RUNNER_SCENE_VERSION + 1;
 /// written as it was (2 to 8), byte for byte.  A `pins` or `slots` key
 /// given and not null raises it, an empty list included (1.12.0's reader
 /// refuses the key itself).  A file that states an earlier version and
-/// holds one (rung Q.3's ladder cases state 3) is read all the same, and
+/// holds one (1.11.0's ladder cases state 3) is read all the same, and
 /// written as this one.
 pub const LOOP_SCENE_VERSION: i64 = COUPLING_SCENE_VERSION + 1;
-/// What a scene with a screw or a joint spring is written as (rung X.2,
-/// 1.14.0: a body of kind `screw`, or one giving a screw's `pitch` or
+/// What a scene with a screw or a joint spring is written as (1.14.0: a
+/// body of kind `screw`, or one giving a screw's `pitch` or
 /// `hand`; a `tendons.springs[]` entry giving `joint`), the version after
 /// [`LOOP_SCENE_VERSION`], raised as that one was: a reader of 1.13.0 or
 /// before refuses such a scene by its version rather than by a kind or a
 /// field it does not have, and every scene without one is written as it was
 /// (2 to 9), byte for byte.  A file that states an earlier version and holds
-/// one (rung X.1's ladder cases state 3) is read all the same, and written
+/// one (1.14.0's ladder cases state 3) is read all the same, and written
 /// as this one.
 pub const SCREW_SCENE_VERSION: i64 = LOOP_SCENE_VERSION + 1;
-/// What a scene with a contact is written as (rung Y.2, 1.15.0:
+/// What a scene with a contact is written as (1.15.0:
 /// `scenario.contacts[]`, a named pair of guides on two bodies), the version
 /// after [`SCREW_SCENE_VERSION`], raised as that one was: a reader of 1.14.0
 /// or before refuses such a scene by its version rather than by a field its
 /// scenario does not have, and every scene without one is written as it was
 /// (2 to 10), byte for byte.  A `contacts` key given and not null raises it,
-/// an empty list included (1.14.0's reader refuses the key itself, as rung
-/// U.2 held for an empty `couplings`).  A file that states an earlier version
-/// and holds one (rung Y.1's ladder cases state 3) is read all the same, and
-/// written as this one.
+/// an empty list included (1.14.0's reader refuses the key itself, as
+/// 1.12.0 held for an empty `couplings`).  A file that states an earlier
+/// version and holds one (1.15.0's ladder cases state 3) is read all the
+/// same, and written as this one.
 pub const CONTACT_SCENE_VERSION: i64 = SCREW_SCENE_VERSION + 1;
-/// What a scene with a law is written as (rung Z.2, 1.16.0:
+/// What a scene with a law is written as (1.16.0:
 /// `tendons.laws[]`, a one-sided table between two joint coordinates), the
 /// version after [`CONTACT_SCENE_VERSION`], raised as that one was: a reader
 /// of 1.15.0 or before refuses such a scene by its version rather than by a
 /// field its tendons section does not have, and every scene without one is
 /// written as it was (2 to 11), byte for byte.  A `laws` key given and not
 /// null raises it, an empty list included (1.15.0's reader refuses the key
-/// itself).  A file that states an earlier version and holds one (rung
-/// Z.1's ladder cases state 3) is read all the same, and written as this
-/// one.
+/// itself).  A file that states an earlier version and holds one (1.16.0's
+/// ladder cases state 3) is read all the same, and written as this one.
 pub const LAW_SCENE_VERSION: i64 = CONTACT_SCENE_VERSION + 1;
-/// What a scene with a joint's pin is written as (rung AA.2, 1.17.0: a
+/// What a scene with a joint's pin is written as (1.17.0: a
 /// `tendons.joints[]` entry giving `pin_radius` or `pin`), the version after
 /// [`LAW_SCENE_VERSION`], raised as that one was: a reader of 1.16.0 or
 /// before refuses such a scene by its version rather than by a field its
 /// joints do not have, and every scene without one is written as it was (2
 /// to 12), byte for byte.  Either key given and not null raises it.  A file
-/// that states an earlier version and holds one (rung AA.1's
+/// that states an earlier version and holds one (1.17.0's
 /// `chain_pendulum` states 3) is read all the same, and written as this one.
 pub const PIN_SCENE_VERSION: i64 = LAW_SCENE_VERSION + 1;
-/// What a scene with a belt is written as (rung AB.2, 1.18.0: a
+/// What a scene with a belt is written as (1.18.0: a
 /// `tendons.cables[]` entry giving `closed`, or a node of one giving
 /// `teeth`), the version after [`PIN_SCENE_VERSION`], raised as that one
 /// was: a reader of 1.17.0 or before refuses such a scene by its version
@@ -288,56 +284,55 @@ pub const PIN_SCENE_VERSION: i64 = LAW_SCENE_VERSION + 1;
 /// without one is written as it was (2 to 13), byte for byte.  Either key
 /// given raises it, `false` included (1.17.0's reader refuses the key
 /// itself; the reader refuses null).  A file that states an earlier version
-/// and holds one (rung AB.1's belt cases state 3) is read all the same, and
+/// and holds one (1.18.0's belt cases state 3) is read all the same, and
 /// written as this one.
 pub const BELT_SCENE_VERSION: i64 = PIN_SCENE_VERSION + 1;
 /// What a scene with a joint of more than one coordinate is written as
-/// (rung AC.2, 1.19.0: a body of kind `ball`, `cylindrical` or `universal`,
+/// (1.19.0: a body of kind `ball`, `cylindrical` or `universal`,
 /// or giving a `point`, an `axis_a` or an `axis_b`; a drive giving `on`;
 /// a `free` body in a scene with a `tendons` section), the version after
 /// [`BELT_SCENE_VERSION`], raised as that one was: a reader of 1.18.0 or
 /// before refuses such a scene by its version rather than by a kind or a
 /// field it does not have (or, a free body in the tendon mode, by its
 /// kind), and every scene without one is written as it was (2 to 14), byte
-/// for byte.  A file that states an earlier version and holds one (rung
-/// AC.1's ladder cases state 3) is read all the same, and written as this
-/// one.
+/// for byte.  A file that states an earlier version and holds one (1.19.0's
+/// ladder cases state 3) is read all the same, and written as this one.
 pub const BALL_SCENE_VERSION: i64 = BELT_SCENE_VERSION + 1;
-/// What a scene with a force law is written as (rung AD.2, 1.20.0:
+/// What a scene with a force law is written as (1.20.0:
 /// `tendons.forces[]`, a magnet, a damper or a bumper between two points),
 /// the version after [`BALL_SCENE_VERSION`], raised as that one was: a
 /// reader of 1.19.0 or before refuses such a scene by its version rather
 /// than by a field its tendons section does not have, and every scene
 /// without one is written as it was (2 to 15), byte for byte.  A `forces`
 /// key given and not null raises it, an empty list included (1.19.0's
-/// reader refuses the key itself, as rung Z.2 held for an empty `laws`).  A
-/// file that states an earlier version and holds one (rung AD.1's ladder
+/// reader refuses the key itself, as 1.16.0 held for an empty `laws`).  A
+/// file that states an earlier version and holds one (1.20.0's ladder
 /// cases state 3) is read all the same, and written as this one.
 pub const FORCE_SCENE_VERSION: i64 = BALL_SCENE_VERSION + 1;
-/// What a scene that gives a display field is written as (rung AH.3,
-/// 1.23.0, goal-v1.23.0's item 2: one of [`DISPLAY_FIELDS`], or a coupling's
-/// pitch radius beside its `ratio`, the owner's ruling Q2 (a)), the version
-/// after [`FORCE_SCENE_VERSION`], goal-v1.22.0's newest, raised as
+/// What a scene that gives a display field is written as (1.23.0: one of
+/// [`DISPLAY_FIELDS`], or a coupling's pitch radius beside its `ratio`, which
+/// 1.23.0 allowed, the ratio governing the solver and the radii drawn), the
+/// version after [`FORCE_SCENE_VERSION`], 1.22.0's newest, raised as
 /// [`APPEARANCE_SCENE_VERSION`] was for a colour: a reader of 1.22.0 or
 /// before refuses such a scene by its version rather than by a field it
 /// does not have (or, a stop's, reads it and draws nothing), and every
 /// scene without one is written as it was (2 to 16), byte for byte.  A
 /// field given and not null raises it (null is refused by the reader).
 /// No solver or output reads one, and the design check only to WARN
-/// ([`crate::tendons::Looks`]).  A body's `shape` (rung AH.8,
+/// ([`crate::tendons::Looks`]).  A body's `shape` (1.23.0,
 /// [`DISPLAY_BODY_FIELDS`]) raises it too.
 pub const DISPLAY_SCENE_VERSION: i64 = FORCE_SCENE_VERSION + 1;
-/// What a scene that gives the tendon settings' `strict` is written as (rung
-/// AI.3, 1.24.0's item 4: the rigid verdict, the regularized fallback not
-/// tried), the version after [`DISPLAY_SCENE_VERSION`], goal-v1.23.0's
-/// newest, raised as each before it was: a reader of 1.23.0 or before
-/// refuses such a scene by its version rather than by a field its settings
-/// do not list, and every scene without one is written as it was (2 to
-/// 17), byte for byte.  The key given raises it, `false` included (1.23.0's
-/// reader refuses the key itself; the reader refuses null).
+/// What a scene that gives the tendon settings' `strict` is written as
+/// (1.24.0: the rigid verdict, the regularized fallback not tried), the
+/// version after [`DISPLAY_SCENE_VERSION`], 1.23.0's newest, raised as each
+/// before it was: a reader of 1.23.0 or before refuses such a scene by its
+/// version rather than by a field its settings do not list, and every scene
+/// without one is written as it was (2 to 17), byte for byte.  The key
+/// given raises it, `false` included (1.23.0's reader refuses the key
+/// itself; the reader refuses null).
 pub const STRICT_SCENE_VERSION: i64 = DISPLAY_SCENE_VERSION + 1;
 /// The fields that raise the version written to [`DISPLAY_SCENE_VERSION`]
-/// (rung AH.3), as [`APPEARANCE_FIELDS`] lists its own: (the list, its
+/// (1.23.0), as [`APPEARANCE_FIELDS`] lists its own: (the list, its
 /// items' fields).  A node's are looked for in every tendon cable's route
 /// ([`DISPLAY_NODE_FIELDS`]), and a coupling's pitch radii beside a `ratio`
 /// apart (they are 1.12.0's fields, displayed only there).
@@ -355,18 +350,18 @@ pub const DISPLAY_FIELDS: &[(&str, &[&str])] = &[
     ("scenario.contacts", &["color"]),
 ];
 /// A body's fields that raise the version written to
-/// [`DISPLAY_SCENE_VERSION`] (rung AH.8, 1.23.0, goal-v1.23.0's item 5):
-/// its `shape`, the solid drawn where it has no mesh.  The same version as
-/// the other display fields: 1.23.0 is the release that writes it, and a
-/// reader of 1.22.0 or before refuses the version already.  Apart from
-/// [`DISPLAY_FIELDS`], whose every field is a [`crate::tendons::Looks`]'s.
+/// [`DISPLAY_SCENE_VERSION`] (1.23.0): its `shape`, the solid drawn where
+/// it has no mesh.  The same version as the other display fields: 1.23.0
+/// is the release that writes it, and a reader of 1.22.0 or before refuses
+/// the version already.  Apart from [`DISPLAY_FIELDS`], whose every field
+/// is a [`crate::tendons::Looks`]'s.
 pub const DISPLAY_BODY_FIELDS: [&str; 1] = ["shape"];
 /// A tendon node's fields that raise the version to
-/// [`DISPLAY_SCENE_VERSION`] (rung AH.3): a `wrap`'s `width`, a `drum`'s
+/// [`DISPLAY_SCENE_VERSION`] (1.23.0): a `wrap`'s `width`, a `drum`'s
 /// `length`, and either's `color`.
 pub const DISPLAY_NODE_FIELDS: [&str; 3] = ["width", "length", "color"];
 /// The fields that raise the version written to
-/// [`APPEARANCE_SCENE_VERSION`] (rung F.3), as (the list, its items'
+/// [`APPEARANCE_SCENE_VERSION`] (1.7.0), as (the list, its items'
 /// fields): a body's colour, a tendon cable's, and a spring's sizes and
 /// colour.  A body's `color` given as null is "not given" (it is written
 /// only when set); elsewhere null is refused by the reader.
@@ -378,8 +373,8 @@ pub const APPEARANCE_FIELDS: &[(&str, &[&str])] = &[
         &["diameter", "wire_diameter", "turns", "color"],
     ),
 ];
-/// The versions this reader takes (`scene.READ_VERSIONS`: version 1 files
-/// load unchanged, every later addition being optional).
+/// The versions this reader takes (version 1 files load unchanged, every
+/// later addition being optional).
 pub const READ_VERSIONS: [i64; 18] = [
     1,
     2,
@@ -422,12 +417,12 @@ fn given(v: &Json, key: &str) -> bool {
     v.get(key).is_some_and(|x| !matches!(x, Json::Null))
 }
 
-/// Whether the document `d` gives a node a `twist` (rung J.1), not null.
+/// Whether the document `d` gives a node a `twist` (1.9.0), not null.
 fn twisted(d: &Json) -> bool {
     any_node(d, |n| given(n, "twist"))
 }
 
-/// Whether the document `d` has a runner or a `bears_on` (rung K.2): a node
+/// Whether the document `d` has a runner or a `bears_on` (1.10.0): a node
 /// of type `runner`, or a `bears_on` on a node or in its twist, not null
 /// (an empty list included: 1.9.0's reader would refuse the field).
 fn runners(d: &Json) -> bool {
@@ -443,10 +438,9 @@ fn appearance(d: &Json) -> bool {
     gives(d, APPEARANCE_FIELDS)
 }
 
-/// Whether the document `d` gives a display field (rung AH.3): one of
-/// [`DISPLAY_FIELDS`], [`DISPLAY_BODY_FIELDS`] (rung AH.8) or
-/// [`DISPLAY_NODE_FIELDS`], or a coupling's pitch
-/// radius beside its `ratio`, each not null.
+/// Whether the document `d` gives a display field (1.23.0): one of
+/// [`DISPLAY_FIELDS`], [`DISPLAY_BODY_FIELDS`] or [`DISPLAY_NODE_FIELDS`],
+/// or a coupling's pitch radius beside its `ratio`, each not null.
 fn displayed(d: &Json) -> bool {
     let radii_beside_ratio = d
         .get("tendons")
@@ -476,7 +470,7 @@ fn gives(d: &Json, fields: &[(&str, &[&str])]) -> bool {
     })
 }
 
-/// Whether the document `d` has a screw or a joint spring (rung X.2): a
+/// Whether the document `d` has a screw or a joint spring (1.14.0): a
 /// body of kind `screw` or giving `pitch` or `hand` (not null; refused on
 /// any other kind, after the version is chosen), or a spring giving `joint`
 /// (not null).
@@ -509,8 +503,8 @@ pub fn read_versions_words() -> String {
     }
 }
 
-/// One dataclass from the object `v` (`Cls(**v)`): every field in order,
-/// the value read or the default.
+/// One section from the object `v`, read against `fields`: every field in
+/// order, the value read or the default.
 fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json, SceneError> {
     let Json::Object(kv) = v else {
         return Err(SceneError::value(path, v, format!("an object ({what})")));
@@ -538,7 +532,7 @@ fn dataclass(v: &Json, path: &Path, fields: &[Field], what: &str) -> Result<Json
     Ok(Json::Object(out))
 }
 
-/// A list of dataclasses (`[Cls(**x) for x in d.get(key, [])]`).
+/// A list of sections read against `fields` (absent is an empty list).
 fn dataclasses(d: &Json, key: &str, fields: &[Field], what: &str) -> Result<Json, SceneError> {
     let path = Path::root().key(key);
     match d.get(key) {
@@ -559,8 +553,9 @@ fn dataclasses(d: &Json, key: &str, fields: &[Field], what: &str) -> Result<Json
     }
 }
 
-/// Python's `involve_scene not in READ_VERSIONS` (`1.0 == 1` and `True ==
-/// 1` in Python, so both are version 1 there, and here).
+/// The version `v` states, when it is one of [`READ_VERSIONS`]: an integer,
+/// a float of an integer's value (`1.0` is 1), or `true` (1), as scenes
+/// written before 1.0.0 were read.
 #[expect(
     clippy::float_cmp,
     reason = "a version written as a float is an integer exactly or not one"
@@ -582,14 +577,14 @@ pub(crate) fn version(v: Option<&Json>) -> Option<i64> {
     }
 }
 
-/// Whether the tendons section `t` gives a joint a pin (rung AA.2): a
+/// Whether the tendons section `t` gives a joint a pin (1.17.0): a
 /// `tendons.joints[]` entry with `pin_radius` or `pin`, not null.
 fn pinned(t: &Json) -> bool {
     matches!(t.get("joints"), Some(Json::Array(a))
         if a.iter().any(|j| given(j, "pin_radius") || given(j, "pin")))
 }
 
-/// Whether the document `d` gives a belt (rung AB.2): a cord's `closed` or a
+/// Whether the document `d` gives a belt (1.18.0): a cord's `closed` or a
 /// node's `teeth`, not null.
 fn belted(d: &Json) -> bool {
     let cords = d
@@ -599,8 +594,8 @@ fn belted(d: &Json) -> bool {
     cords || any_node(d, |n| given(n, "teeth"))
 }
 
-/// Whether the document `d` has a joint of more than one coordinate (rung
-/// AC.2): a body of kind `ball`, `cylindrical` or `universal`, or giving
+/// Whether the document `d` has a joint of more than one coordinate
+/// (1.19.0): a body of kind `ball`, `cylindrical` or `universal`, or giving
 /// `point`, `axis_a` or `axis_b` (not null; refused on any other kind,
 /// after the version is chosen); a drive giving `on` (not null); or, with
 /// `tendons` given, a body of kind `free` (the particle solver's free body,
@@ -621,24 +616,24 @@ fn jointed(d: &Json, tendons: Option<&Json>) -> bool {
     bodies || items(d.get("drives")).iter().any(|x| given(x, "on"))
 }
 
-/// The version a document is written as (rungs E.3 to AI.3): the newest
+/// The version a document is written as (1.6.0 to 1.24.0): the newest
 /// whose field the document gives, `tendons` its tendons section when given
 /// and not null.
 fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
-    // a spring raises the version written (rung E.3): an empty list is no spring
+    // a spring raises the version written (1.6.0): an empty list is no spring
     let springs = tendons
         .and_then(|t| t.get("springs"))
         .is_some_and(|x| matches!(x, Json::Array(a) if !a.is_empty()));
-    // a spring's size or a colour raises it again (rung F.3), a twist once more (rung J.1), a
-    // runner or a bears_on once more (rung K.2), a coupling once more (rung U.2), a pin or a slot
-    // once more (rung W.2), a screw or a joint spring once more (rung X.2), a contact once more
-    // (rung Y.2: the scenario's `contacts`, given and not null), a law once more (rung Z.2: the
-    // tendons section's `laws`, given and not null), a joint's pin once more (rung AA.2: a joint's
-    // `pin_radius` or `pin`, given and not null), a belt once more (rung AB.2: a cord's `closed`
+    // a spring's size or a colour raises it again (1.7.0), a twist once more (1.9.0), a
+    // runner or a bears_on once more (1.10.0), a coupling once more (1.12.0), a pin or a slot
+    // once more (1.13.0), a screw or a joint spring once more (1.14.0), a contact once more
+    // (1.15.0: the scenario's `contacts`, given and not null), a law once more (1.16.0: the
+    // tendons section's `laws`, given and not null), a joint's pin once more (1.17.0: a joint's
+    // `pin_radius` or `pin`, given and not null), a belt once more (1.18.0: a cord's `closed`
     // or a node's `teeth`, given and not null), a joint of more than one coordinate once more
-    // (rung AC.2: `jointed`), a force law once more (rung AD.2: the tendons section's `forces`,
-    // given and not null), a display field once more (rung AH.3: `displayed`), the settings'
-    // `strict` once more (rung AI.3: given and not null)
+    // (1.19.0: `jointed`), a force law once more (1.20.0: the tendons section's `forces`,
+    // given and not null), a display field once more (1.23.0: `displayed`), the settings'
+    // `strict` once more (1.24.0: given and not null)
     let strict = tendons
         .and_then(|t| t.get("settings"))
         .is_some_and(|s| given(s, "strict"));
@@ -685,8 +680,8 @@ fn written_version(d: &Json, tendons: Option<&Json>) -> i64 {
     }
 }
 
-/// The document Python's `Scene.load(path).to_dict()` would give for the
-/// parsed file `d` (see the module docs), with the version it was read as.
+/// The written form of the parsed file `d` (see the module docs), with the
+/// version it was read as.
 pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     let root = Path::root();
     if !matches!(d, Json::Object(_)) {
@@ -768,9 +763,9 @@ pub(crate) fn normalize(d: &Json) -> Result<(Json, i64), SceneError> {
     Ok((Json::Object(out), read_as))
 }
 
-/// Python's `list(x)` of a JSON value (`acknowledged`): a list stays
-/// itself, an object gives its keys, a string its characters; anything
-/// else is not iterable and refused.
+/// A JSON value (`acknowledged`) as a list, as scenes written before 1.0.0
+/// were read: a list stays itself, an object gives its keys, a string its
+/// characters; anything else is refused.
 fn as_list(v: Option<&Json>, path: &Path) -> Result<Json, SceneError> {
     match v {
         None => Ok(empty()),

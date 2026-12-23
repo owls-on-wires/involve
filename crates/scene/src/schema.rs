@@ -1,8 +1,8 @@
-//! The scene format as a JSON Schema (rung AK.8 of 1.25.0, the batch's
-//! item 7): [`text`] writes a JSON Schema 2020-12 document from the same
-//! tables `docs/scene-format.md` is written from - [`format::FIELDS`] and
-//! [`format::SECTIONS`], the reader's defaults (`normalize`'s tables) and
-//! [`crate::validate::LIMITS`] - so the schema cannot say what the reader does not.
+//! The scene format as a JSON Schema (1.25.0): [`text`] writes a JSON
+//! Schema 2020-12 document from the same tables `docs/scene-format.md` is
+//! written from - [`format::FIELDS`] and [`format::SECTIONS`], the reader's
+//! defaults (`normalize`'s tables) and [`crate::validate::LIMITS`] - so the
+//! schema cannot say what the reader does not.
 //! `involve schema` prints it and `tools/gen_format_docs.sh` writes it to
 //! `docs/scene.schema.json`, where a test (`crates/involve/tests/docs.rs`)
 //! holds the file to this output.  An editor reads it for completion and
@@ -16,10 +16,8 @@
 //! takes (`crates/scene/tests/schema.rs`, `crates/involve/tests/schema.rs`).
 //! The forms the reader takes beyond a field's documented type - a switch
 //! read by its truth ([`TRUTH_READ`]), a falsy value read as the field left
-//! out ([`LEFT_OUT_AS`]) - the
-//! schema takes too (attempt 2 of the rung, after its verifier found
-//! attempt 1's schema refusing `"design_check": 1`, which `involve check`
-//! runs).
+//! out ([`LEFT_OUT_AS`]) - the schema takes too (a first schema's `boolean`
+//! refused `"design_check": 1`, which `involve check` runs).
 //! What it does not express stays the reader's: the rules between fields
 //! (a parent chain's depth, two axes across each other, a pin's two points
 //! meeting, which fields a body's kind needs), named in each field's
@@ -36,7 +34,7 @@
 //! list's length ([`COUNTS`]), a switch's type, or [`RELATIONAL`].
 //!
 //! [`validate`] is Involve's own validator for exactly the keywords this
-//! module writes ([`KEYWORDS`]; the owner's ruling Q7 (a): no dependency),
+//! module writes ([`KEYWORDS`], so the schema adds no dependency),
 //! refusing a schema with any other, so the generator cannot drift past
 //! what is checked.
 
@@ -170,7 +168,7 @@ pub const COLUMNS: &[Columns] = &[
 /// field to each object of the every-field scene and holds the reader's
 /// verdict to this list.
 pub const CLOSED: &[&str] = &[
-    // the top level (rung AN.7: version 19's reader refuses a key it does not have, naming the
+    // the top level (2.0.0: version 19's reader refuses a key it does not have, naming the
     // field meant)
     "",
     "bodies[]",
@@ -269,24 +267,24 @@ pub const DEPENDENT: &[(&str, &str, &[&str])] =
     &[("bodies[].guides[]", "u", &["u0", "u1", "v0", "v1"])];
 
 /// The switches the reader reads by their truth (`boolean` in
-/// `model.rs`, `is_none_or(Json::truthy)` for `route_check`, both Python's
-/// `if x:`): any value is taken, null, `false`, `0`, `""`, `[]` and `{}`
-/// read as false and every other as true.  Their schema asserts no type
-/// (attempt 2 of rung AK.8: attempt 1's `boolean` refused `"design_check":
-/// 1`, which `involve check` runs); the description says the format's
-/// words.  The boolean fields not listed (`closed`, `teeth`, `strict`) the
-/// reader holds to a boolean.  A test holds the list to the reader both
-/// ways: each listed field takes every probe form, and each boolean field
-/// not listed refuses a string.
+/// `model.rs`, `is_none_or(Json::truthy)` for `route_check`): any value is
+/// taken, null, `false`, `0`, `""`, `[]` and `{}` read as false and every
+/// other as true.  Their schema asserts no type (a first schema's `boolean`
+/// refused `"design_check": 1`, which `involve check` runs); the
+/// description says the format's words.  The boolean fields not listed
+/// (`closed`, `teeth`, `strict`) the reader holds to a boolean.  A test
+/// holds the list to the reader both ways: each listed field takes every
+/// probe form, and each boolean field not listed refuses a string.
 pub const TRUTH_READ: &[&str] = &["design_check", "joints[].friction", "solver.route_check"];
 
 /// The values the reader reads as the field left out, beyond its type's
 /// own (`null` where the type words say `or null`): (the field, the values
 /// as JSON text).  A section's list takes null as empty, and `acknowledged`
 /// (`as_list`) an empty string or object; a number read through `or_zero`
-/// (Python's `x or 0`), a parent through `string_opt`, a crest or a
-/// `noback` through their truth, take the falsy values listed.  The schema writes each as one
-/// more `enum` branch (attempt 2 of rung AK.8, its verifier's finding).
+/// (any falsy value reads as 0), a parent through `string_opt`, a crest or
+/// a `noback` through their truth, take the falsy values listed.  The
+/// schema writes each as one more `enum` branch (1.25.0, found missing
+/// from a first schema).
 /// A test holds each listed value to the reader (taken at the field), and
 /// the probe `the_schema_refuses_no_value_the_reader_takes` finds any the
 /// list is missing.
@@ -298,7 +296,7 @@ pub const LEFT_OUT_AS: &[(&str, &[&str])] = &[
     ("loads", &["null"]),
     ("stops", &["null"]),
     ("contacts", &["null"]),
-    // rung AN.4: the cords' list may be left out, and like every other list of the section a
+    // 2.0.0: the cords' list may be left out, and like every other list of the section a
     // null reads as left out
     ("cords", &["null"]),
     ("joints", &["null"]),
@@ -950,7 +948,7 @@ fn field_schema(field: &Field) -> Result<Json, String> {
         }
         one
     };
-    // the version: the one the input commands read (rung AN.7: every earlier one is refused
+    // the version: the one the input commands read (2.0.0: every earlier one is refused
     // by name, `involve migrate` its remedy)
     if field.path == "involve_scene" {
         schema = obj(vec![(

@@ -1,16 +1,15 @@
-//! The scene as a typed model (the Python engine's `involve/scene.py`'s dataclasses),
-//! read from the written document (`normalize`) and checked as
-//! `Scene.load` checks it.
+//! The scene as a typed model: its bodies, drives, scenario, solver
+//! settings and tendon section, read from the written document
+//! (`normalize`) and checked.
 //!
 //! The model is a read-only view.  What is written back is the document
-//! the model was read from ([`Scene::doc`]), which is exactly what Python's
-//! `to_dict` holds: every dataclass field with the value as read, the
-//! free-form sections (`tendons`, `guides`, `loads`, ...) with their keys in
-//! the order read.  A typed model cannot say whether a scene wrote `2` or
-//! `2.0`, or in which order a guide's keys came; the document can, and the
-//! Python writer depends on both.  So a tool that changes a scene changes
-//! the document and reads it again ([`Scene::from_doc`]), which also checks
-//! the change.
+//! the model was read from ([`Scene::doc`]): every field of a section read
+//! by its table with the value as read, the free-form sections (`tendons`,
+//! `guides`, `loads`, ...) with their keys in the order read.  A typed model
+//! cannot say whether a scene wrote `2` or `2.0`, or in which order a
+//! guide's keys came; the document can, and the written bytes depend on
+//! both.  So a tool that changes a scene changes the document and reads it
+//! again ([`Scene::from_doc`]), which also checks the change.
 //!
 //! Units SI (m, kg, s, N, rad).  A body's `position` (m) and `quaternion`
 //! (x, y, z, w) place its own frame in the world; its mesh, `com`,
@@ -29,14 +28,14 @@ use crate::stl::{
 };
 use crate::tendons::{Looks, Tendons};
 
-/// Body kinds (`scene.KINDS`).
+/// Body kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// Never moves.
     Fixed,
-    /// Six degrees of freedom: the particle solver's, and since rung AC.2
-    /// (1.19.0) the tendon mode's too, read there with its mass and inertia
-    /// on the world (no `parent`); its coordinates the com's travel and a
+    /// Six degrees of freedom: the particle solver's, and since 1.19.0
+    /// the tendon mode's too, read there with its mass and inertia on the
+    /// world (no `parent`); its coordinates the com's travel and a
     /// rotation vector ([`Kind::coordinates`]).
     Free,
     /// Translates along `axis`, no rotation.
@@ -46,26 +45,25 @@ pub enum Kind {
     /// A hinge whose angle a drive prescribes.
     Driven,
     /// Travels along `axis` and turns about it as it travels, by a turn a
-    /// `pitch` (rung X.2, 1.14.0: a lead screw, a threaded lid): its one
-    /// coordinate is the travel, in metres as a slide's, the turn
-    /// following it by `2 pi q / pitch`, its sign the `hand`'s.
+    /// `pitch` (1.14.0: a lead screw, a threaded lid): its one coordinate
+    /// is the travel, in metres as a slide's, the turn following it by
+    /// `2 pi q / pitch`, its sign the `hand`'s.
     Screw,
-    /// Turns about its `point` in every direction (rung AC.2, 1.19.0: a
-    /// printed socket, a tripod head): three coordinates, the rotation
-    /// vector of its turn (AC.0's derivation, section 4), no axis.
+    /// Turns about its `point` in every direction (1.19.0: a printed
+    /// socket, a tripod head): three coordinates, the rotation vector
+    /// of its turn, no axis.
     Ball,
     /// Turns about its `axis` through its `position` and slides along it
-    /// (rung AC.2, 1.19.0: a shaft in a plain bearing): two coordinates,
-    /// the `turn` (rad) and the `travel` (m).
+    /// (1.19.0: a shaft in a plain bearing): two coordinates, the `turn`
+    /// (rad) and the `travel` (m).
     Cylindrical,
     /// Turns about two perpendicular axes through its `point`, `axis_a`
-    /// on its parent and `axis_b` carried by the first turn (rung AC.2,
-    /// 1.19.0: a gimbal, a Cardan joint): two coordinates, `a` and `b`
-    /// (rad).
+    /// on its parent and `axis_b` carried by the first turn (1.19.0: a
+    /// gimbal, a Cardan joint): two coordinates, `a` and `b` (rad).
     Universal,
 }
 
-/// A screw's hand (rung X.2, 1.14.0): which way it turns as it advances.
+/// A screw's hand (1.14.0): which way it turns as it advances.
 /// A right-hand screw turning positively about its `axis` (by the right
 /// hand's rule) advances along +`axis`; a left-hand one along -`axis`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,8 +111,8 @@ impl Kind {
         }
     }
 
-    /// True for the kinds with an axis (slide, hinge, driven, since rung
-    /// X.2 the screw, and since rung AC.2 the cylindrical joint).
+    /// True for the kinds with an axis (slide, hinge, driven, since 1.14.0
+    /// the screw, and since 1.19.0 the cylindrical joint).
     #[must_use]
     pub fn has_axis(self) -> bool {
         matches!(
@@ -125,20 +123,19 @@ impl Kind {
 
     /// True for the kinds with one joint coordinate (a hinge's or a driven
     /// hinge's angle, a slide's or a screw's travel): what a joint spring
-    /// acts on (rung X.2), every kind but `fixed`, `free` and (rung AC.2)
+    /// acts on (1.14.0), every kind but `fixed`, `free` and (1.19.0)
     /// the joints of more than one coordinate.
     #[must_use]
     pub fn has_coordinate(self) -> bool {
         self.coordinates().len() == 1
     }
 
-    /// Its joint's coordinates by name, in their order (rung AC.2, 1.19.0;
-    /// AC.0's derivation, sections 4 and 7): none on a `fixed` body, one
-    /// on a slide, a hinge, a driven hinge or a screw (`travel`, `angle`),
-    /// two on a cylindrical joint (`turn`, `travel`) and on a universal
-    /// (`a`, `b`, its two axes'), three on a ball (`rx`, `ry`, `rz`, its
-    /// rotation vector) and six on a free body (`x`, `y`, `z` its com's
-    /// travel, then `rx`, `ry`, `rz`).
+    /// Its joint's coordinates by name, in their order (1.19.0): none on a
+    /// `fixed` body, one on a slide, a hinge, a driven hinge or a screw
+    /// (`travel`, `angle`), two on a cylindrical joint (`turn`, `travel`)
+    /// and on a universal (`a`, `b`, its two axes'), three on a ball
+    /// (`rx`, `ry`, `rz`, its rotation vector) and six on a free body
+    /// (`x`, `y`, `z` its com's travel, then `rx`, `ry`, `rz`).
     #[must_use]
     pub fn coordinates(self) -> &'static [&'static str] {
         match self {
@@ -152,12 +149,12 @@ impl Kind {
         }
     }
 
-    /// The coordinates a drive's `on` names on a body of this kind (rung
-    /// AC.2, 1.19.0): a cylindrical joint's and a universal's, each one a
-    /// table can give (an angle or a travel); `None` on every other kind,
-    /// a one-coordinate joint's drive needing no `on`, and a ball's or a
-    /// free body's turn being a rotation vector, which no table of an
-    /// angle gives (AC.0's stop flag S4).
+    /// The coordinates a drive's `on` names on a body of this kind
+    /// (1.19.0): a cylindrical joint's and a universal's, each one a table
+    /// can give (an angle or a travel); `None` on every other kind, a
+    /// one-coordinate joint's drive needing no `on`, and a ball's or a free
+    /// body's turn being a rotation vector, which no table of an angle
+    /// gives.
     #[must_use]
     pub fn driven_on(self) -> Option<&'static [&'static str]> {
         match self {
@@ -166,20 +163,19 @@ impl Kind {
         }
     }
 
-    /// True for the kinds rung AC.2 (1.19.0) added to the tendon mode,
-    /// whose joints have more than one coordinate: `ball`, `cylindrical`,
-    /// `universal` and the tendon mode's `free`.  Each needs its `mass` and
-    /// `inertia` given (it turns, and all but the universal travel or
-    /// carry their weight off the point), and none takes a mass from a
-    /// mesh.
+    /// True for the kinds 1.19.0 added to the tendon mode, whose joints
+    /// have more than one coordinate: `ball`, `cylindrical`, `universal`
+    /// and the tendon mode's `free`.  Each needs its `mass` and `inertia`
+    /// given (it turns, and all but the universal travel or carry their
+    /// weight off the point), and none takes a mass from a mesh.
     #[must_use]
     pub fn is_multi(self) -> bool {
         self.coordinates().len() > 1
     }
 }
 
-/// The body kinds' names, in `scene.KINDS`'s order (the screw, rung X.2,
-/// then rung AC.2's ball, cylindrical and universal, last).
+/// The body kinds' names, in the format's order (the screw, 1.14.0, then
+/// 1.19.0's ball, cylindrical and universal, last).
 pub const KINDS: [&str; 9] = [
     "fixed",
     "free",
@@ -191,7 +187,7 @@ pub const KINDS: [&str; 9] = [
     "cylindrical",
     "universal",
 ];
-/// The solver modes (`scene.MODES`).
+/// The solver modes.
 pub const MODES: [&str; 3] = ["dynamic", "quasistatic", "tendon"];
 
 /// `solver.mode`.
@@ -199,13 +195,13 @@ pub const MODES: [&str; 3] = ["dynamic", "quasistatic", "tendon"];
 pub enum Mode {
     /// The particle solver, stepping dynamically (the default).
     Dynamic,
-    /// The particle solver's fast path (rung G.3).
+    /// The particle solver's fast path (1.7.1).
     Quasistatic,
-    /// The tendon mode (rung T.1): what this port runs.
+    /// The tendon mode: what Involve runs.
     Tendon,
 }
 
-/// A body (`scene.Body`).
+/// A body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     /// Its name, unique in the scene.
@@ -225,35 +221,32 @@ pub struct Body {
     /// Its centre of mass, body frame.
     pub com: Option<[f64; 3]>,
     /// Its inertia about the com, body frame (3x3; a flat list of 9 is read
-    /// as Python's `reshape(3, 3)` reads it).
+    /// row by row).
     pub inertia: Option<[[f64; 3]; 3]>,
     /// Its density (kg/m^3), used when `mass` is not given.
     pub density: Option<f64>,
     /// A slide's, hinge's, driven body's or screw's axis, world frame (at
     /// the scene's pose; with a `parent`, it moves with the parent).
     pub axis: Option<[f64; 3]>,
-    /// A screw's pitch (m a turn, the travel a turn), > 0 (rung X.2,
-    /// 1.14.0); `None` on every other kind, which the reader refuses one
-    /// on.
+    /// A screw's pitch (m a turn, the travel a turn), > 0 (1.14.0); `None`
+    /// on every other kind, which the reader refuses one on.
     pub pitch: Option<f64>,
-    /// A screw's hand (rung X.2); `None` on every other kind.
+    /// A screw's hand (1.14.0); `None` on every other kind.
     pub hand: Option<Hand>,
     /// A ball's or a universal's point, the centre it turns about, world
     /// frame at the scene's pose as a hinge's pivot (its `position`) is,
-    /// moving with its `parent` (m; rung AC.2, 1.19.0; AC.0's derivation,
-    /// section 4, `c_w = C_p(c)`); `None` on every other kind, which the
-    /// reader refuses one on.
+    /// moving with its `parent` (m; 1.19.0, `c_w = C_p(c)`); `None` on
+    /// every other kind, which the reader refuses one on.
     pub point: Option<[f64; 3]>,
     /// A universal's first axis, on its parent, world frame at the scene's
-    /// pose as a hinge's `axis` is (rung AC.2, 1.19.0); `None` on every
-    /// other kind.
+    /// pose as a hinge's `axis` is (1.19.0); `None` on every other kind.
     pub axis_a: Option<[f64; 3]>,
     /// A universal's second axis, across `axis_a`, carried by the turn
-    /// about it; world frame at the scene's pose (rung AC.2, 1.19.0);
-    /// `None` on every other kind.
+    /// about it; world frame at the scene's pose (1.19.0); `None` on every
+    /// other kind.
     pub axis_b: Option<[f64; 3]>,
-    /// The body its joint is on (rung M.4b, serial joints): None is the
-    /// world, as every scene before M.4b means.  Its pose, axis and joint
+    /// The body its joint is on (1.2.0, serial joints): None is the
+    /// world, as every scene before 1.2.0 means.  Its pose, axis and joint
     /// are given at the scene's pose and move with the parent's; its
     /// coordinate is relative to the parent.
     pub parent: Option<String>,
@@ -273,26 +266,26 @@ pub struct Body {
     pub tilt: Json,
     /// The particle solver's wrap features on this body (default true).
     pub wrap: bool,
-    /// Analytic contact patches of its surface (rung G.1).
+    /// Analytic contact patches of its surface (1.7.1).
     pub guides: Vec<Guide>,
     /// The colour the viewer draws it in, `#rrggbb`, if the scene gives one
-    /// (rung F.3, 1.7.0); absent, the viewer colours it by its kind.  No
-    /// solver, check or output reads it.
+    /// (1.7.0); absent, the viewer colours it by its kind.  No solver,
+    /// check or output reads it.
     pub color: Option<String>,
-    /// The solid the viewer draws it as when it has no mesh (rung AH.8,
-    /// 1.23.0, goal-v1.23.0's item 5: a box or a cylinder in its own frame,
-    /// optionally offset), if the scene gives one.  No solver, check or
-    /// output reads it: its mass and inertia stay the numbers the scene
-    /// gives, and the design check only compares them with it (a WARN past
-    /// a factor, `involve_design`'s `SHAPE_INERTIA_FACTOR`).
+    /// The solid the viewer draws it as when it has no mesh (1.23.0: a box
+    /// or a cylinder in its own frame, optionally offset), if the scene
+    /// gives one.  No solver, check or output reads it: its mass and
+    /// inertia stay the numbers the scene gives, and the design check only
+    /// compares them with it (a WARN past a factor, `involve_design`'s
+    /// `SHAPE_INERTIA_FACTOR`).
     pub shape: Option<BodyShape>,
 }
 
-/// The types a body's `shape` may be (rung AH.8, the owner's ruling Q5
-/// (a)): a sphere is named in the format's docs as a later addition.
+/// The types a body's `shape` may be (1.23.0): a sphere is named in the
+/// format's docs as a later addition.
 pub const SHAPE_TYPES: [&str; 2] = ["box", "cylinder"];
 
-/// The solid of a body's `shape` (rung AH.8), its sizes full lengths as
+/// The solid of a body's `shape` (1.23.0), its sizes full lengths as
 /// URDF's and SDF's are (not `MuJoCo`'s half sizes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Solid {
@@ -345,8 +338,8 @@ impl Solid {
     }
 }
 
-/// A body's `shape` (rung AH.8, 1.23.0): its solid and where it sits in
-/// the body's frame (its `offset`, the identity when left out).
+/// A body's `shape` (1.23.0): its solid and where it sits in the body's
+/// frame (its `offset`, the identity when left out).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyShape {
     /// The solid.
@@ -367,13 +360,12 @@ pub struct BodyShape {
 pub enum CablePretension {
     /// One tension along the whole cable (N).
     Uniform(f64),
-    /// [[s, T], ...]: from arc position s on, tension T (rung P.6).
+    /// [[s, T], ...]: from arc position s on, tension T (1.3.1).
     Table(Vec<[f64; 2]>),
 }
 
-/// A particle-solver cable (`scene.Cable`).  The tendon mode does not read
-/// these; they are typed so that a scene that has them is read whole, and
-/// kept for phase R.P.
+/// A particle-solver cable.  The tendon mode does not read these; they are
+/// typed so that a scene that has them is read whole.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cable {
     /// Its name.
@@ -417,7 +409,7 @@ pub enum DriveKind {
     Motor,
 }
 
-/// A motor's current line (`Drive.current`, rung P.5).
+/// A motor's current line (`Drive.current`, 1.3.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotorCurrent {
     /// The no-load current (A).
@@ -428,17 +420,17 @@ pub struct MotorCurrent {
     pub limit: Option<f64>,
 }
 
-/// A drive (`scene.Drive`).
+/// A drive.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drive {
     /// The driven body.
     pub body: String,
     /// What kind of drive.
     pub kind: DriveKind,
-    /// The coordinate it drives, on a body of more than one (rung AC.2,
-    /// 1.19.0): `"turn"` or `"travel"` on a cylindrical joint, `"a"` or
-    /// `"b"` on a universal ([`Kind::driven_on`]); required there and
-    /// refused on every other kind.
+    /// The coordinate it drives, on a body of more than one (1.19.0):
+    /// `"turn"` or `"travel"` on a cylindrical joint, `"a"` or `"b"` on
+    /// a universal ([`Kind::driven_on`]); required there and refused on
+    /// every other kind.
     pub on: Option<String>,
     /// [[t, q], ...] piecewise linear (rad or m).
     pub angle: Option<Vec<[f64; 2]>>,
@@ -469,9 +461,9 @@ pub struct Load {
     pub point: Option<[f64; 3]>,
     /// [[t, fx, fy, fz], ...] world (N), piecewise linear.
     pub force: Vec<[f64; 4]>,
-    /// How its arrow is drawn (rung AN.11, 2.0.0's item 4): its `draw`
-    /// and its `color` (the arrow's length is its force's share of the
-    /// run's largest load).  No solver, check or output reads it.
+    /// How its arrow is drawn (2.0.0): its `draw` and its `color` (the
+    /// arrow's length is its force's share of the run's largest load).
+    /// No solver, check or output reads it.
     pub looks: crate::tendons::Looks,
 }
 
@@ -486,15 +478,14 @@ pub struct Stop {
     pub body_b: String,
     /// Its face guide's name.
     pub face_b: String,
-    /// How it is drawn (rung AH.3, 1.23.0): its block's `depth` behind
-    /// face a and its `color`.  No solver, check or output reads it.
+    /// How it is drawn (1.23.0): its block's `depth` behind face a and its
+    /// `color`.  No solver, check or output reads it.
     pub looks: Looks,
 }
 
-/// The four pairs a contact may be (rung Y.2, 1.15.0; Y.0's derivation,
-/// section 5): fixed by its two guides' kinds, `guide_a` the convex patch
-/// (a face's `point`, a cylinder, an edge) and `guide_b` the surface it
-/// meets (a face, or a bore).
+/// The four pairs a contact may be (1.15.0): fixed by its two guides'
+/// kinds, `guide_a` the convex patch (a face's `point`, a cylinder, an
+/// edge) and `guide_b` the surface it meets (a face, or a bore).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContactPair {
     /// A face's `point` on a face: the stop's pair, with friction.
@@ -509,7 +500,7 @@ pub enum ContactPair {
 }
 
 /// The pairs by their guides' kinds, (`guide_a`'s, `guide_b`'s, the pair):
-/// every other combination is refused by name (rung Y.2).  The kinds are
+/// every other combination is refused by name (1.15.0).  The kinds are
 /// [`Guide::kind`]'s words.
 pub const CONTACT_PAIRS: [(&str, &str, ContactPair); 4] = [
     ("face", "face", ContactPair::PointOnFace),
@@ -541,8 +532,8 @@ impl ContactPair {
     }
 }
 
-/// Two patches that touch (`Scenario.contacts`, rung Y.2, 1.15.0): a named
-/// pair of guides on two bodies, one-sided (a normal force never negative,
+/// Two patches that touch (`Scenario.contacts`, 1.15.0): a named pair of
+/// guides on two bodies, one-sided (a normal force never negative,
 /// zero while the gap is open), with Coulomb friction in the tangent plane.
 /// The reader holds its names (each a body of the scene and one guide of
 /// it, of the kind its side needs, the two bodies two); the validator the
@@ -562,12 +553,12 @@ pub struct Contact {
     /// The friction coefficient, if given; else the friction table's for
     /// the two bodies' materials ([`Scene::contact_mu`]).
     pub mu: Option<f64>,
-    /// How its mark is drawn (rung AH.3, 1.23.0): its `color` (the mark's
-    /// size stays its force's).  No solver, check or output reads it.
+    /// How its mark is drawn (1.23.0): its `color` (the mark's size stays
+    /// its force's).  No solver, check or output reads it.
     pub looks: Looks,
 }
 
-/// The scenario (`scene.Scenario`).
+/// The scenario.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scenario {
     /// Gravity, world (m/s^2).
@@ -584,16 +575,16 @@ pub struct Scenario {
     pub taut: Json,
     /// Joint stops.
     pub stops: Vec<Stop>,
-    /// Contacts between patches (rung Y.2, 1.15.0).
+    /// Contacts between patches (1.15.0).
     pub contacts: Vec<Contact>,
 }
 
-/// The solver settings (`scene.SolverSettings`).  The particle solver's
-/// fields are typed and kept for phase R.P; the tendon mode reads `mode`.
+/// The solver settings.  The particle solver's fields are typed so that a
+/// scene that has them is read whole; the tendon mode reads `mode`.
 #[derive(Clone, Debug, PartialEq)]
 #[expect(
     missing_docs,
-    reason = "the particle solver's settings, named as the scene format names them (phase R.P)"
+    reason = "the particle solver's settings, named as the scene format names them"
 )]
 pub struct SolverSettings {
     pub spacing: f64,
@@ -631,7 +622,7 @@ pub struct Friction {
     pub mu: f64,
 }
 
-/// A design-check refusal the owner accepts (`Scene.acknowledged`).
+/// A design-check refusal the scene's author accepts (`Scene.acknowledged`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Acknowledged {
     /// An fnmatch pattern on a finding's region.
@@ -640,7 +631,7 @@ pub struct Acknowledged {
     pub reason: Option<String>,
 }
 
-/// One body's mesh as [`Scene::mesh_bytes`] sizes it (rung AL.11).
+/// One body's mesh as [`Scene::mesh_bytes`] sizes it (1.26.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshSize {
     /// The body's index in [`Scene::bodies`].
@@ -684,21 +675,21 @@ pub struct Scene {
     pub mesh_deflection: Option<f64>,
     /// The least resin wall the design allows (m).
     pub min_wall: Option<f64>,
-    /// The design check runs at load (phase R.D).
+    /// Whether the design check runs at load.
     pub design_check: bool,
     /// Design-check refusals accepted.
     pub acknowledged: Vec<Acknowledged>,
     /// The tendon mode's section.
     pub tendons: Option<Tendons>,
-    /// The container the scene was read from (rung V.1), when it was:
+    /// The container the scene was read from (1.0.0), when it was:
     /// its bodies' `mesh` fields then name members of it, not files.
     pub members: Option<MemberSource>,
     pub(crate) doc: Json,
 }
 
 impl Scene {
-    /// Loads the scene file at `path` (`Scene.load`): parses it, makes the
-    /// document Python would write, reads and checks the model.
+    /// Loads the scene file at `path`: parses it, makes its written form,
+    /// reads and checks the model.
     ///
     /// # Errors
     ///
@@ -709,7 +700,7 @@ impl Scene {
     }
 
     /// Loads a scene file an input command was given (`run`, `check`,
-    /// `pack`; rung AN.6, decision 9): [`Scene::load`], but a file of
+    /// `pack`; 2.0.0): [`Scene::load`], but a file of
     /// versions 1 to 18 is refused at `involve_scene` before it is read,
     /// with the remedy `involve migrate` ([`crate::migrate::refuse_earlier`]).
     /// A run's scene (the viewer's, an `.isim`'s) is read by
@@ -763,7 +754,7 @@ impl Scene {
         Scene::from_json(&Scene::json_of(text)?, path)
     }
 
-    /// [`Scene::parse`] for an input command (rung AN.6, decision 9): a
+    /// [`Scene::parse`] for an input command (2.0.0): a
     /// document of versions 1 to 18 is refused at `involve_scene` before it
     /// is read, its remedy `involve migrate FILE` (`file`: the scene file or
     /// container as the command was given it).
@@ -780,8 +771,8 @@ impl Scene {
         Ok(s)
     }
 
-    /// The input commands' refusal of a scene with nothing to run (rung
-    /// AN.7, moved here from the reader): a scene of bodies alone, no cord,
+    /// The input commands' refusal of a scene with nothing to run (2.0.0,
+    /// moved here from the reader): a scene of bodies alone, no cord,
     /// drive or other element, is refused at `cords` with
     /// [`crate::NOTHING_TO_RUN`].  The reader of version 19 takes such a
     /// scene (`involve guides`' own scene of one body is one), as a parser
@@ -855,18 +846,18 @@ impl Scene {
         Scene::from_legacy_doc(doc, path)
     }
 
-    /// The written form: what Python's `to_dict` holds (see the module docs).
+    /// The written form: every field as read (see the module docs).
     #[must_use]
     pub fn doc(&self) -> &Json {
         &self.doc
     }
 
-    /// The written form of versions 1 to 18 this scene means (rung AN.6):
+    /// The written form of versions 1 to 18 this scene means (2.0.0):
     /// [`Scene::doc`] for a scene read as one of them, and for a scene read
     /// as version 19 the old written form its elements stand for (`tendons`,
     /// the scenario's `loads`, `stops` and `contacts`).  The viewer answers
     /// from it, so a migrated scene's responses are its old scene's, byte
-    /// for byte (ground rule 4: the protocol only grows).
+    /// for byte (the viewer's protocol only grows).
     #[must_use]
     pub fn legacy_doc(&self) -> std::borrow::Cow<'_, Json> {
         if self.read_version == crate::migrate::FORMAT_VERSION {
@@ -877,18 +868,19 @@ impl Scene {
     }
 
     /// The version this scene is written as: [`crate::FORMAT_VERSION`],
-    /// whatever it holds and whichever version it was read as (rung AN.5,
-    /// 2.0.0's item 2: one version is written; [`crate::legacy::version`]
-    /// is the one the old writer chose).
+    /// whatever it holds and whichever version it was read as (2.0.0: one
+    /// version is written; [`crate::legacy::version`] is the one the old
+    /// writer chose).
     #[must_use]
     pub fn version(&self) -> i64 {
         crate::migrate::FORMAT_VERSION
     }
 
     /// The scene as Involve writes it, version 19's layout
-    /// ([`mod@crate::migrate`]'s module docs): `json.dump(d, f, indent=1)`'s
-    /// form, no newline at the end.  A scene read as an earlier version is
-    /// written in the new layout, its particle fields left out (rung AN.5;
+    /// ([`mod@crate::migrate`]'s module docs): one space an indent level,
+    /// the separators `,` and `: `, non-ASCII escaped, no newline at the
+    /// end.  A scene read as an earlier version is
+    /// written in the new layout, its particle fields left out (2.0.0;
     /// [`crate::legacy::written`] is the old writer's form).
     #[must_use]
     pub fn to_json(&self) -> String {
@@ -900,8 +892,8 @@ impl Scene {
         }
     }
 
-    /// Writes the scene to `path` as `Scene.save` does (its folder made if
-    /// need be), and remembers the path.
+    /// Writes the scene to `path` as [`Scene::to_json`] gives it (its
+    /// folder made if need be), and remembers the path.
     ///
     /// # Errors
     ///
@@ -917,15 +909,15 @@ impl Scene {
         Ok(())
     }
 
-    /// The body named `name` (`Scene.body`).
+    /// The body named `name`.
     #[must_use]
     pub fn body(&self, name: &str) -> Option<&Body> {
         self.bodies.iter().find(|b| b.name == name)
     }
 
-    /// A law's friction coefficient (rung Z.2, 1.16.0): 0 without a `point`
-    /// (the owner's ruling 4 (a) puts friction at the point, and the reader
-    /// refuses a `mu` without one); else its `mu` when given, and the
+    /// A law's friction coefficient (1.16.0): 0 without a `point`
+    /// (a law's friction acts at its point, and the reader refuses a `mu`
+    /// without one); else its `mu` when given, and the
     /// friction table's for its two bodies' materials when not, as a
     /// contact's ([`Scene::contact_mu`]).
     #[must_use]
@@ -939,7 +931,7 @@ impl Scene {
         })
     }
 
-    /// A contact's friction coefficient (rung Y.2; Y.0's section 11): its
+    /// A contact's friction coefficient (1.15.0): its
     /// `mu` when given, else the friction table's for its two bodies'
     /// materials ([`Scene::mu`], 0 when the table has none); 0 for a body
     /// the scene does not have (the validator refuses that first).
@@ -970,7 +962,7 @@ impl Scene {
         Some((ContactPair::of(a.kind(), b.kind())?, a, b))
     }
 
-    /// The friction coefficient between two materials (`Scene.mu`): the
+    /// The friction coefficient between two materials: the
     /// first entry naming the pair, either way round; 0 if none.
     #[must_use]
     pub fn mu(&self, a: &str, b: &str) -> f64 {
@@ -982,10 +974,9 @@ impl Scene {
         0.0
     }
 
-    /// Where a body's mesh is (`Scene.mesh_path`): its `mesh` joined to the
-    /// folder of the scene file's absolute path (the working directory if
-    /// the scene has no file), as `os.path.join(os.path.dirname(
-    /// os.path.abspath(path)), mesh)` makes it.
+    /// Where a body's mesh is: its `mesh` joined to the folder of the scene
+    /// file's absolute path ([`absolute`]; the working directory if the
+    /// scene has no file).
     ///
     /// None for a scene read from a container ([`Scene::members`]): its
     /// meshes are members, not files, and are read with
@@ -1029,7 +1020,7 @@ impl Scene {
 
     /// The bytes of a body's mesh file (the file's, or the member's read
     /// into memory), None for a body without one.  Named `mesh_bytes` until
-    /// rung AL.11, which gave that name to the meshes' sizing; nothing
+    /// 1.26.0, which gave that name to the meshes' sizing; nothing
     /// called it by the old name.
     #[must_use]
     pub fn mesh_file_bytes(&self, body: &Body) -> Option<Result<Vec<u8>, String>> {
@@ -1041,8 +1032,8 @@ impl Scene {
         }
     }
 
-    /// Each body's mesh's bytes in memory once read and indexed (rung
-    /// AL.11, 1.26.0's item 4), reckoned before any mesh is read: its
+    /// Each body's mesh's bytes in memory once read and indexed (1.26.0),
+    /// reckoned before any mesh is read: its
     /// facets ([`count_facets_file`] of its file, the header of a binary
     /// STL and the text of an ASCII one; [`count_facets`] of a container's
     /// member) times [`FACET_BYTES`], which derives the bytes a facet and
@@ -1076,9 +1067,9 @@ impl Scene {
     /// A body's mesh read ([`load_stl_valid`] of its file, or
     /// [`read_stl_valid`] of the member's bytes, the error naming
     /// `container[member]`), None for a body without one.  The valid
-    /// readers (rung V.3): a file that is not an STL, has no facets or a
-    /// vertex that is not finite is refused by name, where trimesh read it
-    /// as an empty or a spiked mesh.
+    /// readers (1.0.0): a file that is not an STL, has no facets or a
+    /// vertex that is not finite is refused by name, where the plain reader
+    /// ([`crate::stl::read_stl`]) reads it as an empty or a spiked mesh.
     pub fn load_mesh(&self, body: &Body) -> Option<Result<Mesh, StlError>> {
         match &self.members {
             Some(m) => {
@@ -1103,7 +1094,7 @@ impl Scene {
     }
 }
 
-/// `os.path.abspath`: joined to the working directory and normalised
+/// The absolute form of `p`: joined to the working directory and normalised
 /// lexically (`.` dropped, `..` taking off the part before it), without
 /// resolving links.
 #[must_use]

@@ -1,7 +1,6 @@
 //! The scene's errors: every refusal names the field, the path to it, what
 //! was found there and what is expected, so the message says how to fix
-//! the scene (rung R.1, 0.2.0: "Malformed scenes give messages
-//! naming the field").
+//! the scene (0.2.0: "Malformed scenes give messages naming the field").
 
 use std::fmt;
 
@@ -24,7 +23,7 @@ pub struct SceneError {
     pub found: String,
     /// What the format expects there, in words.
     pub expected: String,
-    /// What to change so the scene reads (rung AK.9): an imperative that
+    /// What to change so the scene reads (1.25.0): an imperative that
     /// names the field or the value, never empty.  The message appends it
     /// after `found` as `; adjust: ...`.
     pub adjust: String,
@@ -32,7 +31,7 @@ pub struct SceneError {
 
 impl SceneError {
     /// A refusal of the field at `path` by a rule of its own, with the
-    /// adjustment written for it (rung AK.9): what to change, an
+    /// adjustment written for it (1.25.0): what to change, an
     /// imperative naming the field or the value.
     pub fn new(
         path: &Path,

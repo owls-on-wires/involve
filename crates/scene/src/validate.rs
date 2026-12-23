@@ -1,11 +1,11 @@
-//! Involve's input rules (rung V.3): what a scene must hold before a
+//! Involve's input rules (1.0.0): what a scene must hold before a
 //! program of Involve's acts on it, beyond what the format's reader checks.
 //!
-//! The reader ([`Scene::parse`], [`Scene::load`]) reads what the Python
-//! engine read, value for value, so that the scene oracle and the golden
-//! set stay its proof; it takes `NaN`, `Infinity` and `1e999` (Python's
-//! `json` reads all three, the last as infinity), a mass of zero, a step of
-//! 1e-30 s, an empty body list.  None of those is a mechanism: each one
+//! The reader ([`Scene::parse`], [`Scene::load`]) reads every value as
+//! scenes written before 1.0.0 were read, so that the scene oracle and the
+//! golden set stay its proof; it takes `NaN`, `Infinity` and `1e999` (the
+//! last as infinity), a mass of zero, a step of 1e-30 s, an empty body
+//! list.  None of those is a mechanism: each one
 //! either stops a run at t = 0 with a message about the arithmetic (a NaN
 //! mass gave "SVD did not converge") or runs for ever.  [`Scene::validate`]
 //! refuses them at load, naming the field, and every entry point of the
@@ -23,7 +23,7 @@
 //!    list) and tendon joints' bodies unique; every name a drive, a load or a
 //!    joint gives is a body of the scene; a tendon joint's `parent` chain
 //!    ends (no body is its own parent, directly or round a cycle); a
-//!    body's `parent` (rung M.4b, serial joints) is another body of the
+//!    body's `parent` (1.2.0, serial joints) is another body of the
 //!    scene and its chain ends at the world; a particle cable has at least
 //!    two points (one segment).
 //! 3. **Ranges**: each physical quantity within its bounds below.  A bound
@@ -34,7 +34,7 @@
 //!    not), a sign, a missing decimal point - and that the solver's
 //!    arithmetic stays far from overflow, underflow and runs that do not
 //!    end.  [`LIMITS`] is the table, with each bound's reason; the README
-//!    and 1.0.0's V.3 record quote it.
+//!    quotes it.
 //!
 //! Frames do not matter here: a bound on a vector is on each component (a
 //! length) or on its norm (a direction, which the model makes unit).
@@ -92,7 +92,7 @@ impl Limit {
         format!("{} {lo} and <= {}{unit}", self.what, show(self.hi))
     }
 
-    /// What to change `x`, refused by this bound, to (rung AK.9): the
+    /// What to change `x`, refused by this bound, to (1.25.0): the
     /// side to move it to, the bound itself where it is admitted, and,
     /// when one of them lands inside, the value with its sign flipped or
     /// scaled by 1000 either way, the slips the bounds are drawn to catch
@@ -101,7 +101,7 @@ impl Limit {
     #[must_use]
     pub fn adjustment(&self, x: f64) -> String {
         // a unit's qualifier, `m (each component)`, after the bound's words, not inside them
-        // (rung AK.10, AK.9's verifier's note 6: "lower it to 1000 m (each component) or less")
+        // (1.25.0 first wrote "lower it to 1000 m (each component) or less")
         let (unit, qualifier) = match self.unit.split_once(" (") {
             Some((u, q)) => (format!(" {u}"), format!(" ({q}")),
             None if self.unit.is_empty() => (String::new(), String::new()),
@@ -138,10 +138,10 @@ impl Limit {
     }
 
     /// What to change field `key`'s value `x` to when a rule before this
-    /// bound refused it (a cord's `EA` not above 0, rung AK.13b, AK.9's
-    /// verifier's note 5): "set `EA` between 1e-3 and 1e9 N", the bound
-    /// itself, never "above 0", which the bound would refuse next; a slip
-    /// named as [`Limit::adjustment`] names it.
+    /// bound refused it (a cord's `EA` not above 0, 1.25.0): "set `EA`
+    /// between 1e-3 and 1e9 N", the bound itself, never "above 0", which
+    /// the bound would refuse next; a slip named as [`Limit::adjustment`]
+    /// names it.
     #[must_use]
     pub fn between(&self, key: &str, x: Option<f64>) -> String {
         let (unit, qualifier) = match self.unit.split_once(" (") {
@@ -257,7 +257,7 @@ pub const QUATERNION: Limit = lim(
     "it is normalised, so it need not be exactly unit (four rounded digits are not), but zero \
      is no rotation and a length far from 1 is a component dropped or doubled",
 );
-/// A cord's diameter (m); since rung F.3 (1.7.0) a spring's coil and wire
+/// A cord's diameter (m); since 1.7.0 a spring's coil and wire
 /// too, whose range is the same: its words were "a cord's diameter" until
 /// then, and are "a diameter" so that a spring's refusal does not call its
 /// coil a cord.
@@ -327,7 +327,7 @@ pub const SAFETY_FACTOR: Limit = lim(
     "the limit is the breaking load over it (the test scenes: 1 to 3); zero divides by zero",
 );
 /// A wrap's, drum's or bearing's radius (m); a cord's `min_bend_radius`
-/// (rung V.7).
+/// (1.0.0).
 pub const RADIUS: Limit = lim(
     "a radius",
     "m",
@@ -336,7 +336,7 @@ pub const RADIUS: Limit = lim(
     1e3,
     "positive (a radius of zero has no wrap); 1 km as LENGTH (the test scenes: 0.72 to 12.5 mm)",
 );
-/// Whole turns on a via or wrap; since rung F.3 (1.7.0) a spring's active
+/// Whole turns on a via or wrap; since 1.7.0 a spring's active
 /// coils too, which may be a fraction (its words were "whole turns" until
 /// then).
 pub const TURNS: Limit = lim(
@@ -350,8 +350,8 @@ pub const TURNS: Limit = lim(
 );
 /// A drum's wound angle at the lay (rad): from the anchor to the take-off,
 /// as the solver takes it (`crates/geom/src/route.rs`, `winding`).  It was
-/// documented as a length in m until N.6 of the viewer batch (N.0's
-/// finding 1); the number and the bound are unchanged, the words are.
+/// documented as a length in m until 1.1.0, which found the slip; the
+/// number and the bound are unchanged, the words are.
 pub const WOUND: Limit = lim(
     "a wound angle",
     "rad",
@@ -578,9 +578,9 @@ pub const GUIDE: Limit = lim(
 /// in words: the reader's (`Scene::load`, the format's own checks) and
 /// this module's structure rules (rule 2 above).  `docs/scene-format.md`
 /// lists them (`crate::format::reference`); each is refused by name, and
-/// each refusal has its test (this crate's `tests/`, the V.3 record).
+/// each refusal has its test (this crate's `tests/`).
 pub const RULES: &[&str] = &[
-    // rung AN.7: the one version the input commands read, crate::FORMAT_VERSION and the last
+    // 2.0.0: the one version the input commands read, crate::FORMAT_VERSION and the last
     // earlier one; `format`'s test `the_versions_in_words_are_the_readers` holds this line to them
     "the file is one JSON object whose `involve_scene` is 19 (a scene of versions 1 to 18 is \
      refused by name, `involve migrate` rewriting it);",
@@ -601,9 +601,9 @@ pub const RULES: &[&str] = &[
      body of the scene, and a stop's `face_a` and `face_b` are `face` guides of its bodies;",
     "a body's `parent` is another body of the scene, and its chain of parents ends at the \
      world (no body is its own parent, directly or round a cycle) within CHAIN;",
-    // rung X.2 (1.14.0): the screw; rung AC.2 (1.19.0): the cylindrical joint, and the free body
+    // 1.14.0: the screw; 1.19.0: the cylindrical joint, and the free body
     "a `slide`, `hinge`, `driven`, `screw` or `cylindrical` body has an `axis`;",
-    // rung AC.2 (1.19.0): the joints of more than one coordinate
+    // 1.19.0: the joints of more than one coordinate
     "a `ball` body has a `point`, and a `universal` body a `point`, an `axis_a` and an `axis_b`, \
      the two axes across each other at the scene's pose (the cosine of the angle between them, \
      made unit, within AXES_PARALLEL's bound); no other kind has a `point`, an `axis_a` or an \
@@ -616,7 +616,7 @@ pub const RULES: &[&str] = &[
     "a `screw` body has a `pitch` > 0 and a `hand`, \"right\" or \"left\", and no other kind \
      has either; a screw's `joints[]` entry that gives `mu` gives the thread's mean \
      `radius` > 0, and only a screw's gives `flank_angle`; a coupling's body is not a screw;",
-    // rung AN.7: the reader takes bodies alone; `run`, `check` and `pack` refuse them
+    // 2.0.0: the reader takes bodies alone; `run`, `check` and `pack` refuse them
     // (`Scene::runnable`)
     "`cords` may be empty or left out; a scene the input commands (`run`, `check`, `pack`) \
      are given has a cord, a drive or another element (a joint entry, a spring, a coupling, \
@@ -626,18 +626,18 @@ pub const RULES: &[&str] = &[
      `via`, `wrap` or `runner` nodes between; `EA`, `diameter` and a wrap's or drum's `radius` are \
      > 0; it is laid at a `pretension` or with `slack`, not both, and a pretension given per \
      segment has one tension for each segment;",
-    // rung AB.2 (1.18.0): a belt
+    // 1.18.0: a belt
     "a `closed` cord has at least two nodes, each a `via` or a `wrap` (no `end`, \
      `drum` or `runner`, no `twist` and no `bears_on`, and named by no other cord's \
      `bears_on`), one segment for each node, and gives a `pretension` or a `slack` (`\"slack\": \
      0` for a belt laid at its route's length); a node's `teeth` is given on a `wrap` only;",
-    // rung J.1 (1.9.0); the rules are printed by `involve limits`, whose words name no rung
+    // 1.9.0 (the rules are printed by `involve limits`, whose words name no release)
     "a node's `twist` stands on a segment whose two nodes are each an `end` or a `runner` \
      (with no runner, the first node of a route of two `end` nodes; not on a `via`, a `wrap`, \
      a `drum` or the route's last node); its `radius` is > 0 and its `axis` not zero, and its \
      `radius`, `axis` and `point` are held to GUIDE as a cylinder guide's are; on a `runner` \
      they are not given, the runner's guide's cylinder being the twist's;",
-    // rung K.2 (1.10.0)
+    // 1.10.0
     "a `runner` stands between two twisted segments, or between a twisted segment and an \
      `end`; its `guide` is the one guide of its own body with that name, and a `cylinder`; a \
      `guide` or a node's `bears_on` is given on a runner only;",
@@ -649,7 +649,7 @@ pub const RULES: &[&str] = &[
      length there (the rest length it leaves > 0, judged at the lay); its travel's `min_length` and `max_length`, each > 0, are \
      given with `min_length` < `max_length` when both are; its `diameter`, `wire_diameter` \
      and `turns`, when given, are > 0; its `body_a` and `body_b` are bodies of the scene;",
-    // rung X.2 (1.14.0): the joint spring
+    // 1.14.0: the joint spring
     "a spring that names a `joint` (a joint spring) names a body of the scene with one joint \
      coordinate (a `hinge`, a `driven` hinge, a `slide` or a `screw`: not `fixed`), and gives \
      none of `body_a`, `point_a`, `body_b`, `point_b`, `rest_length`, `min_length` and \
@@ -657,7 +657,7 @@ pub const RULES: &[&str] = &[
      `preload` or at a `rest`, not both, and neither on a stiffness of 0; its \
      `max_deflection`, when given, is > 0; `rest` and `max_deflection` are a joint spring's \
      only;",
-    // rung AN.9 (2.0.0's item 4): the real spring's drawn form
+    // 2.0.0: the real spring's drawn form
     "a spring's `form`, when given, is `\"helical\"`, `\"spiral\"`, `\"leaf\"` or \
      `\"strut\"`, a spiral on a joint spring only and a joint spring of stiffness 0 (a \
      damper) `\"strut\"` or none; its `length` is given only where it is drawn (a helical \
@@ -665,14 +665,14 @@ pub const RULES: &[&str] = &[
      `rod` on a strut or a damper only, each > 0 (`length` and `width` held to \
      DISPLAY_LENGTH, `rod` to DIAMETER) and the `rod` under the `diameter` when both are \
      given;",
-    // rung AN.10 (2.0.0's item 4): sizes from the scene
+    // 2.0.0: sizes from the scene
     "a coupling's `kind`, when given, is `\"gear\"`, `\"rack\"`, `\"worm\"`, `\"bevel\"` \
      or `\"belt\"`: `\"rack\"` on a hinge and a slide and only there, none on two slides; its \
      gears' plane is given by `z` (held to LENGTH) or by `point` (each component held to \
      LENGTH), not both, and neither on two slides; its `length` is a rack's (a hinge and a \
      slide) or a worm's only; a slot's `length`, a contact's and a law's `size` and a \
      damper's `length` (a force law's of kind `damper` only) are held to DISPLAY_LENGTH;",
-    // rung U.2 (1.12.0)
+    // 1.12.0
     "a coupling's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a \
      `driven` hinge or a `slide` (not `fixed`), whose joints are on one parent (both on the \
      world or both on one body: a planetary train's moving carrier is refused), not both \
@@ -683,14 +683,14 @@ pub const RULES: &[&str] = &[
      rack, where `ratio` and the slide's radius are refused); its `efficiency` is in (0, 1] \
      and its `backlash` >= 0; beside a `ratio` on two hinges, either pitch radius or both may \
      be given (held to PITCH_RADIUS), drawn and not read by the solver;",
-    // rung W.2 (1.13.0)
+    // 1.13.0
     "a pin's or a slot's `body_a` and `body_b` are two bodies of the scene, each with a \
      joint coordinate on its chain to the world (a `hinge`, a `driven` hinge or a `slide`, \
      itself or a parent); a pin's `axis` and a slot's `line_dir` and `axis` are not zero; the \
      scene is drawn closed: a pin's two points meet, and a slot's point lies on its line, at \
      the scene's pose within PIN_GAP (the distance named when they do not); a scene has at \
      most PINS pins and slots together;",
-    // rung Y.2 (1.15.0)
+    // 1.15.0
     "a contact's `name` is unique among the contacts; its `body_a` and `body_b` are two \
      bodies of the scene (not one), and its `guide_a` and `guide_b` each the one guide of \
      its body with that name; `guide_a` is a `face` (its `point`), a `cylinder` or an \
@@ -698,7 +698,7 @@ pub const RULES: &[&str] = &[
      point on a face, a cylinder on a face, a cylinder in a bore, an edge on a face; a bore \
      is a full turn, its axis and its cylinder's parallel at the scene's pose within \
      AXES_PARALLEL, and its radius over the cylinder's by CLEARANCE;",
-    // rung Z.2 (1.16.0)
+    // 1.16.0
     "a law's `body_a` and `body_b` are two bodies of the scene, each a `hinge`, a `driven` \
      hinge or a `slide` (not `fixed`, `free` or a `screw`), not both given by a drive's angle \
      table or velocity; its `profile` has two rows or more and at most LAW_ROWS, each two \
@@ -709,7 +709,7 @@ pub const RULES: &[&str] = &[
      the rounding of that subtraction) and the table closes under it (its last row's `f` \
      its first's); its `point` is held to LENGTH, and a `mu` (held to MU) is given only \
      beside a `point`;",
-    // rung AD.2 (1.20.0)
+    // 1.20.0
     "a force law's `kind` is \"magnet\", \"damper\" or \"bumper\", and it gives no field \
      of another kind; its `body_a` and `body_b` (left out, the world) are bodies of the \
      scene and its points are held to LENGTH; a magnet gives either `F0` > 0 with `g0` \
@@ -723,7 +723,7 @@ pub const RULES: &[&str] = &[
     "a `color` (a body's, a cord's, a spring's; a coupling's, a `wrap`'s or a \
      `drum`'s, a force law's, a stop's, a contact's) is a string `\"#rrggbb\"`: a `#` and six \
      hexadecimal digits;",
-    // rung AH.3 (1.23.0)
+    // 1.23.0
     "a display field is read by no solver and no output, and by the design check only to \
      warn where a solver field contradicts it; it is given or left out, never null: each \
      length (a coupling's `face_width`, a `wrap`'s or a cord's `width`, a `drum`'s \
@@ -732,12 +732,12 @@ pub const RULES: &[&str] = &[
      numbers, to TEETH; a node's `width` is a `wrap`'s only, its `length` a `drum`'s only and \
      its `color` either's; a joint's `diameter` is a screw's only; a coupling's teeth are \
      given on a hinge's side only;",
-    // rung AH.8 (1.23.0)
+    // 1.23.0
     "a body's `shape` (or null, not given) is a `box` with its `size`, three sides, or a \
      `cylinder` with its `radius` and `length`, each held to DISPLAY_LENGTH, and no field of \
      the other type; its `offset`, when given, lists only a `position`, held to LENGTH, and a \
      `quaternion`, whose length QUATERNION holds; nothing in it is null;",
-    // rung AA.2 (1.17.0)
+    // 1.17.0
     "a joint's `pin_radius` is a hinge's (`hinge` or `driven`), > 0 and held to RADIUS; its \
      `pin` is a hinge's or a slide's (refused on a `fixed`, `free` or `screw` body), lists \
      only `radius`, `material`, `break_load` and `safety_factor`, its `radius` > 0 and held \
@@ -750,13 +750,13 @@ pub const RULES: &[&str] = &[
      its axis or normal is not zero, and its own geometry holds (a helix's `groove_radius` \
      between 0 and `radius`, `pitch` > 0, `extent` in (0, pi]; a rim's surface wider than its \
      hole and not along it).",
-    // (rung AN.7: "a particle cable's route has at least two points" left with the particle
+    // (2.0.0: "a particle cable's route has at least two points" left with the particle
     // solver's `cables`, which version 19 does not have; the reader of versions 1 to 18 keeps
     // the rule)
 ];
 
-/// Every bound, for the record and the tests: (the name a message uses,
-/// the limit).
+/// Every bound, for the format's pages and the tests: (the name a message
+/// uses, the limit).
 pub const LIMITS: &[(&str, Limit)] = &[
     ("LENGTH", LENGTH),
     ("MASS", MASS),
@@ -877,7 +877,7 @@ fn check_each(p: &Path, v: &[f64], l: &Limit) -> R {
     Ok(())
 }
 
-/// A universal's `axis_b` across its `axis_a` (rung AC.2, 1.19.0): the
+/// A universal's `axis_b` across its `axis_a` (1.19.0): the
 /// cosine of the angle between the two made unit, `|a . b| / (|a| |b|)`,
 /// within [`AXES_PARALLEL`]'s bound, the tolerance the reader holds a unit
 /// axis to (a contact's pin and bore parallel, the sine there): a gimbal
@@ -931,8 +931,9 @@ fn check_dir(p: &Path, v: [f64; 3]) -> R {
     }
 }
 
-/// A number as a message shows it: as the scene's JSON writes it
-/// (Python's repr: `1e+300`, `NaN`, `Infinity`).
+/// A number as a message shows it: as the scene's JSON writes it, the
+/// shortest decimal that reads back to the same double (`1e+300`, `NaN`,
+/// `Infinity`).
 fn num_text(x: f64) -> String {
     crate::json::dumps(&Json::Float(x), &crate::json::DumpOptions::compact())
 }
@@ -1004,14 +1005,14 @@ fn world(body: &crate::model::Body, p: [f64; 3]) -> [f64; 3] {
 }
 
 /// A world point `w` in `body`'s frame at the scene's pose, the inverse
-/// of [`world`]: the point a refusal's adjustment names (rung AK.9, a pin
+/// of [`world`]: the point a refusal's adjustment names (1.25.0, a pin
 /// drawn open: where its `point_b` would close it).
 fn local(body: &crate::model::Body, w: [f64; 3]) -> [f64; 3] {
     let q = body.quaternion;
     rotate([-q[0], -q[1], -q[2], q[3]], sub(w, body.position))
 }
 
-/// A quaternion's adjustment (rung AK.9): the quaternion made unit, which
+/// A quaternion's adjustment (1.25.0): the quaternion made unit, which
 /// the model would have turned by, or the identity where it has no
 /// length to divide by.
 fn quat_adjust(q: [f64; 4], len: f64) -> String {
@@ -1092,7 +1093,7 @@ fn duplicate<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<(usize, &'a
         .find(|(_, n)| !seen.insert(*n))
 }
 
-/// A body's `parent` (rung M.4b, serial joints) is another body of the
+/// A body's `parent` (1.2.0, serial joints) is another body of the
 /// scene, and its chain of parents ends at the world: no body is its own
 /// parent, directly or round a cycle (rule 2).  The chain's depth is a
 /// range ([`CHAIN`], rule 3, [`Scene::ranges`]).
@@ -1194,7 +1195,7 @@ fn joint_chains(jp: &Path, t: &crate::tendons::Tendons) -> R {
 
 impl Scene {
     /// [`Scene::load`] and then [`Scene::validate`]: what every entry
-    /// point of the program reads a scene file with (rung V.3).
+    /// point of the program reads a scene file with (1.0.0).
     ///
     /// # Errors
     ///
@@ -1226,11 +1227,11 @@ impl Scene {
             self.loops(&root)?;
             self.contacts(&root)
         };
-        // rung AN.5: a scene read as version 19 is refused at its own layout's paths
+        // 2.0.0: a scene read as version 19 is refused at its own layout's paths
         rules().map_err(|e| crate::migrate::renamed_for(self, e))
     }
 
-    /// The contacts' rules (rung Y.2, 1.15.0), after the ranges (every
+    /// The contacts' rules (1.15.0), after the ranges (every
     /// guide's numbers and every `mu` in its bound): each contact's bodies
     /// two of the scene's, each guide the one of its body with that name and
     /// of the kind its side needs, the two kinds one of the four pairs
@@ -1310,13 +1311,13 @@ impl Scene {
     }
 
     /// The scene's body names in order, as an adjustment offers them
-    /// (rung AK.9): `Frame, Arm, Weight`.
+    /// (1.25.0): `Frame, Arm, Weight`.
     fn body_names(&self) -> String {
         let names: Vec<&str> = self.bodies.iter().map(|b| b.name.as_str()).collect();
         names.join(", ")
     }
 
-    /// A contact's guide on `b` named `guide`, at the path `at` (rung Y.2):
+    /// A contact's guide on `b` named `guide`, at the path `at` (1.15.0):
     /// the one guide of the body with that name (none, or several patches
     /// sharing it, refused) and one of `kinds`, its side's (else refused
     /// saying `side`).
@@ -1387,7 +1388,7 @@ impl Scene {
         Ok(g)
     }
 
-    /// A cylinder in a bore's own rules (rung Y.2): the bore a full turn,
+    /// A cylinder in a bore's own rules (1.15.0): the bore a full turn,
     /// the two axes parallel at the scene's pose within [`AXES_PARALLEL`],
     /// the clearance within [`CLEARANCE`]; each named at `guide_b`.
     fn bore(
@@ -1474,7 +1475,7 @@ impl Scene {
         Ok(())
     }
 
-    /// The pins' and the slots' rules that need the whole scene (rung W.2,
+    /// The pins' and the slots' rules that need the whole scene (1.13.0,
     /// 1.13.0), after the structure (every parent chain ends) and the
     /// ranges (every point and direction in its bound): at most [`PINS`]
     /// loops; each body with a joint coordinate on its chain to the world;
@@ -1539,7 +1540,7 @@ impl Scene {
         self.loop_gaps(&tp, t)
     }
 
-    /// The scene drawn closed (rung W.2): each pin's two points one, and
+    /// The scene drawn closed (1.13.0): each pin's two points one, and
     /// each slot's point on its line, at the scene's pose within
     /// [`PIN_GAP`]; the distance and the world points named when not, at the
     /// pin's `point_b` or the slot's `point_a`.
@@ -1611,7 +1612,7 @@ impl Scene {
         let mut chain = Vec::new();
         let mut at = self.body(name)?;
         loop {
-            // a joint coordinate of any count (rung AC.2: a ball's or a universal's too)
+            // a joint coordinate of any count (1.19.0: a ball's or a universal's too)
             if !at.kind.coordinates().is_empty() {
                 return None;
             }
@@ -1772,7 +1773,7 @@ impl Scene {
             if let Some(a) = b.axis {
                 check_dir(&p.key("axis"), a)?;
             }
-            // a joint of more than one coordinate's fields (rung AC.2, 1.19.0; the reader refuses
+            // a joint of more than one coordinate's fields (1.19.0; the reader refuses
             // each on another kind, and holds each on its own)
             if let Some(c) = b.point {
                 check_each(&p.key("point"), &c, &LENGTH)?;
@@ -1785,7 +1786,7 @@ impl Scene {
             if let (Some(a), Some(c)) = (b.axis_a, b.axis_b) {
                 across(&p.key("axis_b"), a, c)?;
             }
-            // a screw's pitch (rung X.2, 1.14.0; the reader refuses one not > 0)
+            // a screw's pitch (1.14.0; the reader refuses one not > 0)
             check_opt(&p.key("pitch"), b.pitch, &SCREW_PITCH)?;
             if b.parent.is_some()
                 && let Some(d) = depth(&self.bodies, i)
@@ -1905,7 +1906,7 @@ impl Scene {
         for (i, f) in self.friction.iter().enumerate() {
             check(&root.key("friction").item(i, None).item(2, None), f.mu, &MU)?;
         }
-        // rung Y.2: a contact's own coefficient, when given
+        // 1.15.0: a contact's own coefficient, when given
         for (i, c) in self.scenario.contacts.iter().enumerate() {
             let p = root.key("scenario").key("contacts").item(i, Some(&c.name));
             check_opt(&p.key("mu"), c.mu, &MU)?;
@@ -1919,10 +1920,10 @@ impl Scene {
         self.looks_ranges(root)
     }
 
-    /// Rule 3 for a body's `shape` (rung AH.8, 1.23.0, the owner's ruling Q4
-    /// (a)): every side, radius and length [`DISPLAY_LENGTH`], as every
-    /// display length; its offset's `position` [`LENGTH`] and its
-    /// quaternion's length [`QUATERNION`], as the body's own pose is held.
+    /// Rule 3 for a body's `shape` (1.23.0): every side, radius and length
+    /// [`DISPLAY_LENGTH`], as every display length; its offset's `position`
+    /// [`LENGTH`] and its quaternion's length [`QUATERNION`], as the body's own
+    /// pose is held.
     fn shape_ranges(p: &Path, sh: &crate::model::BodyShape) -> R {
         use crate::model::Solid;
         match sh.solid {
@@ -1948,10 +1949,10 @@ impl Scene {
         }
     }
 
-    /// Rule 3 for the display fields (rung AH.3, 1.23.0, the owner's ruling
-    /// Q4 (a)): every length [`DISPLAY_LENGTH`], a coupling's teeth
-    /// [`TEETH`] and its pitch radii beside a ratio [`PITCH_RADIUS`] (as the
-    /// radii that give a ratio are), each named at its field.
+    /// Rule 3 for the display fields (1.23.0): every length
+    /// [`DISPLAY_LENGTH`], a coupling's teeth [`TEETH`] and its pitch radii
+    /// beside a ratio [`PITCH_RADIUS`] (as the radii that give a ratio are),
+    /// each named at its field.
     fn looks_ranges(&self, root: &Path) -> R {
         use crate::tendons::Looks;
         fn one(p: &Path, l: &Looks) -> R {
@@ -2006,14 +2007,14 @@ impl Scene {
         for (i, x) in t.forces.iter().enumerate() {
             one(&tp.key("forces").item(i, Some(&x.name)), &x.looks)?;
         }
-        // rung AN.10: a law's mark's `size` (and AN.8's `draw`, which has no bound)
+        // 2.0.0: a law's mark's `size` (and 2.0.0's `draw`, which has no bound)
         for (i, (x, l)) in t.laws.iter().zip(&t.law_looks).enumerate() {
             one(&tp.key("laws").item(i, Some(&x.name)), l)?;
         }
         Ok(())
     }
 
-    /// Rule 3 for the laws (rung Z.2, 1.16.0): the table's rows
+    /// Rule 3 for the laws (1.16.0): the table's rows
     /// [`LAW_ROWS`], each `q_a` in `body_a`'s joint unit and each `f` in
     /// `body_b`'s ([`ANGLE`] on a hinge or a driven hinge, [`LENGTH`] on a
     /// slide), the `period` in `body_a`'s, the `point` [`LENGTH`] and the
@@ -2059,7 +2060,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for the joint springs (rung X.2, 1.14.0): the stiffness
+    /// Rule 3 for the joint springs (1.14.0): the stiffness
     /// [`JOINT_STIFFNESS`], the damping [`JOINT_DAMPING`], the preload
     /// [`JOINT_PRELOAD`], and the `rest` and the `max_deflection` in the
     /// joint's own unit, [`ANGLE`] on a hinge or a driven hinge and
@@ -2087,14 +2088,14 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for the springs (rung E.3): the points and lengths LENGTH, the
+    /// Rule 3 for the springs (1.6.0): the points and lengths LENGTH, the
     /// preload FORCE, the stiffness STIFFNESS and the damping
-    /// `SPRING_DAMPING` (rung E.5's), the travel's shortest under its
-    /// longest, and (rung F.3) the coil's and the wire's diameters DIAMETER
+    /// `SPRING_DAMPING` (1.6.0's), the travel's shortest under its
+    /// longest, and (1.7.0) the coil's and the wire's diameters DIAMETER
     /// and the active coils TURNS.
     fn spring_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
         for (i, x) in t.springs.iter().enumerate() {
-            // its place in the scene's list, the joint springs' skipped (rung X.2)
+            // its place in the scene's list, the joint springs' skipped (1.14.0)
             let p = tp.key("springs").item(t.spring_index(i), Some(&x.name));
             check(&p.key("stiffness"), x.stiffness, &STIFFNESS)?;
             check(&p.key("damping"), x.damping, &SPRING_DAMPING)?;
@@ -2106,7 +2107,7 @@ impl Scene {
             }
             check_opt(&p.key("min_length"), x.min_length, &LENGTH)?;
             check_opt(&p.key("max_length"), x.max_length, &LENGTH)?;
-            // its sizes (rung F.3, 1.7.0): the coil and the wire a cord's range, the coils TURNS
+            // its sizes (1.7.0): the coil and the wire a cord's range, the coils TURNS
             check_opt(&p.key("diameter"), x.diameter, &DIAMETER)?;
             check_opt(&p.key("wire_diameter"), x.wire_diameter, &DIAMETER)?;
             check_opt(&p.key("turns"), x.turns, &TURNS)?;
@@ -2125,10 +2126,10 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for the couplings (rung U.2, 1.12.0, its verifier's finding
-    /// that the reader held their numbers to their form only): the pitch
-    /// radii [`PITCH_RADIUS`], the ratio's size [`RATIO`] (its sign is the
-    /// mesh's, and the reader refuses 0) and the backlash [`BACKLASH`].
+    /// Rule 3 for the couplings (1.12.0, found then to have held their
+    /// numbers to their form only): the pitch radii [`PITCH_RADIUS`], the
+    /// ratio's size [`RATIO`] (its sign is the mesh's, and the reader
+    /// refuses 0) and the backlash [`BACKLASH`].
     fn coupling_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
         for (i, x) in t.couplings.iter().enumerate() {
             let p = tp.key("couplings").item(i, Some(&x.name));
@@ -2140,7 +2141,7 @@ impl Scene {
                 }
             }
             check(&p.key("backlash"), x.backlash, &BACKLASH)?;
-            // rung AN.10: its gears' plane, a place in the scene as a load's point is
+            // 2.0.0: its gears' plane, a place in the scene as a load's point is
             check_opt(&p.key("z"), x.place.z, &LENGTH)?;
             if let Some(c) = x.place.point {
                 check_each(&p.key("point"), &c, &LENGTH)?;
@@ -2149,15 +2150,15 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for the force laws (rung AD.2, 1.20.0): the points
+    /// Rule 3 for the force laws (1.20.0): the points
     /// [`LENGTH`]; a magnet's `F0` [`MAGNET_FORCE`] and `g0` [`MAGNET_GAP`],
     /// or its table's rows [`FORCE_TABLE_ROWS`], each gap [`LENGTH`] and
     /// each force [`MAGNET_FORCE`] (which refuses a negative one), and then
     /// the table's order, each refused at its row: the first gap 0, the gaps
     /// strictly increasing, the forces never rising, the last force 0.  The
     /// order comes after the bounds so that a number out of bounds is named
-    /// by its bound (AD.2's notes, decision rule 2: the format's probe of a
-    /// table's last number reaches `MAGNET_FORCE`, not "a last force of 0").
+    /// by its bound (1.20.0: the format's probe of a table's last number
+    /// reaches `MAGNET_FORCE`, not "a last force of 0").
     /// A damper's `damping` and a bumper's are [`SPRING_DAMPING`], a
     /// bumper's `stiffness` [`STIFFNESS`], its `preload` [`FORCE`] and its
     /// `rest_length` [`LENGTH`].
@@ -2214,13 +2215,13 @@ impl Scene {
         Ok(())
     }
 
-    /// A magnet's table's order (rung AD.2, 1.20.0; the owner's ruling 2
-    /// (a)), its rows already in their bounds: the first gap 0 (the pull at
-    /// contact), the gaps strictly increasing (a gap twice is a jump the
-    /// potential cannot have), the forces never rising (a magnet's pull
-    /// falls with its gap), the last force 0 (so the pull meets the zero
-    /// past the table and the potential is smooth to its first derivative:
-    /// AD.0's derivation, section 3.1).  Each refused at its row.
+    /// A magnet's table's order (1.20.0), its rows already in their
+    /// bounds: the first gap 0 (the pull at contact), the gaps strictly
+    /// increasing (a gap twice is a jump the potential cannot have), the
+    /// forces never rising (a magnet's pull falls with its gap), the last
+    /// force 0 (so the pull meets the zero past the table and the
+    /// potential is smooth to its first derivative, as derived in 1.20.0).
+    /// Each refused at its row.
     #[expect(
         clippy::neg_cmp_op_on_partial_ord,
         reason = "a negated comparison fails NaN too"
@@ -2269,7 +2270,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for the pins and the slots (rung W.2, 1.13.0): every point
+    /// Rule 3 for the pins and the slots (1.13.0): every point
     /// LENGTH, every direction's length DIRECTION (the reader has refused
     /// a zero one by its own words).
     fn loop_ranges(tp: &Path, t: &crate::tendons::Tendons) -> R {
@@ -2289,7 +2290,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Rule 3 for a node's twist (rung J.1, 1.9.0): its cylinder - the
+    /// Rule 3 for a node's twist (1.9.0): its cylinder - the
     /// `radius`, each component of `axis` and of `point` - held to
     /// [`GUIDE`] as a cylinder guide's numbers are, its `turns` to
     /// [`TWIST_TURNS`] and its `max_stretch` to [`STRETCH`].
@@ -2375,12 +2376,12 @@ impl Scene {
             check_opt(&p.key("mu"), j.mu, &MU)?;
             check(&p.key("drag"), j.drag, &DRAG)?;
             check(&p.key("radius"), j.radius, &BEARING)?;
-            // a screw's thread's flank angle (rung X.2, 1.14.0)
+            // a screw's thread's flank angle (1.14.0)
             check_opt(&p.key("flank_angle"), j.flank_angle, &FLANK_ANGLE)?;
-            // a joint's pin (rung AA.2, 1.17.0): its radii as a wrap's, its overload fields as a
+            // a joint's pin (1.17.0): its radii as a wrap's, its overload fields as a
             // cord's
             check_opt(&p.key("pin_radius"), j.pin_radius, &RADIUS)?;
-            // a ball's damping on its turn (rung AC.4): a joint spring's damper's range
+            // a ball's damping on its turn (1.19.0): a joint spring's damper's range
             check_opt(&p.key("damping"), j.damping, &JOINT_DAMPING)?;
             if let Some(pin) = &j.pin {
                 let pp = p.key("pin");
@@ -2402,7 +2403,7 @@ impl Scene {
     }
 
     /// The tendon settings' bounds (`sp` their path), apart from
-    /// [`Scene::tendon_ranges`] since rung AI.3 took it past the lint's limit.
+    /// [`Scene::tendon_ranges`] since 1.24.0 took it past the lint's limit.
     fn settings_ranges(sp: &Path, s: &crate::tendons::TendonSettings) -> R {
         check_opt(&sp.key("step"), s.step, &STEP)?;
         check_opt(&sp.key("newton_tol"), s.newton_tol, &NEWTON_TOL)?;
@@ -2410,14 +2411,14 @@ impl Scene {
             check_int(&sp.key("newton_max"), n, &ITERATIONS)?;
         }
         check(&sp.key("route_interval"), s.route_interval, &TIME)?;
-        // the rigid verdict (rung AI.3): its two values, false 0 and true 1
+        // the rigid verdict (1.24.0): its two values, false 0 and true 1
         check(&sp.key("strict"), f64::from(u8::from(s.strict)), &STRICT)?;
         Ok(())
     }
 }
 
-/// Rule 3 for a spring's drawn form (rung AN.9, 2.0.0's item 4): its
-/// `length` and `width` [`DISPLAY_LENGTH`], its `rod` [`DIAMETER`] and
+/// Rule 3 for a spring's drawn form (2.0.0): its `length` and `width`
+/// [`DISPLAY_LENGTH`], its `rod` [`DIAMETER`] and
 /// under the barrel's `diameter` when both are given (a rod as wide as its
 /// barrel is no strut), checked after both are in their bounds so a number
 /// out of bounds is named by its bound.
@@ -2438,7 +2439,7 @@ fn shape_ranges(p: &Path, x: &crate::tendons::SpringShape, diameter: Option<f64>
     Ok(())
 }
 
-/// The tendon settings' `strict` (rung AI.3, 1.24.0's item 4), its two
+/// The tendon settings' `strict` (1.24.0: the rigid verdict), its two
 /// values as numbers, false 0 and true 1: the reader takes only `true` or
 /// `false` (`Obj::bool_or`, which refuses null, a 1 and a string by name),
 /// and [`LIMITS`] lists it so `involve limits` and `docs/limits.md` name the
@@ -2479,7 +2480,7 @@ pub const DUTY_CAP: Limit = lim(
     1e3,
     "the reader requires >= 0; the test scenes' caps go to 143 (a cap over 1 never binds)",
 );
-/// A serial joint's chain (rung M.4b): the parents above a body.
+/// A serial joint's chain (1.2.0): the parents above a body.
 pub const CHAIN: Limit = lim(
     "a chain's depth (the parents above a body)",
     "",
@@ -2490,8 +2491,8 @@ pub const CHAIN: Limit = lim(
      adds a column to the velocity of each point on the bodies below it and a composition to \
      their poses, and 16 keeps both short; a chain that goes round is refused by its own rule",
 );
-/// A spring's stiffness k (N/m; rung E.5, 1.6.0, closing rung E.3's
-/// limit that it had none).
+/// A spring's stiffness k (N/m; 1.6.0, which first read springs without
+/// a bound on it).
 pub const STIFFNESS: Limit = lim(
     "a spring's stiffness",
     "N/m",
@@ -2503,8 +2504,8 @@ pub const STIFFNESS: Limit = lim(
      is a units slip (N/mm read as N/m is a thousand times stiffer) and its step's equations \
      against a cord's lose their digits",
 );
-/// A spring's damper coefficient c (N s/m; rung E.5, 1.6.0, closing rung
-/// E.3's limit that it had none).
+/// A spring's damper coefficient c (N s/m; 1.6.0, which first read
+/// springs without a bound on it).
 pub const SPRING_DAMPING: Limit = lim(
     "a spring's damping",
     "N s/m",
@@ -2514,7 +2515,7 @@ pub const SPRING_DAMPING: Limit = lim(
     "not negative (a damper that gives energy) to a car's shock absorber (about 1e3 to 1e4 \
      N s/m) a hundred times over: a mechanism's damper is far under it",
 );
-/// The turns a twisted segment is laid at (rung J.1, 1.9.0), signed and
+/// The turns a twisted segment is laid at (1.9.0), signed and
 /// possibly a fraction.
 pub const TWIST_TURNS: Limit = lim(
     "a twist's turns",
@@ -2526,8 +2527,8 @@ pub const TWIST_TURNS: Limit = lim(
      twisted-string actuator turns its motor tens to hundreds of times; 1e4 is TURNS' top, past \
      which the fibre's 2 pi r n at a 1 mm radius is 63 m, no mechanism's",
 );
-/// The largest stretch a twisted segment may reach (rung J.1, 1.9.0): its
-/// length over its rest length, which the design check judges (rung J.4).
+/// The largest stretch a twisted segment may reach (1.9.0): its
+/// length over its rest length, which the design check judges.
 pub const STRETCH: Limit = lim(
     "a stretch (a length over its rest length)",
     "",
@@ -2538,7 +2539,7 @@ pub const STRETCH: Limit = lim(
      few times its length (elastane near 6, 500 % elongation), so past 10 is a slip, a \
      percentage written as the ratio (128 for 1.28)",
 );
-/// A coupling's pitch radius (m; rung U.2, 1.12.0): a gear's, or a rack's
+/// A coupling's pitch radius (m; 1.12.0): a gear's, or a rack's
 /// pinion's, from which its ratio is derived.
 pub const PITCH_RADIUS: Limit = lim(
     "a pitch radius",
@@ -2550,7 +2551,7 @@ pub const PITCH_RADIUS: Limit = lim(
      past either a radius is a units slip (millimetres written as metres), and two radii \
      inside it give a quotient inside RATIO",
 );
-/// A coupling's ratio, `q_b` per `q_a` (rung U.2, 1.12.0): a bound on its
+/// A coupling's ratio, `q_b` per `q_a` (1.12.0): a bound on its
 /// size, the sign free, so a ratio derived from two radii within
 /// [`PITCH_RADIUS`] is always inside (the same division at the extremes).
 pub const RATIO: Limit = lim(
@@ -2563,7 +2564,7 @@ pub const RATIO: Limit = lim(
      and a gear train's stage sit far inside (the gear cases: 0.01 to 2); past it a ratio is a \
      slip, and a ratio near 0 is the 0 the reader refuses (a coupling that holds nothing)",
 );
-/// A coupling's backlash (rad on a hinge, m on a slide; rung U.2, 1.12.0).
+/// A coupling's backlash (rad on a hinge, m on a slide; 1.12.0).
 pub const BACKLASH: Limit = lim(
     "a backlash",
     "rad or m",
@@ -2575,12 +2576,12 @@ pub const BACKLASH: Limit = lim(
      is a slip, degrees written as radians or millimetres as metres",
 );
 /// How far apart a pin's two points, or a slot's point and its line, may
-/// lie at the scene's pose (m; rung W.2, 1.13.0): `eps_p`, the owner's ruling
-/// 4 (a) with (i), refused beyond and never closed by the reader.  A scene's
-/// coordinates are typed or exported to six significant digits, half a unit
-/// of the sixth being 5e-7 of a coordinate under a metre, and each of a
-/// pin's two points carries one such rounding: 2 x 5e-7 m (W.0's
-/// derivation, section 9).
+/// lie at the scene's pose (m; 1.13.0): `eps_p`, an absolute bound,
+/// refused beyond and never closed by the reader (so a joint's coordinate
+/// stays zero at the scene's pose).  A scene's coordinates are typed or
+/// exported to six significant digits, half a unit of the sixth being 5e-7
+/// of a coordinate under a metre, and each of a pin's two points carries
+/// one such rounding: 2 x 5e-7 m.
 pub const PIN_GAP: Limit = lim(
     "a pin's or a slot's gap at the scene's pose",
     "m",
@@ -2592,8 +2593,8 @@ pub const PIN_GAP: Limit = lim(
      model's own scale for a meaningful penetration; a pin open by more is another mechanism, \
      and Involve does not move a body to close it",
 );
-/// The loops a scene may close (rung W.2, 1.13.0): its pins and slots
-/// together, each one loop.  W.0 timed the step's dense LU at the golden
+/// The loops a scene may close (1.13.0): its pins and slots
+/// together, each one loop.  1.13.0 timed the step's dense LU at the golden
 /// set's largest system (85 unknowns, mk2's cycle) plus four unknowns a
 /// loop (a pin's two multipliers and about two coordinates of its bodies):
 /// five loops cost 1.87 times the factor at 85 and six 2.07, so the
@@ -2609,14 +2610,13 @@ pub const PINS: Limit = lim(
      test scenes' largest step (85 unknowns) four loops keep the factor under twice its \
      cost (five cost 1.87 times, six 2.07); a four-bar is one loop, a two-stage scissor two",
 );
-/// The rows a law's table may have (rung Z.2, 1.16.0): two at least (a span
+/// The rows a law's table may have (1.16.0): two at least (a span
 /// to read between; the reader refuses fewer by its own words first), and
 /// at most 1024.  A cam is tabulated at a degree or finer (Norton's s v a j
 /// tables): one row a degree over a full turn is 361 rows and two a degree
 /// 721, inside; three a degree, 1081, is past it.  A spline's moments are
-/// solved once, at the model's start (Z.0's derivation, section 5): a dense
-/// solve of 1024 rows is 1024^3 / 3 = 3.6e8 multiply-adds, a fraction of a
-/// second, once.
+/// solved once, at the model's start: a dense solve of 1024 rows is
+/// 1024^3 / 3 = 3.6e8 multiply-adds, a fraction of a second, once.
 pub const LAW_ROWS: Limit = lim(
     "a law's table's rows",
     "",
@@ -2627,7 +2627,7 @@ pub const LAW_ROWS: Limit = lim(
      spline's moments are solved once at the model's start, a dense solve of 1024 rows a \
      fraction of a second",
 );
-/// A magnet's force (N; rung AD.2, 1.20.0): its `F0` and its table's
+/// A magnet's force (N; 1.20.0): its `F0` and its table's
 /// forces.  Not negative (a magnet pulls: a negative force in a table is
 /// refused by this bound), to ten times the largest catalogue pot magnet's
 /// holding force (about 1e3 kg, 1e4 N), past which a number is a units
@@ -2641,11 +2641,11 @@ pub const MAGNET_FORCE: Limit = lim(
     "not negative (a magnet pulls) to ten times the largest catalogue pot magnet's hold, \
      about 1e3 kg or 1e4 N",
 );
-/// A magnet's gap scale `g0` (m; rung AD.2, 1.20.0): the gap at which its
+/// A magnet's gap scale `g0` (m; 1.20.0): the gap at which its
 /// pull has fallen to a quarter.  Its stiffness at no gap is 2 F0 / g0
-/// (AD.0's derivation, section 3.1: dF/dg = -2 F / (g0 + g)); at a
-/// micrometre, a printed face's roughness, a 12.5 N magnet is 2.5e7 N/m,
-/// under STIFFNESS's 1e9, and a fall-off over a metre is not a magnet's.
+/// (dF/dg = -2 F / (g0 + g)); at a micrometre, a printed face's roughness,
+/// a 12.5 N magnet is 2.5e7 N/m, under STIFFNESS's 1e9, and a fall-off over
+/// a metre is not a magnet's.
 pub const MAGNET_GAP: Limit = lim(
     "a magnet's gap scale",
     "m",
@@ -2655,7 +2655,7 @@ pub const MAGNET_GAP: Limit = lim(
     "a micrometre (a printed face's roughness; the magnet's stiffness at contact, 2 F0 / g0, \
      grows as it shrinks) to a metre (no magnet's pull falls over more)",
 );
-/// The rows a magnet's table may have (rung AD.2, 1.20.0): two at least (a
+/// The rows a magnet's table may have (1.20.0): two at least (a
 /// gap 0 and the last, whose force is 0), at most 1024, as a law's
 /// ([`LAW_ROWS`]): a datasheet's pull-against-gap chart read every 0.1 mm
 /// over 10 mm is 101 rows.
@@ -2667,14 +2667,14 @@ pub const FORCE_TABLE_ROWS: Limit = lim(
     1024.0,
     "a datasheet's pull against gap read every 0.1 mm over 10 mm is 101 rows; as LAW_ROWS",
 );
-/// Every display length (m; rung AH.3, 1.23.0, the owner's ruling Q4 (a):
-/// one row for all of them, as [`RADIUS`]): a coupling's `face_width`, a
-/// `wrap`'s and a tendon cord's `width`, a `drum`'s `length`, a pin's, a
-/// slot's and a screw's thread's `diameter`, a stop's `depth`, a force
-/// law's `size`; a body `shape`'s sides, radius and length (rung AH.8).
-/// Its numbers are [`RADIUS`]'s, so a part drawn is as small
-/// or as large as a part the solver reads may be; no bound relative to the
-/// scene's extent in this batch (Q4 (a)).
+/// Every display length (m; 1.23.0: one row for all of them, as
+/// [`RADIUS`]): a coupling's `face_width`, a `wrap`'s and a tendon cord's
+/// `width`, a `drum`'s `length`, a pin's, a slot's and a screw's thread's
+/// `diameter`, a stop's `depth`, a force law's `size`; a body `shape`'s
+/// sides, radius and length.  Its numbers are [`RADIUS`]'s, so a part drawn
+/// is as small or as large as a part the solver reads may be; no bound is
+/// relative to the scene's extent (the reader reads the scene without its
+/// meshes, so it does not know it).
 pub const DISPLAY_LENGTH: Limit = lim(
     "a display length",
     RADIUS.unit,
@@ -2684,8 +2684,8 @@ pub const DISPLAY_LENGTH: Limit = lim(
     "as RADIUS: positive, a size of zero draws nothing; 1 km as LENGTH. \
      No solver or output reads it; the design check warns where a solver field contradicts it",
 );
-/// A coupling's gear's tooth count (rung AH.3, 1.23.0, the owner's ruling
-/// Q4 (a)): `teeth_a` and `teeth_b`, whole numbers.
+/// A coupling's gear's tooth count (1.23.0): `teeth_a` and `teeth_b`,
+/// whole numbers.
 pub const TEETH: Limit = lim(
     "a tooth count",
     "",
@@ -2695,10 +2695,10 @@ pub const TEETH: Limit = lim(
     "a worm has one start, the least; a slewing ring's few hundred teeth sit far inside, so \
      past 10000 is a slip (a module or a diameter typed as the count)",
 );
-/// A screw's pitch, its travel a turn (m; rung X.2, 1.14.0).  Its turn per
+/// A screw's pitch, its travel a turn (m; 1.14.0).  Its turn per
 /// travel, 2 pi / pitch, enters the screw's generalised mass squared (m + I
-/// (2 pi / pitch)^2, X.0's derivation, section d.2): at the least pitch it
-/// is 3.9e11 times the inertia about the axis.
+/// (2 pi / pitch)^2): at the least pitch it is 3.9e11 times the inertia
+/// about the axis.
 pub const SCREW_PITCH: Limit = lim(
     "a screw's pitch",
     "m",
@@ -2711,9 +2711,9 @@ pub const SCREW_PITCH: Limit = lim(
      screw's inertia into its generalised mass, (2 pi / pitch)^2 = 3.9e11 there; past 1 m a \
      turn the screw is a slide",
 );
-/// A screw's thread's flank angle `alpha_n` (rad; rung X.2, 1.14.0, the
-/// owner's ruling 2 (a)): its friction's effective coefficient is `mu /
-/// cos(alpha_n)`, 1 / cos(1) = 1.85 times `mu` at the top.
+/// A screw's thread's flank angle `alpha_n` (rad; 1.14.0): its friction's
+/// effective coefficient is `mu / cos(alpha_n)`, 1 / cos(1) = 1.85 times
+/// `mu` at the top.
 pub const FLANK_ANGLE: Limit = lim(
     "a thread's flank angle",
     "rad",
@@ -2726,7 +2726,7 @@ pub const FLANK_ANGLE: Limit = lim(
      for 0.52) are far past it",
 );
 /// A joint spring's stiffness (N m/rad on a hinge, N/m on a slide or a
-/// screw; rung X.2, 1.14.0): zero allowed beside a damper (the reader
+/// screw; 1.14.0): zero allowed beside a damper (the reader
 /// refuses zero with none), up to a point spring's top.
 pub const JOINT_STIFFNESS: Limit = lim(
     "a joint spring's stiffness",
@@ -2738,7 +2738,7 @@ pub const JOINT_STIFFNESS: Limit = lim(
      0.08 N m/rad (the ladder's) and a steel torsion bar's tens of thousands; past it a units \
      slip, and its step's equations lose their digits as a stiff point spring's do",
 );
-/// A joint spring's damper coefficient (N m s/rad, or N s/m; rung X.2):
+/// A joint spring's damper coefficient (N m s/rad, or N s/m; 1.14.0):
 /// a point spring's range.
 pub const JOINT_DAMPING: Limit = lim(
     "a joint spring's damping",
@@ -2750,7 +2750,7 @@ pub const JOINT_DAMPING: Limit = lim(
      far under its top",
 );
 /// A joint spring's preload, its moment or force at the lay (N m or N;
-/// rung X.2): either sign, the load's range.
+/// 1.14.0): either sign, the load's range.
 pub const JOINT_PRELOAD: Limit = lim(
     "a joint spring's preload",
     "N m or N",
@@ -2760,17 +2760,15 @@ pub const JOINT_PRELOAD: Limit = lim(
     "either sign (its sign is the side of the lay its rest lies on); FORCE's range: the \
      ladder's lid is laid at -0.24 N m, and 1e7 N m is no maker's mechanism's",
 );
-/// How far from parallel a contact's pin and its bore may be at the
-/// scene's pose (rung Y.2, 1.15.0; Y.0's derivation, section 5.3): the
-/// sine of the angle between their world axes, `|k_a x k_b|` of the two
-/// made unit.  The pair's gap is the distance between two parallel axes
-/// less the clearance; a pin tilted in its bore bears at its end's rim, an
+/// How far from parallel a contact's pin and its bore may be at the scene's
+/// pose (1.15.0): the sine of the angle between their world axes, `|k_a x k_b|`
+/// of the two made unit.  The pair's gap is the distance between two parallel
+/// axes less the clearance; a pin tilted in its bore bears at its end's rim, an
 /// edge in a bore, which is not one of the four pairs.  A single-axis joint
 /// keeps the two parallel through the run (a hinge's axis along them, or a
-/// slide), so the pose is where it is checked.  Rung AC.2 (1.19.0) holds
-/// a universal's `axis_b` across its `axis_a` to the same bound, as the
-/// cosine of the angle between them: the same tolerance on a unit axis
-/// drawn square (the verifier's defect 3 of attempt 2: the row names
+/// slide), so the pose is where it is checked.  1.19.0 holds a universal's
+/// `axis_b` across its `axis_a` to the same bound, as the cosine of the angle
+/// between them: the same tolerance on a unit axis drawn square (the row names
 /// both uses).
 pub const AXES_PARALLEL: Limit = lim(
     "the sine of the angle between a contact's pin and its bore, and the cosine of the angle \
@@ -2784,10 +2782,10 @@ pub const AXES_PARALLEL: Limit = lim(
      off by a digit is far past it",
 );
 /// A contact's clearance in its bore, the bore's radius less the pin's (m;
-/// rung Y.2, 1.15.0; Y.0's derivation, section 5.3): over the solver's
-/// held gap, `involve_geom::consts::GAP_HOLD` (1e-12 m, a test in
-/// `crates/involve/tests/limits.rs` holds the two equal: this crate does not
-/// depend on the geometry's).  A pin that fills its bore is a hinge.
+/// 1.15.0): over the solver's held gap, `involve_geom::consts::GAP_HOLD`
+/// (1e-12 m, a test in `crates/involve/tests/limits.rs` holds the two equal:
+/// this crate does not depend on the geometry's).  A pin that fills its bore
+/// is a hinge.
 pub const CLEARANCE: Limit = lim(
     "a pin's clearance in its bore (the bore's radius less the pin's)",
     "m",

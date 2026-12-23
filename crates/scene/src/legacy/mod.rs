@@ -1,12 +1,13 @@
-//! The reader of the scene format's versions 1 to 18 (rung AN.5, 2.0.0's
-//! item 2, decision 9): the reader every release through 1.27.0 had,
-//! moved here whole.  It reads a file of any of [`READ_VERSIONS`] into the
-//! model ([`crate::Scene`]) as it always did; `involve migrate` reads an
-//! old scene through it and writes the version-19 form, and the readers of
-//! a run's scene read through it until every scene is rewritten.
+//! The reader of the scene format's versions 1 to 18 (2.0.0): the reader
+//! every release through 1.27.0 had, moved here whole and unchanged, so
+//! that a scene that cannot be rewritten is still read.  It reads a file
+//! of any of [`READ_VERSIONS`] into the model ([`crate::Scene`]) as it
+//! always did; `involve migrate` reads an old scene through it and writes
+//! the version-19 form, and the readers of a run's scene read through it
+//! until every scene is rewritten.
 //!
-//! - `normalize`: the document Python's `Scene.load` then `to_dict` made
-//!   of a file (the written form of versions 1 to 18).
+//! - `normalize`: a file's document as the old reader filled it in and the
+//!   old writer wrote it back (the written form of versions 1 to 18).
 //! - `read`: that document read into the model and checked.
 
 pub(crate) mod normalize;
@@ -46,7 +47,7 @@ pub fn read(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
 }
 
 /// [`read`] of the old form a version-19 document means
-/// (`migrate::read_current`): a scene of bodies alone is taken (rung AN.7,
+/// (`migrate::read_current`): a scene of bodies alone is taken (2.0.0,
 /// the input commands refuse it, [`Scene::runnable`]).
 pub(crate) fn read_old_form(d: &Json, path: Option<PathBuf>) -> Result<Scene, SceneError> {
     let (doc, read_version) = normalize::normalize(d)?;
@@ -63,8 +64,8 @@ pub fn reads_version(d: &Json) -> bool {
 }
 
 /// The version the old writer wrote `s` as (the least that held its
-/// fields, rungs E.3 to AI.3), for a scene this reader read; `None` for one
-/// read as version 19.
+/// fields, of the versions 1.6.0 to 1.24.0 added), for a scene this reader
+/// read; `None` for one read as version 19.
 #[must_use]
 pub fn version(s: &Scene) -> Option<i64> {
     if s.read_version == crate::migrate::FORMAT_VERSION {
@@ -76,10 +77,10 @@ pub fn version(s: &Scene) -> Option<i64> {
     })
 }
 
-/// The old writer's text of `s` (Python's `Scene.save`: the written form
-/// `normalize` made, `json.dump(d, f, indent=1)`), for a scene this reader
+/// The old writer's text of `s` (the written form `normalize` made, one
+/// space an indent level, non-ASCII escaped), for a scene this reader
 /// read; `None` for one read as version 19.  The scene oracle's tests
-/// compare it with what the Python engine wrote; nothing else writes it.
+/// compare it with what the first engine wrote; nothing else writes it.
 #[must_use]
 pub fn written(s: &Scene) -> Option<String> {
     if s.read_version == crate::migrate::FORMAT_VERSION {

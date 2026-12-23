@@ -1,26 +1,25 @@
-//! The tendon mode's section of a scene (`tendons`, scene version 3, rung
-//! T.1; the Python engine's `involve/tendon.py` reads it, `tendon.validate` checks
-//! it at load).
+//! The tendon mode's section of a scene (`tendons`, scene version 3), read
+//! and checked at load.
 //!
 //! Each cable is a route of nodes fixed to bodies, every `point`, `axis`
 //! and `ref` in its body's own frame: an `end` or a `drum` at each end of
 //! the route, `via` and `wrap` nodes between.  A route is geometry: no node
-//! says how far anything moves.  The defaults are the ones tendon.py
-//! applies when it reads a field (`c.get("damping", 0.0)` ...).  A field
-//! the format does not list (`crate::format`'s table for the section) is
-//! refused by name, as a body's is (rung M.6: the stranger's walk 1 wrote
-//! `slak` for `slack` and `brake_load` for `break_load`, and the cord was
-//! laid taut and never judged; Python kept such a key and did not read
-//! it, and so did this reader until then).  No scene of the reference
+//! says how far anything moves.  The defaults are the ones the format's
+//! first writer ran with: an absent field is its default (`damping` 0 ...).
+//! A field the format does not list (`crate::format`'s table for the
+//! section) is refused by name, as a body's is (1.2.0: a review of the docs
+//! wrote `slak` for `slack` and `brake_load` for `break_load`, and the cord
+//! was laid taut and never judged; the first engine kept such a key and did
+//! not read it, and so did this reader until then).  No scene of the reference
 //! set, the tests, the examples or involve-examples carried one when the
 //! refusal was added, so no run's bytes moved.
 //!
-//! What is checked here is what `Scene.load` checks (`tendon.validate`),
-//! plus the types and shapes of every field tendon.py reads, so a scene
-//! the solver would stop on with a Python `TypeError` is refused at load
+//! What is checked here is what loading a scene checked in the first
+//! engine, plus the types and shapes of every field the solver reads, so a
+//! scene the solver would stop on with a type error is refused at load
 //! with the field's name.  The checks that need the solver's model (a
 //! `noback` only on a motor-driven hinge, a moving body's mass) stay with
-//! the solver, as in Python (`TendonSolver.__init__`; rungs R.3, R.4).
+//! the solver (0.2.0).
 
 use crate::error::{Path, SceneError};
 use crate::format::{FIELDS, name_of, section_of};
@@ -29,15 +28,14 @@ use crate::json::Json;
 use crate::model::{Body, Drive, DriveKind, Kind};
 use crate::read::{Obj, color, int, num, nums, table, unlisted};
 
-/// The node types (`tendon.NODE_TYPES`; rung K.2, 1.10.0, adds `runner`).
+/// The node types (1.10.0 adds `runner`).
 pub const NODE_TYPES: [&str; 5] = ["end", "via", "wrap", "drum", "runner"];
 
 /// [`NODE_TYPES`] in words, as the format page's node `type` row gives them:
 /// each quoted, `, ` between and ` or ` before the last (`"end", "via",
-/// "wrap", "drum" or "runner"`).  Built from the list at compile time (rung
-/// K.2, attempt 3: the row was a literal that kept four types after the
-/// reader took a fifth, the verifier's defect 1), so a type the reader
-/// gains reaches the page with it.
+/// "wrap", "drum" or "runner"`).  Built from the list at compile time
+/// (1.10.0: the row was a literal that kept four types after the reader
+/// took a fifth), so a type the reader gains reaches the page with it.
 pub const NODE_TYPES_IN_WORDS: &str = match core::str::from_utf8(&NODE_TYPES_IN_WORDS_BYTES) {
     Ok(s) => s,
     // unreachable: every byte is copied from a `&str` and the separators
@@ -92,21 +90,19 @@ const NODE_TYPES_IN_WORDS_BYTES: [u8; NODE_TYPES_IN_WORDS_LEN] = {
     out
 };
 
-/// How a scene says an element is drawn (rung AH.3, 1.23.0, goal-v1.23.0's
-/// item 2, the owner's rulings Q2, Q4, Q6 and Q7 of 2026-12-10): the
-/// display fields, flat on each element in the file as a spring's sizes
-/// and every `color` are (ruling: "flat, not a `display` object"), gathered
-/// here under one name so that what reads them is found by it.  Every one
-/// is optional and `None` when the scene does not give it: the viewer then
-/// draws the kind as its rule sizes it today, so a scene without them looks
-/// as it did and is written byte for byte as it was.  **No solver and no
-/// output reads one**, as no solver reads a `color` (rung F.3):
-/// `crates/scene/tests/looks.rs` fails when a file under `crates/tendon/src`
-/// or `crates/output/src` names `looks` or `Looks`.  The design check reads
-/// a coupling's teeth and its pitch radii beside a ratio, a pin's and a
-/// screw's `diameter` only to WARN where a solver field contradicts them
-/// (rung AH.4, `involve_design::displays`); nothing it refuses, and nothing
-/// a run computes, follows from one.
+/// How a scene says an element is drawn (1.23.0): the display fields, flat on
+/// each element in the file as a spring's sizes and every `color` are (not a
+/// `display` object), gathered here under one name so that what reads them is
+/// found by it.  Every one is optional and `None` when the scene does not
+/// give it: the viewer then draws the kind as its rule sizes it today, so a
+/// scene without them looks as it did and is written byte for byte as it was.
+/// **No solver and no output reads one**, as no solver reads a `color`
+/// (1.7.0): `crates/scene/tests/looks.rs` fails when a file under
+/// `crates/tendon/src` or `crates/output/src` names `looks` or `Looks`.  The
+/// design check reads a coupling's teeth and its pitch radii beside a ratio,
+/// a pin's and a screw's `diameter` only to WARN where a solver field
+/// contradicts them (1.23.0, `involve_design::displays`); nothing it refuses,
+/// and nothing a run computes, follows from one.
 ///
 /// Each element reads only its own fields (the format page's rows); the
 /// others stay `None`.  The lengths are held to `DISPLAY_LENGTH`, the
@@ -118,15 +114,14 @@ pub struct Looks {
     /// `drum`'s, a force law's, a stop's, a contact's mark.
     pub color: Option<String>,
     /// A width (m): a `wrap` node's sheave, across its cord's plane; a
-    /// tendon cord's, so a flat belt reads as one (ruling Q6 (a): every
-    /// cord may give it).
+    /// tendon cord's, so a flat belt reads as one (every cord may give it).
     pub width: Option<f64>,
     /// A `drum` node's barrel length along its axis (m).
     pub length: Option<f64>,
     /// A diameter (m): a pin's or a slot's pin, a screw's thread (its
-    /// `tendons.joints[]` entry, beside the thread's mean `radius`, ruling
-    /// Q7 (a)).  The design check reads a pin's against its joint's `pin`
-    /// radius and a screw's against twice its `radius`, to WARN (rung AH.4).
+    /// `tendons.joints[]` entry, beside the thread's mean `radius`).  The
+    /// design check reads a pin's against its joint's `pin` radius and a
+    /// screw's against twice its `radius`, to WARN (1.23.0).
     pub diameter: Option<f64>,
     /// A stop's drawn block's depth behind its face (m).
     pub depth: Option<f64>,
@@ -137,22 +132,22 @@ pub struct Looks {
     pub face_width: Option<f64>,
     /// A coupling's `body_a` gear's tooth count (a hinge's side only; a
     /// worm's starts).  The design check reads both counts against the
-    /// `ratio` and the pitch radii's module, to WARN (rung AH.4).
+    /// `ratio` and the pitch radii's module, to WARN (1.23.0).
     pub teeth_a: Option<i64>,
     /// A coupling's `body_b` gear's tooth count (a hinge's side only).
     pub teeth_b: Option<i64>,
     /// A coupling's `body_a` pitch radius (m) drawn beside a typed `ratio`
-    /// (ruling Q2 (a): the ratio rules the solver, these are drawn; given
-    /// without a ratio they derive it and are [`CouplingRatio::Radii`]).
+    /// (the ratio rules the solver, these are drawn; given without a ratio
+    /// they derive it and are [`CouplingRatio::Radii`]).
     pub pitch_radius_a: Option<f64>,
     /// A coupling's `body_b` pitch radius (m) drawn beside a typed `ratio`.
     pub pitch_radius_b: Option<f64>,
-    /// Whether the viewer draws the element's symbol (rung AN.8, 2.0.0's
-    /// item 4): `None` where the scene does not say, and the viewer's
-    /// default for its kind holds (`docs/viewer.md`, "What the scene
-    /// controls": a stop's block, a sheave, a barrel and a coupling's pitch
-    /// circles are drawn only on a body with no mesh or shape).  Every
-    /// element that draws a symbol reads it; nothing but the viewer does.
+    /// Whether the viewer draws the element's symbol (2.0.0): `None` where
+    /// the scene does not say, and the viewer's default for its kind holds
+    /// (`docs/viewer.md`, "What the scene controls": a stop's block, a
+    /// sheave, a barrel and a coupling's pitch circles are drawn only on a
+    /// body with no mesh or shape).  Every element that draws a symbol reads
+    /// it; nothing but the viewer does.
     pub draw: Option<bool>,
 }
 
@@ -160,57 +155,55 @@ pub struct Looks {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tendons {
     /// The cords, each a route of nodes: none when the section has no
-    /// `cables` or an empty list (rung AN.4, 2.0.0's item 3).
+    /// `cables` or an empty list (2.0.0).
     pub cables: Vec<TendonCable>,
     /// Joint friction, drag, thrust bearings, no-backs and duty caps.
     pub joints: Vec<TendonJoint>,
-    /// The linear springs (rung E.2, 1.6.0): none when the section has no
-    /// `springs`.  A spring between two points only: one on a joint (rung
-    /// X.2) is in [`Tendons::joint_springs`].
+    /// The linear springs (1.6.0): none when the section has no
+    /// `springs`.  A spring between two points only: one on a joint
+    /// (1.14.0) is in [`Tendons::joint_springs`].
     pub springs: Vec<TendonSpring>,
-    /// The springs on a joint (rung X.2, 1.14.0: a `tendons.springs[]` entry
-    /// naming `joint`), in an array of their own (the owner's ruling 8 (a))
-    /// so that every reader of [`Tendons::springs`] still reads springs
-    /// between two points only; each knows its place in the scene's list.
+    /// The springs on a joint (1.14.0: a `tendons.springs[]` entry naming
+    /// `joint`), in an array of their own so that every reader of
+    /// [`Tendons::springs`] still reads springs between two points only; each
+    /// knows its place in the scene's list.
     pub joint_springs: Vec<TendonJointSpring>,
-    /// The couplings between two joint coordinates (rung U.2, 1.12.0): none
+    /// The couplings between two joint coordinates (1.12.0): none
     /// when the section has no `couplings`.
     pub couplings: Vec<TendonCoupling>,
-    /// The pins closing a loop of the bodies' tree (rung W.2, 1.13.0): none
+    /// The pins closing a loop of the bodies' tree (1.13.0): none
     /// when the section has no `pins`.
     pub pins: Vec<TendonPin>,
-    /// The slots closing a loop of the bodies' tree (rung W.2, 1.13.0):
+    /// The slots closing a loop of the bodies' tree (1.13.0):
     /// none when the section has no `slots`.
     pub slots: Vec<TendonSlot>,
-    /// The laws between two joint coordinates (rung Z.2, 1.16.0, the owner's
-    /// ruling 6 (a)): none when the section has no `laws`.
+    /// The laws between two joint coordinates (`tendons.laws[]`, 1.16.0):
+    /// none when the section has no `laws`.
     pub laws: Vec<TendonLaw>,
     /// Each law's display fields, index for index with [`Tendons::laws`]:
-    /// its `draw` (rung AN.8, [`Looks::draw`]'s rule: whether the viewer
+    /// its `draw` (2.0.0, [`Looks::draw`]'s rule: whether the viewer
     /// draws its profile and its follower's point) and its follower mark's
-    /// `size` (rung AN.10).  Beside the laws rather than in them, so a law
+    /// `size` (2.0.0).  Beside the laws rather than in them, so a law
     /// built in code (the step's own tests build one) needs no display
     /// field.
     pub law_looks: Vec<Looks>,
-    /// The force laws between two points (rung AD.2, 1.20.0, the owner's
-    /// ruling 1 (a): a list of its own, each entry a `kind`): none when the
-    /// section has no `forces`.
+    /// The force laws between two points (1.20.0: a list of its own, each
+    /// entry a `kind`): none when the section has no `forces`.
     pub forces: Vec<TendonForce>,
     /// The step and its tolerances.
     pub settings: TendonSettings,
 }
 
-/// The kinds of a force law (rung AD.2, 1.20.0), in the order the format
+/// The kinds of a force law (1.20.0), in the order the format
 /// page gives them: a magnet's pull, a damper's resistance, a bumper's push.
 pub const FORCE_KINDS: [&str; 3] = ["magnet", "damper", "bumper"];
 
-/// A force law between a point of `body_a` and a point of `body_b`, or of
-/// the world when there is no `body_b` (rung AD.2, 1.20.0; goal-v1.20.0's
-/// item 2, the owner's rulings 1 (a) to 4 (a) and 7 (a)).  Each acts along
-/// the line between its two points, as a spring does, with its own law of
-/// that line's length L and its rate: AD.0's derivation, section 3.  The
-/// tendon mode refuses a scene with one by name until the step has its law
-/// (`involve_tendon`'s model).
+/// A force law between a point of `body_a` and a point of `body_b`, or of the
+/// world when there is no `body_b` (1.20.0).  Each acts along the line
+/// between its two points, as a spring does, with its own law of that line's
+/// length L and its rate (derived in 1.20.0).  The tendon mode refuses a
+/// scene with one by name until the step has its law (`involve_tendon`'s
+/// model).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonForce {
     /// Its name, unique among the force laws.
@@ -225,7 +218,7 @@ pub struct TendonForce {
     pub point_b: [f64; 3],
     /// Its law.
     pub law: ForceLaw,
-    /// How it is drawn (rung AH.3): its `size` and `color`.
+    /// How it is drawn (1.23.0): its `size` and `color`.
     pub looks: Looks,
 }
 
@@ -233,18 +226,17 @@ pub struct TendonForce {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ForceLaw {
     /// A magnet's pull, a function of the gap g = L between the two points
-    /// (the owner's ruling 4 (a): no axis, no dipole's torque).
+    /// (no axis, no dipole's torque).
     Magnet(MagnetLaw),
-    /// A dashpot (the owner's ruling 3 (a): a kind of its own, no stiffness):
-    /// `P = c dL/dt`, its coefficient c (N s/m) > 0.
+    /// A dashpot (a kind of its own, no stiffness): `P = c dL/dt`, its
+    /// coefficient c (N s/m) > 0.
     Damper {
         /// Its coefficient c (N s/m), > 0.
         damping: f64,
     },
     /// A one-sided spring with a damper: while compressed (L < L0) it pushes
-    /// with `k (L0 - L) - c dL/dt`, never pulling (the owner's ruling 7 (a):
-    /// a push that would turn into a pull is held at 0), and while open it
-    /// does nothing.
+    /// with `k (L0 - L) - c dL/dt`, never pulling (a push that would turn
+    /// into a pull is held at 0), and while open it does nothing.
     Bumper {
         /// Its stiffness k (N/m), > 0.
         stiffness: f64,
@@ -267,13 +259,14 @@ impl ForceLaw {
     }
 }
 
-/// A magnet's pull against its gap g (the owner's ruling 2 (a): the
-/// closed form, or a table whose last force is 0).
+/// A magnet's pull against its gap g: the closed form, or a table whose last
+/// force is 0.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MagnetLaw {
     /// `F(g) = F0 (g0 / (g0 + g))^2`: `F0` (N) the pull with the two points
     /// together (g = 0), `g0` (m) the gap at which it has fallen to a
-    /// quarter (AD.0's reading R1); its potential `F0 g0 g / (g0 + g)`.
+    /// quarter (not the holding force at g0); its potential
+    /// `F0 g0 g / (g0 + g)`.
     Closed {
         /// The pull at no gap, F(0) (N), > 0.
         f0: f64,
@@ -284,7 +277,7 @@ pub enum MagnetLaw {
     /// the first gap 0, the gaps strictly increasing, the forces never
     /// rising and never negative, the last force 0 (so the pull meets the
     /// zero beyond the table and its potential is smooth to its first
-    /// derivative: AD.0's derivation, section 3.1).
+    /// derivative).
     Table(Vec<[f64; 2]>),
 }
 
@@ -300,16 +293,16 @@ pub enum BumperLay {
     RestLength(f64),
 }
 
-/// A coupling (rung U.2, 1.12.0): a ratio between two bodies' joint
-/// coordinates, as two gears, a rack and its pinion or a worm and its
-/// wheel hold them, with a loss and a dead band.  Its law (U.0's
-/// derivation, `.external` rung U.0 §0) is `q_b - rho q_a - d_lay = d`, `d`
-/// within `[-backlash / 2, backlash / 2]`, held through a multiplier (the
-/// force or torque transmitted to b); the efficiency takes `1 - efficiency`
-/// of the power crossing it in whichever direction it flows.  The reader
-/// keeps the ratio in the form given ([`CouplingRatio`]): a rack's sign and
-/// two radii's mesh (external or internal) come from the pose, which the
-/// model reads, and the radii's centre distance is the design check's.
+/// A coupling (1.12.0): a ratio between two bodies' joint coordinates, as two
+/// gears, a rack and its pinion or a worm and its wheel hold them, with a
+/// loss and a dead band.  Its law (derived in 1.12.0) is
+/// `q_b - rho q_a - d_lay = d`, `d` within `[-backlash / 2, backlash / 2]`,
+/// held through a multiplier (the force or torque transmitted to b); the
+/// efficiency takes `1 - efficiency` of the power crossing it in whichever
+/// direction it flows.
+/// The reader keeps the ratio in the form given ([`CouplingRatio`]): a rack's
+/// sign and two radii's mesh (external or internal) come from the pose, which
+/// the model reads, and the radii's centre distance is the design check's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonCoupling {
     /// Its name, unique among the couplings.
@@ -326,19 +319,19 @@ pub struct TendonCoupling {
     pub efficiency: f64,
     /// Its dead band, in b's units (rad, or m on a slide), >= 0 (default 0).
     pub backlash: f64,
-    /// How it is drawn (rung AH.3): its `face_width`, `teeth_a`, `teeth_b`,
+    /// How it is drawn (1.23.0): its `face_width`, `teeth_a`, `teeth_b`,
     /// `color`, and the pitch radii given beside a typed ratio; a rack's
-    /// line's or a worm's `length` (rung AN.10).
+    /// line's or a worm's `length` (2.0.0).
     pub looks: Looks,
-    /// What it is drawn as and where along its axes (rung AN.10, 2.0.0's
-    /// item 4): its `kind`, `z` and `point`.
+    /// What it is drawn as and where along its axes (2.0.0): its `kind`,
+    /// `z` and `point`.
     pub place: CouplingPlace,
 }
 
-/// What a coupling is drawn as and where (rung AN.10, 2.0.0's item 4: a
-/// compound arbor's second gear drawn on its gear, a worm across its wheel,
-/// a belt's two spans).  No solver, check or output reads any of it, as no
-/// solver reads a [`Looks`]: the ratio rules the step, these the drawing.
+/// What a coupling is drawn as and where (2.0.0: a compound arbor's second
+/// gear drawn on its gear, a worm across its wheel, a belt's two spans).  No
+/// solver, check or output reads any of it, as no solver reads a [`Looks`]:
+/// the ratio rules the step, these the drawing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CouplingPlace {
     /// Its `kind`, `None` where the scene leaves it out: the viewer's rule
@@ -353,7 +346,7 @@ pub struct CouplingPlace {
     pub point: Option<[f64; 3]>,
 }
 
-/// A coupling's `kind` (rung AN.10), as it is drawn.
+/// A coupling's `kind` (2.0.0), as it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CouplingKind {
     /// Two pitch circles touching, on parallel axes.
@@ -390,16 +383,15 @@ impl CouplingKind {
     }
 }
 
-/// A law between two joint coordinates (rung Z.2, 1.16.0, goal-v1.16.0's
-/// item 2): `s (q_b - f(q_a)) >= 0`, one-sided, `f` the table `profile`
-/// read linearly between its rows or as the cubic spline through them, a
-/// cam's lift against its angle, a ratchet's pawl against its wheel.  Its
-/// multiplier, the stop's, is the normal force on b (Z.0's derivation,
-/// `.external` rung Z.0 section 3); a law that opens lets the follower
-/// leave its profile.  The reader holds the table's form (two rows or more,
-/// `q_a` strictly increasing, a period that is the span and a table that
-/// closes under it); the bodies' rule is the coupling's.  The tendon mode
-/// refuses a law by name until the step has its rows (rung Z.3).
+/// A law between two joint coordinates (1.16.0): `s (q_b - f(q_a)) >= 0`,
+/// one-sided, `f` the table `profile` read linearly between its rows or as
+/// the cubic spline through them, a cam's lift against its angle, a ratchet's
+/// pawl against its wheel.  Its multiplier, the stop's, is the normal force
+/// on b (derived in 1.16.0); a law that opens lets the follower leave its
+/// profile.  The reader holds the table's form (two rows or more, `q_a`
+/// strictly increasing, a period that is the span and a table that closes
+/// under it); the bodies' rule is the coupling's.  The tendon mode refuses a
+/// law by name until the step has its rows (1.16.0).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonLaw {
     /// Its name, unique among the laws.
@@ -418,12 +410,11 @@ pub struct TendonLaw {
     /// The period in `q_a` (the table's span, its ends equal), or none: a
     /// ratchet's tooth pitch.
     pub period: Option<f64>,
-    /// How the table is read between its rows (linear by default, the
-    /// owner's ruling 2 (a)).
+    /// How the table is read between its rows (linear by default).
     pub interp: LawInterp,
-    /// The contact's point on `body_b`, in its frame (the owner's ruling 4
-    /// (a)): the knife edge, the roller's centre, the pawl's tip; what
-    /// friction, the pressure angle and the drawing read.
+    /// The contact's point on `body_b`, in its frame: the knife edge, the
+    /// roller's centre, the pawl's tip; what friction, the pressure angle and
+    /// the drawing read.
     pub point: Option<[f64; 3]>,
     /// Its friction coefficient at `point`, when given (refused without a
     /// `point`); left out, [`crate::Scene::law_mu`] gives the friction
@@ -443,9 +434,9 @@ impl TendonLaw {
     }
 }
 
-/// A law's sense (rung Z.2): which side of its table the follower keeps.
-/// A two-sided law (a grooved cam) is two entries, one of each (the owner's
-/// ruling 3 (a)), so there is no third.
+/// A law's sense (1.16.0): which side of its table the follower keeps.
+/// A two-sided law (a grooved cam) is two entries, one of each, so there
+/// is no third.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LawSense {
     /// `">="`: `q_b >= f(q_a)`, s = +1.
@@ -477,14 +468,13 @@ impl LawSense {
     }
 }
 
-/// How a law's table is read between its rows (rung Z.2, the owner's
-/// ruling 2 (a)).
+/// How a law's table is read between its rows (1.16.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LawInterp {
     /// Straight between rows (the default): f' is each piece's slope.
     Linear,
     /// The cubic spline through the rows, C^2 (natural without a period,
-    /// periodic with one): what a lift-off claim needs (Z.0's section 5).
+    /// periodic with one): what a lift-off claim needs.
     Spline,
 }
 
@@ -502,16 +492,16 @@ impl LawInterp {
     }
 }
 
-/// A pin (rung W.2, 1.13.0, goal-v1.13.0's item 3): a point of `body_a` and
-/// a point of `body_b`, each in its own body's frame, made one point in the
-/// plane normal to `axis` (declared in `body_a`'s frame, W.0's finding F3),
-/// which closes a loop of the bodies' tree as a cut joint does (Featherstone's
-/// chapter 8; the cut is the maker's, the pin they declare).  The scene is
-/// drawn closed: the two points meet at the scene's pose within
-/// [`crate::validate::PIN_GAP`], and the reader never moves a body to close
-/// it (the owner's ruling 4 (a) with (i)).  Its law (two rows, the reaction
-/// their multipliers) is the tendon mode's; until the step has it,
-/// `Model::new` refuses a pin by name.
+/// A pin (1.13.0): a point of `body_a` and a point of `body_b`, each in its
+/// own body's frame, made one point in the plane normal to `axis` (declared
+/// in `body_a`'s frame, so that the plane's two directions are fixed when the
+/// model is built), which closes a loop of the bodies' tree as a cut joint
+/// does (Featherstone's chapter 8; the cut is the maker's, the pin they
+/// declare).  The scene is drawn closed: the two points meet at the scene's
+/// pose within [`crate::validate::PIN_GAP`], and the reader never moves a
+/// body to close it (beyond the gap it is refused, not snapped).  Its law
+/// (two rows, the reaction their multipliers) is the tendon mode's; until the
+/// step has it, `Model::new` refuses a pin by name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonPin {
     /// Its name, unique among the pins and the slots.
@@ -528,16 +518,16 @@ pub struct TendonPin {
     /// The pin's axis in `body_a`'s frame, not zero (made unit by its
     /// reader).
     pub axis: [f64; 3],
-    /// How it is drawn (rung AH.3): its `diameter`.
+    /// How it is drawn (1.23.0): its `diameter`.
     pub looks: Looks,
 }
 
-/// A slot (rung W.2, 1.13.0): a point of `body_a` held on a line of
-/// `body_b` (through `line_point` along `line_dir`, both in `body_b`'s
-/// frame), in the one direction normal to the line and to `axis` (in
-/// `body_b`'s frame too, W.0's finding F3): a pin riding in a slot.  Drawn
-/// closed as a pin is: the point on the line at the scene's pose within
-/// [`crate::validate::PIN_GAP`].
+/// A slot (1.13.0): a point of `body_a` held on a line of `body_b` (through
+/// `line_point` along `line_dir`, both in `body_b`'s frame), in the one
+/// direction normal to the line and to `axis` (in `body_b`'s frame too, so
+/// that the direction is fixed when the model is built): a pin riding in a
+/// slot.  Drawn closed as a pin is: the point on the line at the scene's pose
+/// within [`crate::validate::PIN_GAP`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonSlot {
     /// Its name, unique among the pins and the slots.
@@ -554,13 +544,13 @@ pub struct TendonSlot {
     pub line_dir: [f64; 3],
     /// The axis the loop turns about, in `body_b`'s frame, not zero.
     pub axis: [f64; 3],
-    /// How it is drawn (rung AH.3): its pin's `diameter`.
+    /// How it is drawn (1.23.0): its pin's `diameter`.
     pub looks: Looks,
 }
 
-/// How a coupling's ratio is given (rung U.2; the owner's ruling 2 (a) on
-/// goal-v1.12.0): a number, or the pitch radii it is derived from, so a
-/// rack's metres per radian is a radius the maker drew, not a number typed.
+/// How a coupling's ratio is given (1.12.0): a number, or the pitch radii it
+/// is derived from, so a rack's metres per radian is a radius the maker drew,
+/// not a number typed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CouplingRatio {
     /// `ratio`: `q_b` per `q_a`, signed (an external mesh's reversal is written
@@ -579,7 +569,7 @@ pub enum CouplingRatio {
     },
 }
 
-/// A linear spring with a damper (rung E.2, 1.6.0: the lightsaber's blade
+/// A linear spring with a damper (1.6.0: the lightsaber's blade
 /// carriage needs a return spring, its latch a preloaded one) between a
 /// point of `body_a` and a point of `body_b`, or of the world when there is
 /// no `body_b`.  Its force along the line between the two points is `P = k
@@ -604,45 +594,45 @@ pub struct TendonSpring {
     pub damping: f64,
     /// How its rest length is given.
     pub lay: SpringLay,
-    /// Its travel's shortest length (m), > 0, if the scene gives one (rung
-    /// E.3, 1.6.0): a compression spring's solid length.  The model does
+    /// Its travel's shortest length (m), > 0, if the scene gives one
+    /// (1.6.0): a compression spring's solid length.  The model does
     /// not hold the spring to it; the design check refuses a spring laid
     /// or posed shorter, and a run's `spring_travel` event says when it
     /// goes shorter.
     pub min_length: Option<f64>,
     /// Its travel's longest length (m), > 0 and over `min_length`, if the
-    /// scene gives one (rung E.3): an extension spring's longest before it
+    /// scene gives one (1.6.0): an extension spring's longest before it
     /// yields.  Judged as `min_length` is.
     pub max_length: Option<f64>,
-    /// Its coil's outer diameter (m), > 0, if the scene gives one (rung
-    /// F.3, 1.7.0).  The solver does not read it (the stiffness is `k`, not
+    /// Its coil's outer diameter (m), > 0, if the scene gives one
+    /// (1.7.0).  The solver does not read it (the stiffness is `k`, not
     /// one computed from the sizes); the viewer draws the coil at it and the
     /// design check judges the wire against it.
     pub diameter: Option<f64>,
-    /// Its wire's diameter (m), > 0, if given (rung F.3): the design check's
+    /// Its wire's diameter (m), > 0, if given (1.7.0): the design check's
     /// solid height and bore.  Not read by the solver.
     pub wire_diameter: Option<f64>,
-    /// Its active coils, > 0 and possibly a fraction (7.5), if given (rung
-    /// F.3): drawn by the viewer, and with the end coils
+    /// Its active coils, > 0 and possibly a fraction (7.5), if given
+    /// (1.7.0): drawn by the viewer, and with the end coils
     /// (`involve_design::springs::END_COILS`) the solid height the design
     /// check judges `min_length` against.  Not read by the solver.
     pub turns: Option<f64>,
-    /// The colour the viewer draws it in, `#rrggbb`, if given (rung F.3);
+    /// The colour the viewer draws it in, `#rrggbb`, if given (1.7.0);
     /// absent, the viewer's spring colour.  Read by nothing else.
     pub color: Option<String>,
-    /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule): `None`
+    /// Whether the viewer draws it (2.0.0, [`Looks::draw`]'s rule): `None`
     /// where the scene does not say.  Read by nothing else.
     pub draw: Option<bool>,
-    /// How the viewer draws it, and the sizes only a form reads (rung AN.9,
+    /// How the viewer draws it, and the sizes only a form reads (2.0.0,
     /// [`SpringShape`]).  Read by nothing else.
     pub shape: SpringShape,
 }
 
-/// The real spring a `springs[]` entry is drawn as (rung AN.9, 2.0.0's item
-/// 4: a mousetrap's spiral, a trigger's leaf, a rifle's strut each drawn as
-/// itself, not as one coil): its `form` and the sizes only a form reads.
-/// No solver, check or output reads any of it; the reader refuses a size on
-/// a form that does not draw it, each by name (`spring_shape`).
+/// The real spring a `springs[]` entry is drawn as (2.0.0: a mousetrap's
+/// spiral, a trigger's leaf, a rifle's strut each drawn as itself, not as one
+/// coil): its `form` and the sizes only a form reads.  No solver, check or
+/// output reads any of it; the reader refuses a size on a form that does not
+/// draw it, each by name (`spring_shape`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpringShape {
     /// Its `form`, `None` where the scene leaves it out: a helical coil, or
@@ -659,7 +649,7 @@ pub struct SpringShape {
     pub rod: Option<f64>,
 }
 
-/// A spring's `form` (rung AN.9).
+/// A spring's `form` (2.0.0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpringForm {
     /// A coil: between a point spring's ends, or about a joint's axis.
@@ -695,7 +685,7 @@ impl SpringForm {
 
 impl Tendons {
     /// The place in the scene's `tendons.springs[]` of the `i`th spring of
-    /// [`Tendons::springs`] (rung X.2): its index in the list, the joint
+    /// [`Tendons::springs`] (1.14.0): its index in the list, the joint
     /// springs' places skipped, so a refusal of a point spring names the
     /// entry the file holds.  `i` itself in a scene without a joint spring.
     #[must_use]
@@ -714,15 +704,15 @@ impl Tendons {
     }
 }
 
-/// A spring on a body's joint (rung X.2, 1.14.0): a torsion spring on a
+/// A spring on a body's joint (1.14.0): a torsion spring on a
 /// hinge, a living hinge's web, a linear spring on a slide's or a screw's
 /// travel.  It acts on the body's own coordinate q (rad on a hinge or a
 /// driven hinge, m on a slide or a screw, relative to the body's `parent`
 /// when it has one): its moment (N m) or force (N) is `M = k (q - q0) + c
 /// dq/dt`, positive wound past its rest toward +q, and the joint feels -M
-/// (X.0's derivation, section e; `MuJoCo`'s joint `stiffness`, `springref`
-/// and `damping`).  Its energy is `k (q - q0)^2 / 2`.  The tendon mode
-/// refuses it by name until the step has its row (rung X.4).
+/// (derived in 1.14.0; `MuJoCo`'s joint `stiffness`, `springref` and
+/// `damping`).  Its energy is `k (q - q0)^2 / 2`.  The tendon mode
+/// refuses it by name until the step has its row (1.14.0).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonJointSpring {
     /// Its name, unique among all the springs.
@@ -739,9 +729,9 @@ pub struct TendonJointSpring {
     /// How its rest is given.
     pub lay: JointSpringLay,
     /// Its travel's largest deflection from its rest, |q - q0| (rad or m),
-    /// above zero, if the scene gives one (the owner's ruling 9 (a): a
-    /// joint spring's `min_length` and `max_length` are refused): judged,
-    /// not enforced, as a point spring's travel is.
+    /// above zero, if the scene gives one (a joint spring's `min_length` and
+    /// `max_length` are refused): judged, not enforced, as a point spring's
+    /// travel is.
     pub max_deflection: Option<f64>,
     /// Its coil's outer diameter (m), > 0, if given: drawn, not solved.
     pub diameter: Option<f64>,
@@ -751,14 +741,14 @@ pub struct TendonJointSpring {
     pub turns: Option<f64>,
     /// The colour the viewer draws it in, `#rrggbb`, if given.
     pub color: Option<String>,
-    /// Whether the viewer draws it (rung AN.8, [`Looks::draw`]'s rule).
+    /// Whether the viewer draws it (2.0.0, [`Looks::draw`]'s rule).
     pub draw: Option<bool>,
-    /// How the viewer draws it (rung AN.9, [`SpringShape`]).
+    /// How the viewer draws it (2.0.0, [`SpringShape`]).
     pub shape: SpringShape,
 }
 
-/// How a joint spring's rest q0 is given (rung X.2; the owner's ruling 5:
-/// both fields, refused together).
+/// How a joint spring's rest q0 is given (1.14.0): by `preload` or by
+/// `rest`, the two refused together.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum JointSpringLay {
     /// Its moment or force at the lay, q = 0 (N m or N; positive wound past
@@ -778,7 +768,7 @@ impl TendonSpring {
 }
 
 /// Whether a spring's length `len` (m) is beyond its travel `(min_length,
-/// max_length)` (rung E.3): under the shortest or over the longest, at
+/// max_length)` (1.6.0): under the shortest or over the longest, at
 /// either end within; NaN is beyond it.  The one rule the design check and
 /// the run's `spring_travel` monitor both judge by.
 #[must_use]
@@ -804,7 +794,7 @@ pub enum SpringLay {
 /// One cord of the tendon mode.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TendonCable {
-    /// The cable's name (Python reads `c["name"]`).
+    /// The cable's name (required).
     pub name: String,
     /// Axial stiffness EA (N), > 0.
     pub ea: f64,
@@ -824,28 +814,28 @@ pub struct TendonCable {
     /// `break_load` / `safety_factor` is the overload limit (default 1).
     pub safety_factor: f64,
     /// The least bend radius of the cord's centre line (m) the design
-    /// check (rung V.7 of 1.0.0) judges its guides against, if given;
+    /// check (1.0.0) judges its guides against, if given;
     /// absent, the check uses its default (twice the diameter) and only
     /// warns.  The solver does not read it.
     pub min_bend_radius: Option<f64>,
     /// The route, first node to last.
     pub nodes: Vec<Node>,
-    /// Whether the route is closed (rung AB.2, 1.18.0: a belt): its last
+    /// Whether the route is closed (1.18.0: a belt): its last
     /// node joins its first, so it has no `end` and every node is an inner
     /// node, its segments one for each node.  Default false.  The tendon
     /// mode refuses a closed cord by name until the closed route is solved
-    /// (rung AB.3).
+    /// (1.18.0).
     pub closed: bool,
     /// The colour the viewer can draw it in, `#rrggbb`, if the scene gives
-    /// one (rung F.3, 1.7.0); a run's tension stays the viewer's default
+    /// one (1.7.0); a run's tension stays the viewer's default
     /// colouring.  No solver, check or output reads it.
     pub color: Option<String>,
-    /// How it is drawn (rung AH.3): its `width`.
+    /// How it is drawn (1.23.0): its `width`.
     pub looks: Looks,
 }
 
 /// A tendon cable's pretension: one tension for every segment, or one a
-/// segment (`tendon._lay`: `np.full(K, pre)` or `np.asarray(pre)`).
+/// segment.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TendonPretension {
     /// Every segment laid at this tension (N; 0, the default: at rest).
@@ -867,21 +857,21 @@ pub struct Node {
     pub material: Option<String>,
     /// What kind of node it is, with its own fields.
     pub kind: NodeKind,
-    /// The twist of the segment this node starts (rung J.1, 1.9.0), if the
+    /// The twist of the segment this node starts (1.9.0), if the
     /// scene gives one: only on a segment whose two nodes are each an `end`
-    /// or a `runner` (rung K.2; with no runner, the first node of a route
+    /// or a `runner` (1.10.0; with no runner, the first node of a route
     /// of two `end`s, as 1.9.0 had it), refused by name anywhere else.
     pub twist: Option<Twist>,
-    /// The runner this node is (rung K.2, 1.10.0), if its `type` is
+    /// The runner this node is (1.10.0), if its `type` is
     /// `runner`; its [`Node::kind`] is then a placeholder (see [`Runner`]),
     /// and [`Node::type_name`] is how to name the node.
     pub runner: Option<Runner>,
-    /// Whether a `wrap` is toothed (rung AB.2, 1.18.0, ruling 3 (a)): a
+    /// Whether a `wrap` is toothed (1.18.0; any wrap may be): a
     /// timing belt's pulley, on which the cord does not slip.  Default
     /// false; refused by name on any node but a `wrap`.  The tendon mode
-    /// refuses `true` by name until the step holds such a wrap (rung AB.3).
+    /// refuses `true` by name until the step holds such a wrap (1.18.0).
     pub teeth: bool,
-    /// How it is drawn (rung AH.3): a `wrap`'s `width` and `color`, a
+    /// How it is drawn (1.23.0): a `wrap`'s `width` and `color`, a
     /// `drum`'s `length` and `color`; refused by name on any other node.
     pub looks: Looks,
 }
@@ -899,19 +889,18 @@ impl Node {
     }
 }
 
-/// A runner (rung K.2, 1.10.0): a cord's inner node that is not fixed to a
-/// point of its body but slides along a `cylinder` guide of it, its place
-/// along the guide's axis (and its angle about it) the solver's unknowns
-/// from rung K.3 on; a material point of the sleeve, the fabric not running
-/// through it (K.0's ruling (d)).  It stands between two twisted segments,
-/// or between a twisted segment and an `end`; its `point` is where it is
-/// laid, projected onto the guide's axis.
+/// A runner (1.10.0): a cord's inner node that is not fixed to a point of its
+/// body but slides along a `cylinder` guide of it, its place along the
+/// guide's axis (and its angle about it) the solver's unknowns from 1.10.0
+/// on; a material point of the sleeve, the fabric not running through it.  It
+/// stands between two twisted segments, or between a twisted segment and an
+/// `end`; its `point` is where it is laid, projected onto the guide's axis.
 ///
 /// It is a field of [`Node`] and not a [`NodeKind`] variant so that the
 /// crates matching `NodeKind` exhaustively (the design check's routes, the
-/// viewer's lay) build unchanged until the rungs that teach them the runner;
+/// viewer's lay) build unchanged until each is taught the runner;
 /// its node's `kind` is `End { normal: None }`, which nothing acts on: the
-/// tendon model refuses a runner by name before it reads a kind (rung K.2),
+/// tendon model refuses a runner by name before it reads a kind (1.10.0),
 /// and every check of a route here asks [`Node::type_name`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Runner {
@@ -922,12 +911,12 @@ pub struct Runner {
     /// (not zero; made unit by what reads it), its point, its radius and
     /// its axial range `z0` to `z1` from the point, the runner's track.
     pub track: Track,
-    /// The nodes of other cords the runner's pressure bears on (rung K.2,
-    /// the owner's ruling 5 (a)): empty when it gives none.
+    /// The nodes of other cords the runner's pressure bears on (1.10.0):
+    /// empty when it gives none.
     pub bears_on: Vec<BearsOn>,
 }
 
-/// A runner's track (rung K.2): a `cylinder` guide's numbers, in the
+/// A runner's track (1.10.0): a `cylinder` guide's numbers, in the
 /// guide's body's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Track {
@@ -943,10 +932,10 @@ pub struct Track {
     pub z1: f64,
 }
 
-/// A node of another cord that a twisted segment's or a runner's pressure
-/// on its core bears on (rung K.2, the owner's ruling 5 (a), `bears_on:
-/// [{cable, node}]`): a `via` or a `wrap` on the same body, whose friction
-/// gains the pressure as added normal force from rung K.3 on.
+/// A node of another cord that a twisted segment's or a runner's pressure on
+/// its core bears on (1.10.0, `bears_on: [{cable, node}]`): a `via` or a
+/// `wrap` on the same body, whose friction gains the pressure as added normal
+/// force from 1.10.0 on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BearsOn {
     /// The other cord's name.
@@ -955,17 +944,18 @@ pub struct BearsOn {
     pub node: usize,
 }
 
-/// A twisted segment's surface and lay (rung J.1, 1.9.0): the segment the
+/// A twisted segment's surface and lay (1.9.0): the segment the
 /// node starts runs as a helix of `radius` round `axis` through `point`,
 /// twisted `turns` at the scene's pose.  The axis, the point and the radius
 /// are a `cylinder` guide's in all but name (`bodies[].guides[]`: the same
 /// names, the point's default and the `GUIDE` bound; the radius also > 0),
-/// so that a later batch can let a twisted segment name a guide; the
+/// so that a later release can let a twisted segment name a guide; the
 /// segment's arithmetic takes them as the surface, not as constants of the
-/// segment.  On a runner (rung K.2) they are its guide's, filled in from it
-/// by the reader: a runner's twist does not give them.  The node's own `point` stays where the fibre is tied.  Rung
-/// J.3 gives it its law (`involve_geom::twist`; the tendon model's
-/// `SegTwist`), its turns counted from the lay, where it has `turns`.
+/// segment.  On a runner (1.10.0) they are its guide's, filled in from it
+/// by the reader: a runner's twist does not give them.  The node's own
+/// `point` stays where the fibre is tied.  1.9.0 gives it its law
+/// (`involve_geom::twist`; the tendon model's `SegTwist`), its turns
+/// counted from the lay, where it has `turns`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Twist {
     /// The twist radius r (m), > 0: the cylinder the fibre lies on.
@@ -980,10 +970,10 @@ pub struct Twist {
     /// body's origin).
     pub point: [f64; 3],
     /// The largest stretch (length over rest length) the design check
-    /// allows (rung J.4), > 1, if given.
+    /// allows (1.9.0), > 1, if given.
     pub max_stretch: Option<f64>,
     /// The nodes of other cords the segment's pressure on its core bears
-    /// on (rung K.2, the owner's ruling 5 (a)): empty when it gives none.
+    /// on (1.10.0): empty when it gives none.
     pub bears_on: Vec<BearsOn>,
 }
 
@@ -1000,7 +990,7 @@ pub enum NodeKind {
         /// The hole's axis, if given: the fold monitor's reference.
         normal: Option<[f64; 3]>,
         /// Whole turns wrapped on it besides the bend (a capstan anchor,
-        /// rung T.2; default 0).
+        /// default 0).
         turns: i64,
     },
     /// `wrap`: round a cylinder or rounded edge, turning positively about
@@ -1031,7 +1021,7 @@ pub enum NodeKind {
         /// The anchor's axial place (m, default 0).
         z: f64,
         /// The angle wound at t = 0, from the anchor to the take-off (rad;
-        /// documented as a length until the viewer batch's N.6).
+        /// documented as a length until 1.1.0).
         wound: f64,
     },
 }
@@ -1066,42 +1056,40 @@ pub struct TendonJoint {
     /// hinge; default 0).
     pub drag: f64,
     /// A hinge thrust bearing's radius, or a screw's thread's mean radius
-    /// (rung X.2: half its pitch diameter, from which its lead angle
+    /// (1.14.0: half its pitch diameter, from which its lead angle
     /// `atan(pitch / (2 pi radius))`) (m; default 0).
     pub radius: f64,
     /// A screw's thread's flank angle `alpha_n` in the plane normal to the
-    /// thread (rad; rung X.2, the owner's ruling 2 (a)): its friction's
-    /// effective coefficient is `mu / cos(alpha_n)`.  `None` (a square
-    /// thread, 0) when not given; refused on a body that is not a screw.
+    /// thread (rad; 1.14.0): its friction's effective coefficient is
+    /// `mu / cos(alpha_n)`.  `None` (a square thread, 0) when not given;
+    /// refused on a body that is not a screw.
     pub flank_angle: Option<f64>,
     /// The no-back law, if any.
     pub noback: Option<NoBack>,
     /// The duty capped by the joint's angle: rows [angle, cap out, cap in].
     pub duty_cap: Option<Vec<[f64; 3]>>,
-    /// A hinge's pin radius (m, > 0; rung AA.2, 1.17.0): the radius its
+    /// A hinge's pin radius (m, > 0; 1.17.0): the radius its
     /// friction acts at against the pin's radial load, `mu pin_radius
     /// |R_perp|` beside the thrust bearing's `mu radius |R . a|`
-    /// (AA.0-derive, section 4 C).  `None` when not given.
+    /// (derived in 1.17.0).  `None` when not given.
     pub pin_radius: Option<f64>,
-    /// The joint's pin as the design check reads it (rung AA.2, 1.17.0; the
-    /// owner's rulings 3 (a) and 4 (a)): its radius, material and the load
-    /// it breaks at.  `None` when not given.
+    /// The joint's pin as the design check reads it (1.17.0): its radius,
+    /// material and the load it breaks at.  `None` when not given.
     pub pin: Option<JointPin>,
     /// A ball's viscous damping on its turn relative to its parent (N m
-    /// s/rad; rung AC.4, 1.19.0, the owner's ruling 1 of 2026-12-07): a
-    /// torque `-c w` on its three coordinates, `MuJoCo`'s joint `damping` on a
-    /// ball.  `None` when not given; refused on a body that is not a ball
-    /// (a hinge's or a slide's damper is a joint spring's,
+    /// s/rad; 1.19.0): a torque `-c w` on its three coordinates, `MuJoCo`'s
+    /// joint `damping` on a ball.  `None` when not given; refused on a body
+    /// that is not a ball (a hinge's or a slide's damper is a joint spring's,
     /// `tendons.springs[]` with `joint`).
     pub damping: Option<f64>,
-    /// How it is drawn (rung AH.3): a screw's thread's `diameter` (ruling
-    /// Q7 (a)); refused by name on a body that is not a screw.
+    /// How it is drawn (1.23.0): a screw's thread's `diameter`; refused by
+    /// name on a body that is not a screw.
     pub looks: Looks,
 }
 
-/// A joint's pin (`tendons.joints[].pin`, rung AA.2, 1.17.0): one object
-/// `{radius, material, break_load, safety_factor}` (the owner's ruling 4
-/// (a)), its overload fields mirroring a cord's (ruling 3 (a)).
+/// A joint's pin (`tendons.joints[].pin`, 1.17.0): one object
+/// `{radius, material, break_load, safety_factor}`, its overload fields
+/// mirroring a cord's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JointPin {
     /// The pin's radius (m, > 0).
@@ -1117,7 +1105,7 @@ pub struct JointPin {
 
 impl TendonJoint {
     /// The radius a hinge's friction acts at against its pin's radial load
-    /// (rung AA.2): `pin_radius` when given, else the `pin`'s `radius`
+    /// (1.17.0): `pin_radius` when given, else the `pin`'s `radius`
     /// (one pin; the reader refuses the two given unequal).  `None` with
     /// neither.
     #[must_use]
@@ -1126,7 +1114,7 @@ impl TendonJoint {
     }
 }
 
-/// A no-back law on a motor-driven hinge (rung 5.2).
+/// A no-back law on a motor-driven hinge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoBack {
     /// `true`: held both ways while the duty is 0.
@@ -1149,7 +1137,7 @@ pub struct TendonSettings {
     pub route_check: bool,
     /// The span checks at most this often (s; default 0: every frame).
     pub route_interval: f64,
-    /// The rigid verdict (rung AI.3, 1.24.0's item 4; default false): a step
+    /// The rigid verdict (1.24.0; default false): a step
     /// whose rigid solve and rescue fail at the halving's floor stops the run,
     /// as before 1.24.0, and the regularized fallback is not tried; the stop
     /// names the setting and the fallback.  Read as `true` or `false` only.
@@ -1161,7 +1149,7 @@ pub struct TendonSettings {
 /// fields: the table is the one `docs/scene-format.md` is written from,
 /// so what is refused is what the page does not list.
 fn listed(o: &Obj, section: &str, what: &str) -> Result<(), SceneError> {
-    // the table is keyed by version 19's paths (rung AN.7); this reader names the old ones,
+    // the table is keyed by version 19's paths (2.0.0); this reader names the old ones,
     // and the old section's own fields are version 19's element lists by their old names
     if section == "tendons" {
         let names: Vec<&str> = crate::migrate::ELEMENTS
@@ -1180,7 +1168,8 @@ fn listed(o: &Obj, section: &str, what: &str) -> Result<(), SceneError> {
     unlisted(o.kv, &o.path, &names, what)
 }
 
-/// Python's `float(x) > 0` on a field read with a default of 0.
+/// A number field read with 0 when absent, for its caller's `> 0` test
+/// (so an absent field fails it).
 fn positive(o: &Obj, key: &str) -> Result<f64, SceneError> {
     Ok(o.f64_opt(key)?.unwrap_or(0.0))
 }
@@ -1189,7 +1178,8 @@ fn turns(o: &Obj) -> Result<i64, SceneError> {
     Ok(o.int_strict("turns")?.unwrap_or(0))
 }
 
-/// `float(j.get(key, 0.0) or 0.0)`.
+/// A number field read as 0 when absent or falsy (null, false, 0, an
+/// empty string or list), else as a number.
 fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
     match o.get(key) {
         None => Ok(0.0),
@@ -1200,7 +1190,7 @@ fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
 
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
-    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    reason = "a negated comparison fails NaN too, so a NaN value is refused"
 )]
 #[expect(
     clippy::many_single_char_names,
@@ -1208,7 +1198,7 @@ fn or_zero(o: &Obj, key: &str) -> Result<f64, SceneError> {
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
+    reason = "each refusal with its adjustment (1.25.0): the rules read in order, one place"
 )]
 fn node(
     v: &Json,
@@ -1258,7 +1248,7 @@ fn node(
         }
     };
     closed_node(&o, t, closed)?;
-    // a closed route has no ends (rung AB.2): its first and last nodes are inner nodes
+    // a closed route has no ends (1.18.0): its first and last nodes are inner nodes
     let end = !closed && (k == 0 || k == last);
     if end && !matches!(t, "end" | "drum") {
         return Err(SceneError::new(
@@ -1290,8 +1280,8 @@ fn node(
         ));
     }
     let point = o.vec3("point")?;
-    // n.get("material", b.material): a null would look up the friction table for None, which
-    // has no entry, and give mu 0 silently - refused here instead of read as "the body's"
+    // absent, the body's material; a null taken as no material would find no entry in the
+    // friction table and give mu 0 silently - refused here instead of read as "the body's"
     let material = o.string_strict("material")?;
     let runner = (t == "runner")
         .then(|| runner(&o, &body, bodies))
@@ -1336,22 +1326,22 @@ fn node(
     })
 }
 
-/// A node's display fields and the node types that may give each (rung
-/// AH.3, 1.23.0): a `wrap`'s sheave `width`, a `drum`'s barrel `length`,
+/// A node's display fields and the node types that may give each
+/// (1.23.0): a `wrap`'s sheave `width`, a `drum`'s barrel `length`,
 /// and the `color` of either.
 const NODE_LOOKS: [(&str, &[&str]); 4] = [
     ("width", &["wrap"]),
     ("length", &["drum"]),
     ("color", &["wrap", "drum"]),
-    // rung AN.8: whether the sheave or the barrel is drawn
+    // 2.0.0: whether the sheave or the barrel is drawn
     ("draw", &["wrap", "drum"]),
 ];
 
-/// A node's display fields (rung AH.3, 1.23.0, [`NODE_LOOKS`]), each
+/// A node's display fields (1.23.0, [`NODE_LOOKS`]), each
 /// refused by name on a node of a type `t` that does not draw it (an `end`,
 /// a `via` or a `runner` has no sheave or barrel to size or colour).
 fn node_looks(o: &Obj, t: &str) -> Result<Looks, SceneError> {
-    // "an end node", "a via node" (AH.3's verifier's note 3: the refusal read "a end node")
+    // "an end node", "a via node" (1.23.0: a refusal once read "a end node")
     let a = if t.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
     } else {
@@ -1382,7 +1372,7 @@ fn node_looks(o: &Obj, t: &str) -> Result<Looks, SceneError> {
     looks_of(o, &["width", "length", "color"])
 }
 
-/// The display fields `keys` of the element `o` (rung AH.3, 1.23.0): each
+/// The display fields `keys` of the element `o` (1.23.0): each
 /// absent `None`, null refused as every optional field of the tendons
 /// section's is ([`Obj::strict`]), a length a number, a count an integer, a
 /// colour one [`crate::is_color`] takes.  Their bounds are the validator's
@@ -1409,12 +1399,12 @@ pub(crate) fn looks_of(o: &Obj, keys: &[&str]) -> Result<Looks, SceneError> {
         teeth_b: count("teeth_b")?,
         pitch_radius_a: None,
         pitch_radius_b: None,
-        // rung AN.8: every element that reads its looks may say whether it is drawn
+        // 2.0.0: every element that reads its looks may say whether it is drawn
         draw: o.bool_strict("draw")?,
     })
 }
 
-/// A node's `teeth` (rung AB.2, 1.18.0, ruling 3 (a)): a wrap's alone,
+/// A node's `teeth` (1.18.0): any wrap's, and a wrap's alone,
 /// refused on any other node of type `t` (given there, false or true, it
 /// would be read by nothing).
 fn node_teeth(o: &Obj, t: &str) -> Result<bool, SceneError> {
@@ -1431,13 +1421,13 @@ fn node_teeth(o: &Obj, t: &str) -> Result<bool, SceneError> {
     o.bool_or("teeth", false)
 }
 
-/// What a closed cord's node may not be or hold (rung AB.2, 1.18.0; AB.0's
-/// derivation, section 5): the route has no ends, so an `end` or a `drum`
-/// (an end's node) is refused at its `type`; a `runner`, a `twist` and a
-/// node's `bears_on` belong to a twisted sleeve, whose segments run between
-/// ends, so each is refused at its field.  Checked before the open route's
-/// placement rules, so a closed cord's node is refused in a closed cord's
-/// words.  An open cord's node (`closed` false) passes.
+/// What a closed cord's node may not be or hold (1.18.0): the route has no
+/// ends, so an `end` or a `drum` (an end's node) is refused at its `type`; a
+/// `runner`, a `twist` and a node's `bears_on` belong to a twisted sleeve,
+/// whose segments run between ends, so each is refused at its field.  Checked
+/// before the open route's placement rules, so a closed cord's node is
+/// refused in a closed cord's words.  An open cord's node (`closed` false)
+/// passes.
 fn closed_node(o: &Obj, t: &str, closed: bool) -> Result<(), SceneError> {
     if !closed {
         return Ok(());
@@ -1473,7 +1463,7 @@ fn closed_node(o: &Obj, t: &str, closed: bool) -> Result<(), SceneError> {
     Ok(())
 }
 
-/// A runner's two fields (rung K.2), `guide` and a node's `bears_on`, are a
+/// A runner's two fields (1.10.0), `guide` and a node's `bears_on`, are a
 /// runner's only: on a node of another type `t` they would be read by
 /// nothing, so they are refused by name rather than kept.
 fn runner_only(o: &Obj, t: &str) -> Result<(), SceneError> {
@@ -1502,7 +1492,7 @@ fn runner_only(o: &Obj, t: &str) -> Result<(), SceneError> {
     Ok(())
 }
 
-/// A runner node's own fields (rung K.2): its guide's track, its
+/// A runner node's own fields (1.10.0): its guide's track, its
 /// `bears_on`.
 fn runner(o: &Obj, body: &str, bodies: &[Body]) -> Result<Runner, SceneError> {
     let (guide, track) = runner_track(o, body, bodies)?;
@@ -1521,7 +1511,7 @@ fn guides_named<'b>(b: &'b Body, name: &str) -> Vec<&'b Guide> {
         .collect()
 }
 
-/// A runner's `guide` (rung K.2) and the track read from it, refused by
+/// A runner's `guide` (1.10.0) and the track read from it, refused by
 /// name when the name is missing, when no guide of the runner's body has it
 /// (naming the body that has, when another does), when several of its
 /// body's guides share it, and when the guide is not a `cylinder` (a `bore`
@@ -1624,10 +1614,10 @@ fn runner_track(o: &Obj, body: &str, bodies: &[Body]) -> Result<(String, Track),
     }
 }
 
-/// What a runner's guide must be (rung K.2), as a refusal says it: the
+/// What a runner's guide must be (1.10.0), as a refusal says it: the
 /// first release's runner slides along a cylinder; another kind of guide
-/// (a cone, a drum's helix, a face) would be a second track, the batch's
-/// "Out".
+/// (a cone, a drum's helix, a face) would be a second track, left out of
+/// 1.10.0.
 const RUNNER_GUIDE: &str = "a cylinder guide (a runner slides along a cylinder; no other kind of \
                             guide is a runner's track)";
 
@@ -1647,8 +1637,7 @@ fn names_of_bodies(bodies: &[Body]) -> String {
 }
 
 /// The scene's body names `names` offered by an adjustment (`"Top", "Load"`), or, in a scene
-/// with none, what to do first (rung AK.10, AK.9's verifier's note 5: "...: none" pointed at
-/// nothing to name).
+/// with none, what to do first (1.25.0: "...: none" pointed at nothing to name).
 pub(crate) fn offered_bodies(names: &[&str]) -> String {
     if names.is_empty() {
         "the scene has none: add the body to `bodies` first".into()
@@ -1685,11 +1674,10 @@ fn names_of_guides(bodies: &[Body], body: &str) -> String {
     }
 }
 
-/// A `bears_on` list (rung K.2, the owner's ruling 5 (a)): `[{cable,
-/// node}]`, each item's two fields required, `node` an index from 0; empty
-/// when left out, null refused as every optional field of the section's
-/// is.  What it names is checked by [`bears_on_resolved`] once every cord
-/// is read.
+/// A `bears_on` list (1.10.0): `[{cable, node}]`, each item's two fields
+/// required, `node` an index from 0; empty when left out, null refused as
+/// every optional field of the section's is.  What it names is checked by
+/// [`bears_on_resolved`] once every cord is read.
 fn bears_on(o: &Obj) -> Result<Vec<BearsOn>, SceneError> {
     if o.strict("bears_on")?.is_none() {
         return Ok(Vec::new());
@@ -1718,8 +1706,8 @@ fn bears_on(o: &Obj) -> Result<Vec<BearsOn>, SceneError> {
         .collect()
 }
 
-/// A node's `twist` (rung J.1), refused by name unless the node is an
-/// `end` or a `runner` (rung K.2) and not the route's last (the segment's
+/// A node's `twist` (1.9.0), refused by name unless the node is an
+/// `end` or a `runner` (1.10.0) and not the route's last (the segment's
 /// other node is checked by `cable`, once every node is read).  On a
 /// runner, `track` is its guide's cylinder, the twist's surface.
 fn node_twist(
@@ -1753,20 +1741,20 @@ fn node_twist(
     }
 }
 
-/// Where a twist may stand (rung J.1, 1.9.0; rung K.2 adds the runner), as
-/// a refusal says it: a segment whose two nodes are each an `end` or a
-/// `runner` (a twisted segment beside a `via`, a `wrap` or a `drum` is the
-/// goal's "Out"); with no runner, that is the first node of a route of two
-/// ends, 1.9.0's only place.
+/// Where a twist may stand (1.9.0; 1.10.0 adds the runner), as a refusal says
+/// it: a segment whose two nodes are each an `end` or a `runner` (a twisted
+/// segment beside a `via`, a `wrap` or a `drum` was left out of 1.9.0); with
+/// no runner, that is the first node of a route of two ends, 1.9.0's only
+/// place.
 const TWIST_PLACE: &str = "a twist on a segment whose two nodes are each an 'end' or a \
                            'runner' (the twisted node and the next: the first node of a route \
                            of two 'end' nodes, or a segment beside a runner)";
 
-/// Where a runner may stand (rung K.2), as a refusal says it.
+/// Where a runner may stand (1.10.0), as a refusal says it.
 const RUNNER_PLACE: &str = "a runner between two twisted segments, or between a twisted segment \
                             and an 'end' (a runner is a point of a twisted sleeve)";
 
-/// A node's `twist` (rung J.1): its fields listed by the format's table
+/// A node's `twist` (1.9.0): its fields listed by the format's table
 /// for the section, `radius` and `axis` required (the radius > 0, the axis
 /// not zero, as a wrap's radius and a guide's axis are refused), `point`
 /// the body's origin and `turns` 0 when left out, `max_stretch` optional;
@@ -1775,7 +1763,7 @@ const RUNNER_PLACE: &str = "a runner between two twisted segments, or between a 
 /// guide's; `TWIST_TURNS`, `STRETCH`).
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
-    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    reason = "a negated comparison fails NaN too, so a NaN value is refused"
 )]
 fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError> {
     let o = Obj::of(
@@ -1784,7 +1772,7 @@ fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError
         "a twist {radius, axis, turns, point, max_stretch, bears_on}",
     )?;
     listed(&o, "tendons.cables[].nodes[].twist", "twist")?;
-    // a runner's twist lies on its guide (rung K.2): the cylinder is the guide's, not given again
+    // a runner's twist lies on its guide (1.10.0): the cylinder is the guide's, not given again
     if let Some(track) = track {
         for key in ["radius", "axis", "point"] {
             if let Some(x) = o.get(key) {
@@ -1837,8 +1825,8 @@ fn twist(v: &Json, path: Path, track: Option<Track>) -> Result<Twist, SceneError
     })
 }
 
-/// The places a route gives its twists and its runners (rungs J.1 and
-/// K.2), once every node is read (`node` has checked each node alone: a
+/// The places a route gives its twists and its runners (1.9.0 and
+/// 1.10.0), once every node is read (`node` has checked each node alone: a
 /// twist on an `end` or a `runner` that is not the route's last, a runner
 /// inside the route): a twisted segment's next node is an `end` or a
 /// `runner`, and a runner stands between two twisted segments, or between
@@ -1904,15 +1892,15 @@ fn route_places(nodes: &[Node], paths: &[Path]) -> Result<(), SceneError> {
     Ok(())
 }
 
-/// Every `bears_on` of every cord (rung K.2, the owner's ruling 5 (a)),
-/// once every cord is read: each names another cord of the section and a
-/// node of its route by index, a `via` or a `wrap` (a node whose friction
-/// the pressure adds to) on the same body as the node it is given on (the
-/// twisted segment's first node, or the runner), and each such node once
-/// for that node.  Each refused by name at the item's field.
+/// Every `bears_on` of every cord (1.10.0), once every cord is read: each
+/// names another cord of the section and a node of its route by index, a
+/// `via` or a `wrap` (a node whose friction the pressure adds to) on the same
+/// body as the node it is given on (the twisted segment's first node, or the
+/// runner), and each such node once for that node.  Each refused by name at
+/// the item's field.
 #[expect(
     clippy::too_many_lines,
-    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
+    reason = "each refusal with its adjustment (1.25.0): the rules read in order, one place"
 )]
 fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), SceneError> {
     for (c, cp) in cables.iter().zip(paths) {
@@ -2036,7 +2024,7 @@ fn bears_on_resolved(cables: &[TendonCable], paths: &[Path]) -> Result<(), Scene
 }
 
 /// A `bears_on` naming a node of the cord `other`, refused at `ip`'s
-/// `cable` when `other` is closed (rung AB.2): a closed cord holds no
+/// `cable` when `other` is closed (1.18.0): a closed cord holds no
 /// twisted sleeve's bearing, its nodes' friction being the belt's grip on
 /// its pulleys alone.
 fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
@@ -2057,17 +2045,17 @@ fn open_bearing(other: &TendonCable, ip: &Path) -> Result<(), SceneError> {
 
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
-    reason = "a negated comparison fails NaN too, as the Python rule (not x > y) does"
+    reason = "a negated comparison fails NaN too, so a NaN value is refused"
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "each refusal with its adjustment (rung AK.9): the rules read in order, one place"
+    reason = "each refusal with its adjustment (1.25.0): the rules read in order, one place"
 )]
 fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneError> {
     let o = Obj::of(v, path, "a cord {name, EA, diameter, nodes, ...}")?;
     listed(&o, "tendons.cables[]", "cord")?;
     let name = o.string("name")?;
-    // a belt (rung AB.2, 1.18.0): read before the route, whose rules it changes
+    // a belt (1.18.0): read before the route, whose rules it changes
     let closed = o.bool_or("closed", false)?;
     let raw_nodes = o.list("nodes", "nodes")?;
     if closed && raw_nodes.len() < 2 {
@@ -2100,9 +2088,9 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
                 &o.at(key),
                 o.get(key).map_or("nothing".into(), Json::brief),
                 format!("{key} > 0"),
-                // a number's bound says where it goes, the sign or a x1000 slip named (rung AK.10,
-                // AK.9's verifier's note 5: "-5" was told "above 0", which the bound then refused);
-                // the bound's two ends, "set `EA` between 1e-3 and 1e9 N" (rung AK.13b)
+                // a number's bound says where it goes, the sign or a x1000 slip named, and the
+                // bound's two ends, "set `EA` between 1e-3 and 1e9 N" (1.25.0: "-5" was told
+                // "above 0", which the bound then refused)
                 if key == "EA" {
                     crate::validate::EA.between(key, o.get(key).and_then(Json::as_f64))
                 } else {
@@ -2119,9 +2107,9 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
             "remove `slack` or `pretension`",
         ));
     }
-    // a closed cord's length comes from how it is laid (rung AB.2, ruling 4 (a)): with neither
-    // field it would be laid at its route's length by default, which a belt is only when its
-    // maker says so, `"slack": 0`; null is neither given (the field's `or 0` reading)
+    // a closed cord's length comes from how it is laid (1.18.0): with neither field it would
+    // be laid at its route's length by default, which a belt is only when its maker says so,
+    // `"slack": 0`; null is neither given (an absent or falsy field reads as 0)
     if closed && o.some("pretension").is_none() && o.some("slack").is_none() {
         return Err(SceneError::new(
             &o.at("closed"),
@@ -2132,9 +2120,9 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
         ));
     }
     // a closed route's segments are one for each node, the last from the last node back to the
-    // first (AB.0's derivation, section 5); an open route's one fewer
+    // first (1.18.0); an open route's one fewer
     let segments = if closed { nodes.len() } else { nodes.len() - 1 };
-    // c.get("pretension", 0.0) or 0.0: a number, or one a segment
+    // 0 when absent or falsy; else a number, or one a segment
     let pretension = match o.get("pretension") {
         None => TendonPretension::Uniform(0.0),
         Some(p) if !p.truthy() => TendonPretension::Uniform(0.0),
@@ -2173,7 +2161,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
         nodes,
         closed,
         color: color_strict(&o)?,
-        // rung AH.3 (1.23.0, ruling Q6 (a)): every cord may give its width
+        // every cord may give its width (1.23.0)
         looks: looks_of(&o, &["width"])?,
     })
 }
@@ -2192,7 +2180,7 @@ fn cable(v: &Json, path: Path, bodies: &[Body]) -> Result<TendonCable, SceneErro
 )]
 #[expect(
     clippy::too_many_lines,
-    reason = "one field a line, read down in the order the format page states them (rung AH.3's \
+    reason = "one field a line, read down in the order the format page states them (1.23.0's \
               display fields took it past the lint's 100)"
 )]
 fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> {
@@ -2257,10 +2245,10 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
             "set `drag` to 0 or more",
         ));
     }
-    // a slide reads float(j["mu"]) whenever the key is there, so null is refused
+    // a slide reads `mu` as a number whenever the key is there, so null is refused
     let mu = o.f64_strict("mu")?;
     let radius = or_zero(&o, "radius")?;
-    // a screw's thread (rung X.2, 1.14.0): its flank angle on a screw only, and a mu given with
+    // a screw's thread (1.14.0): its flank angle on a screw only, and a mu given with
     // the thread's mean radius, without which its lead angle is not known
     let kind = all.iter().find(|b| b.name == body).map(|b| b.kind);
     let flank_angle = o.f64_strict("flank_angle")?;
@@ -2310,12 +2298,11 @@ fn joint(v: &Json, path: Path, all: &[Body]) -> Result<TendonJoint, SceneError> 
     })
 }
 
-/// A joint's display fields (rung AH.3, 1.23.0, the owner's ruling Q7
-/// (a)): a screw's thread's drawn `diameter`, beside its mean `radius`; a
-/// screw's alone, refused by name on any other kind (on a hinge or a slide
-/// it would size nothing drawn).
+/// A joint's display fields (1.23.0): a screw's thread's drawn `diameter`,
+/// beside its mean `radius`; a screw's alone, refused by name on any other
+/// kind (on a hinge or a slide it would size nothing drawn).
 fn joint_looks(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Looks, SceneError> {
-    // rung AN.8: a joint entry's `draw` switches its screw's thread, so it is a screw's alone too
+    // 2.0.0: a joint entry's `draw` switches its screw's thread, so it is a screw's alone too
     for key in ["diameter", "draw"] {
         if kind != Some(Kind::Screw)
             && let Some(x) = o.get(key)
@@ -2335,11 +2322,10 @@ fn joint_looks(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Looks, SceneEr
     looks_of(o, &["diameter"])
 }
 
-/// A ball's `damping` on its turn (rung AC.4, 1.19.0, the owner's ruling
-/// 1 of 2026-12-07): a ball's alone, the one joint whose turn the step
-/// damps, refused by name on any other kind (a hinge's or a slide's damper
-/// is a joint spring's); its range is rule 3's (`validate.rs`:
-/// `JOINT_DAMPING`).
+/// A ball's `damping` on its turn (1.19.0): a ball's alone, the one joint
+/// whose turn the step damps, refused by name on any other kind (a hinge's or
+/// a slide's damper is a joint spring's); its range is rule 3's
+/// (`validate.rs`: `JOINT_DAMPING`).
 fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>, SceneError> {
     let damping = o.f64_strict("damping")?;
     if let Some(c) = damping
@@ -2362,12 +2348,12 @@ fn joint_damping(o: &Obj, body: &str, kind: Option<Kind>) -> Result<Option<f64>,
     Ok(damping)
 }
 
-/// A joint's `pin_radius` and `pin` (rung AA.2, 1.17.0), each refused by
+/// A joint's `pin_radius` and `pin` (1.17.0), each refused by
 /// name: a radius at or below 0, a `break_load` at or below 0, a
 /// `safety_factor` below 1, an unlisted field of the pin, a pin on a body
 /// with no joint (`fixed` or `free`) or on a screw (the design check reads
 /// a hinge's radial or a slide's normal reaction), a `pin_radius` on a body
-/// that is not a hinge, a ball, a cylindrical or a universal (rung AC.6),
+/// that is not a hinge, a ball, a cylindrical or a universal (1.19.0),
 /// and the two radii given unequal (one pin).  The
 /// sizes are rule 3's (`validate.rs`: `RADIUS`, `BREAK_LOAD`, `SAFETY_FACTOR`).
 #[expect(
@@ -2394,8 +2380,8 @@ fn joint_pin(
     };
     let pin_radius = o.f64_strict("pin_radius")?;
     if let Some(r) = pin_radius {
-        // a ball's, a cylindrical's and a universal's too since rung AC.6 (1.19.0's friction
-        // on these joints): its ball's or its shaft's radius, its friction's moment arm
+        // a ball's, a cylindrical's and a universal's too since 1.19.0 (the friction on
+        // these joints): its ball's or its shaft's radius, its friction's moment arm
         if !matches!(
             kind,
             Some(Kind::Hinge | Kind::Driven | Kind::Ball | Kind::Cylindrical | Kind::Universal)
@@ -2481,7 +2467,7 @@ fn joint_pin(
 }
 
 /// A `tendons.springs[]` entry as read: between two points, or on a joint
-/// (rung X.2).
+/// (1.14.0).
 enum AnySpring {
     Points(TendonSpring),
     Joint(TendonJointSpring),
@@ -2497,7 +2483,7 @@ impl AnySpring {
 }
 
 /// A `tendons.springs[]` entry, the `index`th: on a joint when it names
-/// `joint` (rung X.2, [`joint_spring`]), else between two points
+/// `joint` (1.14.0, [`joint_spring`]), else between two points
 /// ([`spring`]).  Null is refused as every optional field of the section's
 /// is.
 fn any_spring(v: &Json, path: Path, index: usize, all: &[Body]) -> Result<AnySpring, SceneError> {
@@ -2532,9 +2518,9 @@ fn any_spring(v: &Json, path: Path, index: usize, all: &[Body]) -> Result<AnySpr
     }
 }
 
-/// The fields a joint spring does not have (rung X.2), each with why: it
+/// The fields a joint spring does not have (1.14.0), each with why: it
 /// acts on its joint's coordinate, not between two points, its rest is
-/// `rest` and its travel `max_deflection` (the owner's ruling 9 (a)).
+/// `rest` and its travel `max_deflection`.
 const NOT_ON_A_JOINT: &[(&str, &str)] = &[
     (
         "body_a",
@@ -2563,7 +2549,7 @@ const NOT_ON_A_JOINT: &[(&str, &str)] = &[
     ),
 ];
 
-/// A spring on a joint (rung X.2, 1.14.0): `joint` a body of the scene with
+/// A spring on a joint (1.14.0): `joint` a body of the scene with
 /// one joint coordinate (not `fixed` or `free`), no point field beside it
 /// ([`NOT_ON_A_JOINT`]), its stiffness >= 0 and its damping >= 0, not both 0
 /// (a spring of neither holds nothing), laid at a `preload` or at a `rest`,
@@ -2708,7 +2694,7 @@ fn joint_spring(o: &Obj, index: usize, all: &[Body]) -> Result<TendonJointSpring
     })
 }
 
-/// A spring's `form` and the sizes only a form reads (rung AN.9): `damper`
+/// A spring's `form` and the sizes only a form reads (2.0.0): `damper`
 /// `None` on a spring between two points, else whether the joint spring is a
 /// pure damper (stiffness 0).  Refused by name: a `form` not one of
 /// [`SPRING_FORMS`]; a spiral between two points (it winds about a joint's
@@ -2803,7 +2789,7 @@ fn drawn_as(form: Option<SpringForm>, pure_damper: bool) -> &'static str {
     }
 }
 
-/// A spring between two points (rung E.2): its fields' types, its bodies
+/// A spring between two points (1.6.0): its fields' types, its bodies
 /// the scene's, its stiffness positive, its damping not negative, its rest
 /// length positive, and a preload or a rest length, not both (a joint
 /// spring's own fields are refused on it by [`any_spring`]).
@@ -2878,11 +2864,11 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
         (_, Some(l)) => SpringLay::RestLength(l),
         (p, None) => SpringLay::Preload(p.unwrap_or(0.0)),
     };
-    // its travel (rung E.3): each end > 0 (min_length under max_length is the validator's rule,
+    // its travel (1.6.0): each end > 0 (min_length under max_length is the validator's rule,
     // after both are in their bounds)
     let min_length = above_zero(&o, "min_length", "a length > 0 (m)")?;
     let max_length = above_zero(&o, "max_length", "a length > 0 (m)")?;
-    // its sizes (rung F.3, 1.7.0): each > 0, bounded by the validator
+    // its sizes (1.7.0): each > 0, bounded by the validator
     let diameter = above_zero(&o, "diameter", "a coil's outer diameter > 0 (m)")?;
     let wire_diameter = above_zero(&o, "wire_diameter", "a wire diameter > 0 (m)")?;
     let turns = above_zero(
@@ -2910,7 +2896,7 @@ fn spring(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSpring, SceneEr
     })
 }
 
-/// What a body's joint coordinate is, for a coupling (rung U.2): an angle
+/// What a body's joint coordinate is, for a coupling (1.12.0): an angle
 /// (a hinge, or a driven hinge), a length (a slide), or none (a fixed body;
 /// a free one has six, not one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2928,12 +2914,11 @@ fn coordinate(b: &Body) -> Result<Coordinate, &'static str> {
         Kind::Slide => Ok(Coordinate::Travel),
         Kind::Fixed => Err("fixed (it has no joint coordinate)"),
         Kind::Free => Err("free (six coordinates, not one)"),
-        // rung X.2 (1.14.0): a screw's travel and its turn are one coordinate, and a coupling on
-        // one is not in 1.14.0's goal (a nut on a turning screw is a slide coupled to the
-        // screw's hinge, 1.12.0's)
+        // a screw's travel and its turn are one coordinate (1.14.0), and a coupling on one is
+        // not read (a nut on a turning screw is a slide coupled to the screw's hinge)
         Kind::Screw => Err("a screw (a coupling on a screw's travel and turn is not read)"),
-        // rung AC.2 (1.19.0): a joint of more than one coordinate, whose one a coupling or a law
-        // would name is not read (1.19.0's goal names a drive's `on` only)
+        // a joint of more than one coordinate (1.19.0), whose one a coupling or a law would
+        // name is not read (only a drive's `on` names one)
         Kind::Ball => Err("a ball (three coordinates, not one)"),
         Kind::Cylindrical => Err("a cylindrical joint (two coordinates, not one)"),
         Kind::Universal => Err("a universal (two coordinates, not one)"),
@@ -2967,7 +2952,7 @@ fn coordinated(all: &[Body]) -> String {
 const COUPLED_BODY: &str =
     "the name of a body with one joint coordinate (a hinge, a driven hinge or a slide)";
 
-/// A coupling (rung U.2, 1.12.0): its fields' types, its bodies two of the
+/// A coupling (1.12.0): its fields' types, its bodies two of the
 /// scene's with a joint coordinate each, on one parent, not both given by a
 /// drive; its ratio's form the pair's (a number or both pitch radii on two
 /// hinges, the hinge's radius on a hinge and a slide, a number on two
@@ -3063,7 +3048,7 @@ fn coupling(
             ),
         ));
     }
-    // both coordinates given (rung U.0 §11 item 9): the row would have no free coordinate to
+    // both coordinates given (1.12.0): the row would have no free coordinate to
     // hold, its multiplier undetermined, and a table that breaks the ratio could not be held
     let given = |x: &Body| {
         drives
@@ -3141,7 +3126,7 @@ fn coupling(
             CouplingRatio::Radii { a: ra, b: rb }
         }
         // a ratio on two hinges or two slides (a rack's was refused above); beside it, since
-        // rung AH.3 (1.23.0, ruling Q2 (a)), a hinge's pitch radii may stand, drawn and never
+        // 1.23.0, a hinge's pitch radii may stand, drawn and never
         // read by the solver (the ratio rules it; the design check WARNs when they disagree);
         // on two slides a pitch radius is still refused, a slide having no pitch circle
         (_, _, Some(r)) => {
@@ -3233,7 +3218,7 @@ fn coupling(
             "set `backlash` to 0 or more, or remove it (0 when left out)",
         ));
     }
-    // its display fields (rung AH.3, 1.23.0): the teeth on a hinge's side only, a slide's rack
+    // its display fields (1.23.0): the teeth on a hinge's side only, a slide's rack
     // being drawn from its pinion's pitch
     for (key, c, body) in [("teeth_a", ca, a), ("teeth_b", cb, b)] {
         if c == Coordinate::Travel
@@ -3265,7 +3250,7 @@ fn coupling(
     })
 }
 
-/// A coupling's drawing fields (rung AN.10, 2.0.0's item 4): its `kind`,
+/// A coupling's drawing fields (2.0.0): its `kind`,
 /// `z`, `point` and `length`, each refused by name where nothing drawn reads
 /// it: a kind not one of [`COUPLING_KINDS`]; `rack` where neither side is a
 /// slide, another kind where one is, any kind on two slides (drawn as two
@@ -3374,7 +3359,7 @@ fn coupling_place(
     Ok(CouplingPlace { kind, z, point })
 }
 
-/// Refuses the first coupling that closes a cycle of couplings (rung U.2):
+/// Refuses the first coupling that closes a cycle of couplings (1.12.0):
 /// over the bodies as a graph, each coupling an edge, a coupling whose two
 /// bodies other couplings already join (a second coupling on one pair
 /// included) would hold the same coordinates twice, and its ratio could
@@ -3444,7 +3429,7 @@ fn couplings_acyclic(couplings: &[TendonCoupling], at: &Path) -> Result<(), Scen
 /// expected.
 const LOOP_BODY: &str = "the name of a body of the scene";
 
-/// A loop's two bodies (rung W.2, 1.13.0): each a body of the scene, and
+/// A loop's two bodies (1.13.0): each a body of the scene, and
 /// not one body (a pin between a body and itself holds nothing).  Whether
 /// each has a joint coordinate on its chain to the world is the validator's
 /// (it walks the parents, which its structure rule has held to end).
@@ -3474,7 +3459,7 @@ fn loop_bodies(o: &Obj, bodies: &[&str]) -> Result<(String, String), SceneError>
 }
 
 /// A loop's direction (a pin's `axis`, a slot's `line_dir` and `axis`;
-/// rung W.2): three numbers, not all zero (a zero vector has no direction
+/// 1.13.0): three numbers, not all zero (a zero vector has no direction
 /// to make unit).  Its length's bounds are the validator's (`DIRECTION`).
 fn loop_direction(o: &Obj, key: &str, what: &str) -> Result<[f64; 3], SceneError> {
     let v = o.vec3(key)?;
@@ -3489,7 +3474,7 @@ fn loop_direction(o: &Obj, key: &str, what: &str) -> Result<[f64; 3], SceneError
     Ok(v)
 }
 
-/// A pin (rung W.2, 1.13.0): its fields' types, its bodies two of the
+/// A pin (1.13.0): its fields' types, its bodies two of the
 /// scene's, its axis not zero.
 fn pin(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonPin, SceneError> {
     let o = Obj::of(
@@ -3511,7 +3496,7 @@ fn pin(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonPin, SceneError> {
     })
 }
 
-/// A slot (rung W.2, 1.13.0): its fields' types, its bodies two of the
+/// A slot (1.13.0): its fields' types, its bodies two of the
 /// scene's, its line's direction and its axis not zero.
 fn slot(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSlot, SceneError> {
     let o = Obj::of(
@@ -3534,13 +3519,13 @@ fn slot(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonSlot, SceneError>
             "the slot's line direction in body_b's frame",
         )?,
         axis: loop_direction(&o, "axis", "the slot's axis in body_b's frame")?,
-        // rung AN.10: its drawn line's `length`
+        // 2.0.0: its drawn line's `length`
         looks: looks_of(&o, &["diameter", "length"])?,
     })
 }
 
-/// The pins and the slots (rung W.2, 1.13.0): each read, its name one of its
-/// own among both lists (a later rung's outputs and events name a loop by it
+/// The pins and the slots (1.13.0): each read, its name one of its
+/// own among both lists (a later release's outputs and events name a loop by it
 /// in one list), its bodies two; what needs the whole scene (each body's
 /// chain, the points meeting at the pose, the count) is the validator's.
 fn loops(o: &Obj, bodies: &[&str]) -> Result<(Vec<TendonPin>, Vec<TendonSlot>), SceneError> {
@@ -3574,12 +3559,12 @@ fn loops(o: &Obj, bodies: &[&str]) -> Result<(Vec<TendonPin>, Vec<TendonSlot>), 
     Ok((pins, slots))
 }
 
-/// The words every refusal of a law's body says it expected (rung Z.2): the
+/// The words every refusal of a law's body says it expected (1.16.0): the
 /// coupling's, a law being a relation between two coordinates as a
 /// coupling is.
 const LAW_BODY: &str = COUPLED_BODY;
 
-/// A law (rung Z.2, 1.16.0): its fields' types; its bodies two of the
+/// A law (1.16.0): its fields' types; its bodies two of the
 /// scene's, each with one joint coordinate (the coupling's rule), not one
 /// body and not both given by a drive; its `profile` two rows or more of two
 /// numbers, `q_a` strictly increasing; its `sense` and `interp` words of
@@ -3652,7 +3637,7 @@ fn law(
         ));
     }
     // both coordinates given: the row would have no free coordinate to hold, as a coupling's
-    // (rung U.0 section 11 item 9), and a table the drives break could not be held
+    // (1.12.0), and a table the drives break could not be held
     let given = |x: &Body| {
         drives
             .iter()
@@ -3816,13 +3801,13 @@ fn law(
         point,
         mu,
     };
-    // rung AN.8: its `draw`, and rung AN.10 its mark's `size`, kept beside the law
+    // its `draw` and its mark's `size` (2.0.0), kept beside the law
     // (Tendons::law_looks)
     Ok((law, looks_of(&o, &["size"])?))
 }
 
-/// The laws (rung Z.2, 1.16.0): each read, its name one of its own (a later
-/// rung's outputs and events name a law by it).
+/// The laws (1.16.0): each read, its name one of its own (a later
+/// release's outputs and events name a law by it).
 type Laws = (Vec<TendonLaw>, Vec<Looks>);
 
 fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Laws, SceneError> {
@@ -3846,7 +3831,7 @@ fn laws(o: &Obj, all: &[Body], drives: &[Drive]) -> Result<Laws, SceneError> {
     Ok((laws, draws))
 }
 
-/// Each kind's own fields (rung AD.2, 1.20.0), in [`FORCE_KINDS`]' order:
+/// Each kind's own fields (1.20.0), in [`FORCE_KINDS`]' order:
 /// a field of one kind given on another is refused by name, as a joint
 /// spring refuses a point spring's ([`NOT_ON_A_JOINT`]).  `damping` is the
 /// damper's and the bumper's both.
@@ -3859,7 +3844,7 @@ const FORCE_FIELDS: [(&str, &[&str]); 3] = [
     ),
 ];
 
-/// A `tendons.forces[]` entry (rung AD.2, 1.20.0): `name`, `kind` (one of
+/// A `tendons.forces[]` entry (1.20.0): `name`, `kind` (one of
 /// [`FORCE_KINDS`]), the two points (`body_a`, `point_a`, `body_b` or the
 /// world, `point_b`, as a spring's) and its kind's fields, each refused by
 /// name: a field the section does not have, an unknown kind, a field of
@@ -3868,11 +3853,10 @@ const FORCE_FIELDS: [(&str, &[&str]); 3] = [
 /// `g0` not above 0, a table row that is not two numbers; a damper without
 /// `damping` or with one not above 0; a bumper's `stiffness` not above 0,
 /// its `damping` below 0, both `preload` and `rest_length`, a `rest_length`
-/// not above 0 or a `preload` below 0 (a push: the bumper never pulls, the
-/// owner's ruling 7 (a)).  The table's bounds and its order (the first gap
-/// 0, the gaps increasing, the forces never rising, the last 0) are the
-/// validator's, after the bounds (`validate`, rule 3 then its own rule):
-/// AD.2's notes, decision rule 2.
+/// not above 0 or a `preload` below 0 (a push: the bumper never pulls).
+/// The table's bounds and its order (the first gap 0, the gaps increasing,
+/// the forces never rising, the last 0) are the validator's, after the
+/// bounds (`validate`, rule 3 then its own rule).
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
     reason = "a negated comparison fails NaN too"
@@ -3900,7 +3884,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
         Some(Json::Str(k)) if FORCE_KINDS.contains(&k.as_str()) => k.as_str(),
         Some(x) => return Err(SceneError::value(&o.at("kind"), x, kinds())),
     };
-    // a field of another kind (the pass line's "a field of another kind")
+    // a field of another kind, refused by name
     let own = FORCE_FIELDS
         .iter()
         .find(|(k, _)| *k == kind)
@@ -4099,7 +4083,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
             }
         }
     };
-    // rung AN.10: a damper's barrel `length`, a damper's alone (a magnet's faces sit at its
+    // 2.0.0: a damper's barrel `length`, a damper's alone (a magnet's faces sit at its
     // two points and a bumper's pad at its free length: nothing else of theirs is a length)
     if kind != FORCE_KINDS[1]
         && let Some(x) = o.get("length")
@@ -4125,7 +4109,7 @@ fn force(v: &Json, path: Path, bodies: &[&str]) -> Result<TendonForce, SceneErro
     })
 }
 
-/// The force laws (rung AD.2, 1.20.0): each read ([`force`]) and its name
+/// The force laws (1.20.0): each read ([`force`]) and its name
 /// one of its own.
 fn forces(o: &Obj, bodies: &[&str]) -> Result<Vec<TendonForce>, SceneError> {
     let out: Vec<TendonForce> = o
@@ -4150,7 +4134,7 @@ fn forces(o: &Obj, bodies: &[&str]) -> Result<Vec<TendonForce>, SceneError> {
 }
 
 /// An optional number of a spring that must be > 0 (its travel's ends,
-/// rung E.3; its sizes, rung F.3): absent `None`, null refused
+/// 1.6.0; its sizes, 1.7.0): absent `None`, null refused
 /// ([`Obj::strict`]), not > 0 (NaN included) refused saying `what`.
 #[expect(
     clippy::neg_cmp_op_on_partial_ord,
@@ -4168,7 +4152,7 @@ fn above_zero(o: &Obj, key: &str, what: &str) -> Result<Option<f64>, SceneError>
     }
 }
 
-/// A tendon cable's or a spring's `color` (rung F.3, 1.7.0): absent
+/// A tendon cable's or a spring's `color` (1.7.0): absent
 /// `None`, null refused as every optional field of the section's is
 /// ([`Obj::strict`]), else a colour [`crate::is_color`] takes.
 fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
@@ -4178,8 +4162,8 @@ fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
 }
 
 /// Reads and checks the `tendons` section at `path` against the scene's
-/// body names (`tendon.validate`, and the types of every field tendon.py
-/// reads).
+/// body names: what loading a scene checked in the first engine, and the
+/// types of every field the solver reads.
 ///
 /// # Errors
 ///
@@ -4187,7 +4171,7 @@ fn color_strict(o: &Obj) -> Result<Option<String>, SceneError> {
 /// error names its path.
 #[expect(
     clippy::too_many_lines,
-    reason = "the section's lists read in the order the format page states them (rung AD.2's \
+    reason = "the section's lists read in the order the format page states them (1.20.0's \
               force laws took it one line past the lint's 100)"
 )]
 pub fn parse_tendons(
@@ -4204,7 +4188,7 @@ pub fn parse_tendons(
         "the tendons section {cables, joints, springs, couplings, pins, slots, laws, forces, settings}",
     )?;
     listed(&o, "tendons", "tendons section")?;
-    // rung AN.4 (2.0.0's item 3): `cables` may be empty or absent (until then "a tendons section
+    // 2.0.0: `cables` may be empty or absent (until then "a tendons section
     // with at least one cable", which made a mechanism with no cord carry a slack stay between two
     // fixed bodies); a scene with nothing but bodies is refused by the scene's reader, which sees
     // the drives and the scenario's elements too (`Scene::from_doc`'s `cordless`)
@@ -4226,8 +4210,8 @@ pub fn parse_tendons(
         .enumerate()
         .map(|(i, (p, sp))| any_spring(sp, p, i, all))
         .collect::<Result<_, _>>()?;
-    // a spring's name is how a run's outputs and events will name it (rung E.3): one each, a
-    // joint spring's among them (rung X.2)
+    // a spring's name is how a run's outputs and events will name it (1.6.0): one each, a
+    // joint spring's among them (1.14.0)
     for (i, sp) in any.iter().enumerate() {
         if any[..i].iter().any(|x| x.name() == sp.name()) {
             return Err(SceneError::new(
@@ -4248,7 +4232,7 @@ pub fn parse_tendons(
             AnySpring::Joint(x) => joint_springs.push(x),
         }
     }
-    // the couplings (rung U.2, 1.12.0): each read, its name one of its own, and no cycle
+    // the couplings (1.12.0): each read, its name one of its own, and no cycle
     let couplings: Vec<TendonCoupling> = o
         .list("couplings", "couplings")?
         .into_iter()
@@ -4286,18 +4270,18 @@ pub fn parse_tendons(
             )?;
             listed(&s, "tendons.settings", "solver settings")?;
             TendonSettings {
-                // float(st.get("step", STEP)) ...: absent the named default, null refused
+                // each a number: absent the named default, null refused
                 step: s.f64_strict("step")?,
                 newton_tol: s.f64_strict("newton_tol")?,
                 newton_max: s.int_strict("newton_max")?,
                 route_check: s.get("route_check").is_none_or(Json::truthy),
                 route_interval: s.f64_or("route_interval", 0.0)?,
-                // rung AI.3: true or false, null and anything else refused by name
+                // 1.24.0: true or false, null and anything else refused by name
                 strict: s.bool_or("strict", false)?,
             }
         }
     };
-    // the laws (rung Z.2, 1.16.0), read after the settings
+    // the laws (1.16.0), read after the settings
     let (laws, law_looks) = laws(&o, all, drives)?;
     Ok(Tendons {
         cables,

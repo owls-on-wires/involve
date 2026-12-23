@@ -1,8 +1,7 @@
-//! Today's reader of the written form (versions 1 to 18), moved here
-//! whole by rung AN.5 (2.0.0's item 2): the document `normalize` makes of
-//! a file is read into the model and checked as Python's `Scene.load`
-//! checked it.  The code is the one `model.rs` held through 1.27.0; only
-//! its place changed.
+//! The reader of the written form (versions 1 to 18), moved here whole
+//! by 2.0.0 when the format's version 19 came: the document `normalize`
+//! makes of a file is read into the model and checked.  The code is the
+//! one `model.rs` held through 1.27.0; only its place changed.
 
 use std::path::PathBuf;
 
@@ -38,13 +37,13 @@ fn kind(o: &Obj) -> Result<Kind, SceneError> {
     }
 }
 
-/// What a scene with no cord must still have (rung AN.4, 2.0.0's item 3):
+/// What a scene with no cord must still have (2.0.0):
 /// a drive or another element (a joint entry, a spring, a coupling, a pin,
 /// a slot, a law, a force law, a stop, a contact or a load).  A driven arm
 /// with nothing attached is a scene; bodies alone, nothing driving, joining
 /// or loading them, are refused by name at `tendons.cables` as versions 1
 /// to 18 are read (this reader's), and at `cords` by the input commands
-/// for a scene of version 19 ([`Scene::runnable`], rung AN.7: the reader
+/// for a scene of version 19 ([`Scene::runnable`], 2.0.0: the reader
 /// of version 19 takes a scene of bodies alone, as `involve guides`' own
 /// scene is).
 fn cordless(s: &Scene, t: &Tendons, raw: &Json, p: &Path) -> Result<(), SceneError> {
@@ -80,26 +79,26 @@ pub(crate) fn has_something(scene: &Scene, section: &Tendons) -> bool {
         || !world.loads.is_empty()
 }
 
-/// What [`Scene::from_doc`] expects of a scene with no cord (rung AN.4),
+/// What [`Scene::from_doc`] expects of a scene with no cord (2.0.0),
 /// one text, which the format page's rule and the tests quote.
 pub const NOTHING_TO_RUN: &str =
     "a cord, a drive or another element (a scene of bodies alone has nothing to run)";
 
 /// Each body of the tendon mode whose joint has more than one coordinate
-/// (rung AC.2, 1.19.0: a ball, a cylindrical joint, a universal, a free
-/// body) has no `parent` if it is free (AC.0's ruling 3 (a)), and gives
-/// its `mass` and its `inertia`, refused by name at the one it
-/// leaves out: it turns and travels on them, and the tendon mode takes no
-/// mass from a mesh (a hinge with neither is refused by the model, "moves
-/// on its joint with no mass"; these are refused as they are read, the
-/// mass of a body of several coordinates being needed by every one of
-/// them).  `bodies` is the list's path.
+/// (1.19.0: a ball, a cylindrical joint, a universal, a free body) has no
+/// `parent` if it is free (a free body is on the world), and gives its
+/// `mass` and its `inertia`, refused by name at the one it leaves out: it
+/// turns and travels on them, and the tendon mode takes no mass from a
+/// mesh (a hinge with neither is refused by the model, "moves on its
+/// joint with no mass"; these are refused as they are read, the mass of a
+/// body of several coordinates being needed by every one of them).
+/// `bodies` is the list's path.
 fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
     for (i, b) in bodies.iter().enumerate().filter(|(_, b)| b.kind.is_multi()) {
         let p = at.item(i, Some(&b.name));
-        // AC.0's ruling 3 (a): the tendon mode's free body is the world's.  Refused here, in
-        // the tendon mode only, so the particle solver's `free` (with a parent, as 1.18.0
-        // read it) is unchanged (AC.2 attempt 3, the verifier's defect 1)
+        // 1.19.0: the tendon mode's free body is the world's.  Refused here, in the tendon
+        // mode only, so the particle solver's `free` (with a parent, as 1.18.0 read it) is
+        // unchanged (refusing it everywhere broke scenes 1.18.0 read, found in 1.19.0)
         if b.kind == Kind::Free
             && let Some(parent) = &b.parent
         {
@@ -138,15 +137,15 @@ fn multi_masses(bodies: &[Body], at: &Path) -> Result<(), SceneError> {
     Ok(())
 }
 
-/// Each drive's `on` (rung AC.2, 1.19.0), refused by name: left out on a
-/// body of more than one drivable coordinate (a cylindrical joint, a
-/// universal), naming one it does not have, or given on any other body;
-/// and a drive on a ball or a free body, whose turn is a rotation vector
-/// that no table of an angle gives (AC.0's stop flag S4), refused at its
-/// `type` in the tendon mode (`tendon`); the particle solver's `free`
-/// body takes its drives as 1.18.0 read them (a ball is the tendon mode's
-/// only).  A drive naming no body of the scene is the validator's to
-/// refuse.  `drives` is the list's path.
+/// Each drive's `on` (1.19.0), refused by name: left out on a body of
+/// more than one drivable coordinate (a cylindrical joint, a universal),
+/// naming one it does not have, or given on any other body; and a drive
+/// on a ball or a free body, whose turn is a rotation vector that no
+/// table of an angle gives, refused at its `type` in the tendon mode
+/// (`tendon`); the particle solver's `free` body takes its drives as
+/// 1.18.0 read them (a ball is the tendon mode's only).  A drive naming
+/// no body of the scene is the validator's to refuse.  `drives` is the
+/// list's path.
 fn drives_on(bodies: &[Body], drives: &[Drive], tendon: bool, at: &Path) -> Result<(), SceneError> {
     for (i, d) in drives.iter().enumerate() {
         let Some(b) = bodies.iter().find(|b| b.name == d.body) else {
@@ -259,7 +258,7 @@ fn rows2(o: &Obj, key: &str, what: &str) -> Result<Option<Vec<[f64; 2]>>, SceneE
         .transpose()
 }
 
-/// A screw's thread on its body (rung X.2, 1.14.0): its `pitch`, the
+/// A screw's thread on its body (1.14.0): its `pitch`, the
 /// travel a turn, > 0 and finite, and its `hand`, `"right"` or `"left"`,
 /// both required on a screw and refused by name on every other kind (a
 /// pitch on a hinge is a slip, not a screw).  Null is "not given", as a
@@ -304,7 +303,7 @@ fn thread(o: &Obj, kind: Kind) -> Result<(Option<f64>, Option<Hand>), SceneError
     Ok((Some(p), Some(hand)))
 }
 
-/// The fields of a joint of more than one axis on its body (rung AC.2,
+/// The fields of a joint of more than one axis on its body (1.19.0,
 /// 1.19.0): a ball's `point`, a universal's `point`, `axis_a` and
 /// `axis_b`, each required on its kinds and refused by name on every other
 /// (a point on a hinge is a slip: a hinge turns about its `position`); a
@@ -397,7 +396,7 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
     let inertia = match o.some("inertia") {
         None => None,
         Some(i) => {
-            // np.asarray(I, float).reshape(3, 3): [[...] x3] or a flat 9
+            // three rows of three numbers, or the nine numbers flat (read row by row)
             let what = "a 3x3 inertia [[Ixx, Ixy, Ixz], [...], [...]] (or its 9 numbers)";
             let flat = match i {
                 Json::Array(rows)
@@ -454,12 +453,12 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
         tilt: o.get("tilt").cloned().unwrap_or(Json::Null),
         wrap: boolean(&o, "wrap"),
         guides,
-        // rung F.3 (1.7.0): null is "not given", as a `parent`'s is (both are written only when set)
+        // 1.7.0: null is "not given", as a `parent`'s is (both are written only when set)
         color: o
             .some("color")
             .map(|v| color(v, &o.at("color")))
             .transpose()?,
-        // rung AH.8 (1.23.0): null is "not given", as the colour's is (both written only when set)
+        // 1.23.0: null is "not given", as the colour's is (both written only when set)
         shape: o
             .some("shape")
             .map(|v| body_shape(v, o.at("shape")))
@@ -467,12 +466,12 @@ fn body(v: &Json, path: Path) -> Result<Body, SceneError> {
     })
 }
 
-/// What a body's `shape` is, as a refusal says it (rung AH.8).
+/// What a body's `shape` is, as a refusal says it (1.23.0).
 const SHAPE_EXPECTED: &str = "a shape {\"type\": \"box\", \"size\": [x, y, z]} or {\"type\": \"cylinder\", \"radius\": r, \"length\": l}, optionally with an \"offset\" {\"position\", \"quaternion\"}";
 
-/// A body's `shape` (rung AH.8, 1.23.0): its type, the sizes that type
+/// A body's `shape` (1.23.0): its type, the sizes that type
 /// needs and no other's, and its optional offset, each refused by name;
-/// null inside it is refused, as every display field's is (rung AH.3).
+/// null inside it is refused, as every display field's is (1.23.0).
 fn body_shape(v: &Json, path: Path) -> Result<BodyShape, SceneError> {
     if !matches!(v, Json::Object(_)) {
         return Err(SceneError::value(&path, v, SHAPE_EXPECTED).adjusted(
@@ -668,15 +667,14 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
             let force = table(l.req("force", what)?, &l.at("force"), 4, what)?;
             Ok(Load {
                 body: l.string("body")?,
-                // ld.get("point", b.com): absent the com, null refused
+                // absent, the body's com; null refused
                 point: l.vec3_strict("point")?,
                 force: force
                     .into_iter()
                     .map(|r| [r[0], r[1], r[2], r[3]])
                     .collect(),
-                // rung AN.11 (2.0.0's item 4): how its arrow is drawn, its
-                // `draw` and `color` (a load's other keys are kept unread,
-                // as Python kept them, as a stop's are)
+                // 2.0.0: how its arrow is drawn, its `draw` and `color` (a
+                // load's other keys are kept unread, as a stop's are)
                 looks: looks_of(&l, &["color"])?,
             })
         })
@@ -691,8 +689,8 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
                 face_a: s.string("face_a")?,
                 body_b: s.string("body_b")?,
                 face_b: s.string("face_b")?,
-                // rung AH.3 (1.23.0): a stop's display fields, null refused as a contact's `mu`
-                // is (a stop's other keys are kept unread, as Python kept them)
+                // 1.23.0: a stop's display fields, null refused as a contact's `mu`
+                // is (a stop's other keys are kept unread, as they always were)
                 looks: looks_of(&s, &["depth", "color"])?,
             })
         })
@@ -710,9 +708,9 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
     })
 }
 
-/// The scenario's contacts (rung Y.2, 1.15.0): each an object of the
+/// The scenario's contacts (1.15.0): each an object of the
 /// fields the format's table lists for `scenario.contacts[]` (any other
-/// refused, as the tendons section's are since rung M.6), its names
+/// refused, as the tendons section's are since 1.2.0), its names
 /// strings, its `mu` a number when given (null refused: left out, it is
 /// the friction table's); the names unique among the contacts.  What needs
 /// the bodies (each name a body and one guide of it, the kinds, the pair,
@@ -720,7 +718,7 @@ fn scenario(v: &Json, path: Path) -> Result<Scenario, SceneError> {
 fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
     let names: Vec<&str> = crate::format::FIELDS
         .iter()
-        // the table is keyed by version 19's paths (rung AN.7)
+        // the table is keyed by version 19's paths (2.0.0)
         .filter(|f| crate::format::section_of(f.path) == "contacts[]")
         .map(|f| crate::format::name_of(f.path))
         .collect();
@@ -744,7 +742,7 @@ fn contacts(o: &Obj) -> Result<Vec<Contact>, SceneError> {
                 body_b: c.string("body_b")?,
                 guide_b: c.string("guide_b")?,
                 mu: c.f64_strict("mu")?,
-                // rung AN.10: its mark's `size`
+                // 2.0.0: its mark's `size`
                 looks: looks_of(&c, &["color", "size"])?,
             })
         })
@@ -843,7 +841,7 @@ impl Scene {
 
     /// [`Scene::from_legacy_doc`], refusing a scene of bodies alone
     /// ([`cordless`]) when `refuse_cordless` (versions 1 to 18) and not for
-    /// the old form of a version-19 document (rung AN.7: that refusal is the
+    /// the old form of a version-19 document (2.0.0: that refusal is the
     /// input commands', [`Scene::runnable`]).
     #[expect(
         clippy::many_single_char_names,
@@ -897,7 +895,7 @@ impl Scene {
                         ),
                 );
             };
-            // rung AN.4 (2.0.0's item 3): a section's `cables` may be empty or absent (until then
+            // 2.0.0: a section's `cables` may be empty or absent (until then
             // refused, "a tendons section with at least one cable", and a mechanism with no cord
             // carried a slack stay between two fixed bodies); a scene of bodies alone is refused
             // below ([`cordless`])
@@ -916,7 +914,7 @@ impl Scene {
             }
             let t_raw = t;
             let t = parse_tendons(t, &p, &s.bodies, &s.drives)?;
-            // rung AC.2 (1.19.0): the tendon mode reads a free body (until then refused here,
+            // 1.19.0: the tendon mode reads a free body (until then refused here,
             // "expected a tier-1 joint in the tendon mode"), and each joint of more than one
             // coordinate is given its mass and inertia; `Model::new` refuses each by name until
             // the step has its coordinates
@@ -931,7 +929,7 @@ impl Scene {
             .enumerate()
             .find(|(_, b)| b.kind.is_multi() && b.kind != Kind::Free)
         {
-            // rung AC.2 (1.19.0): a ball, a cylindrical joint and a universal are the tendon
+            // 1.19.0: a ball, a cylindrical joint and a universal are the tendon
             // mode's (the particle solver's `free` reads as it did)
             return Err(SceneError::new(
                 &d.at("bodies").item(i, Some(&b.name)).key("kind"),
@@ -955,7 +953,7 @@ impl Scene {
         Ok(s)
     }
 
-    /// Rung G.1's rules (`Scene.validate_g1`): a scene with guides
+    /// 1.7.1's guide rules: a scene with guides
     /// declares the deflection its meshes were made at, and every stop
     /// names two face guides that exist.  (The mode and each guide are
     /// checked as they are read.)

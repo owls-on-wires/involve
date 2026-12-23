@@ -1,5 +1,5 @@
-//! A scene read from inside a one-file container (`.iscene` / `.isim`,
-//! rung V.1): where its meshes come from when they are not files.
+//! A scene read from inside a one-file container (`.iscene` / `.isim`, 1.0.0):
+//! where its meshes come from when they are not files.
 //!
 //! A loose scene's `mesh` fields are paths relative to the scene file
 //! ([`Scene::mesh_path`](crate::Scene::mesh_path)).  A container's
@@ -29,7 +29,7 @@ pub trait Members: Send + Sync {
     fn read(&self, name: &str) -> Result<Vec<u8>, String>;
 
     /// The member's size in bytes as its source declares it, before it is
-    /// read (rung V.5: a reader that holds a member in memory bounds it
+    /// read (1.0.0: a reader that holds a member in memory bounds it
     /// first); `None` when the source cannot say.
     fn size(&self, name: &str) -> Option<u64> {
         let _ = name;
