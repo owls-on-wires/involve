@@ -35,7 +35,7 @@ exclude = ["fuzz", "vendor/tiny_http"]
 # file says which program wrote it; every comparison of frozen outputs (the
 # golden digests, the smoke subset, the platform test) masks that field as it
 # masks summary.md's wall time, so a version bump moves no golden.
-version = "2.0.1"
+version = "2.0.2"
 license = "Apache-2.0"
 # Edition 2024; the toolchain is pinned to 1.93 in rust-toolchain.toml.
 edition = "2024"
