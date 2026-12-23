@@ -98,7 +98,7 @@ fn stl_as_trimesh_loads_it() {
                 .all(|(a, b)| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
         assert!(
             same,
-            "{name}: vertices\n rust {:?}\n oracle {:?}",
+            "{name}: vertices\n involve {:?}\n oracle {:?}",
             m.vertices, wv
         );
     }
@@ -4067,8 +4067,8 @@ const LAW_CASES: [&str; 18] = [
     "soft_jam",
 ];
 
-/// The ladder folders whose `scene.json` gives `tendons.laws` (1.16.0's
-/// five law cases), read from the folders, not typed.
+/// The ladder folders whose `scene.json` gives `tendons.laws` (the law
+/// cases, since 1.16.0), read from the folders, not typed.
 fn law_cases() -> Vec<String> {
     law_folders(CASES_DIR)
 }
