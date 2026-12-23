@@ -1,19 +1,19 @@
-// Rung N.7, polish (1.1.0): what can be measured of it, measured.
+// Polish (1.1.0): what can be measured of it, measured.
 //
 // - The title's version is the server's, equal to `involve version`'s.
 // - Both themes: the tension legend (its stored swatch included) and a
 //   loaded and a slack cable told apart in each, by the colour difference
 //   (CIEDE2000) of the pixels drawn, not by eye.  (A drawn stored colour
-//   until rung B.2 of 1.5.0; since then a turn on a drum takes its
+//   until 1.5.0; since then a turn on a drum takes its
 //   cable's colour, and only a cable wholly wound, in no run here, is
 //   drawn stored.)
 // - Each setting changes what it says, survives a reload and resets; the
 //   app works with the browser's storage refused.
 // - An automated accessibility pass (axe-core) with no serious or critical
 //   finding, both themes, wide and narrow, with the settings open (and,
-//   since rung L.3, with a body's selection popup open).
-// - The keyboard reaches every control (N.2's reach, the new controls
-//   with it).
+//   since 1.8.0, with a body's selection popup open).
+// - The keyboard reaches every control (as 1.1.0 made it reach them, the
+//   new controls with it).
 // - Motion: no transition delays an action, and under reduced motion
 //   nothing animates; the camera's ease lands exactly on the view.
 //
@@ -65,8 +65,8 @@ test.beforeAll(async () => {
     fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", `${n}.iscene`), path.join(tmp, `${n}.iscene`));
     execFileSync(BINARY, ["run", path.join(tmp, `${n}.iscene`)], { stdio: "ignore" });
   }
-  // a run with events, so the axe pass sees the track's event marks (rung
-  // M.5, the audit's A-5: the relay has none, and the marks nested in the
+  // a run with events, so the axe pass sees the track's event marks (since
+  // 1.2.0: the relay has none, and the marks nested in the
   // track's slider were a serious finding the pass never met)
   fs.copyFileSync(path.join(REPO, "ui", "e2e", "fixtures", "faults.iscene"), path.join(tmp, "faults.iscene"));
   try {
@@ -248,7 +248,8 @@ test("both themes: a loaded and a slack cable, the background and the legend tol
       await p.set("cordWidth", "8");
       expect(await p.ev("document.documentElement.dataset.theme")).toBe(theme);
       // the legend's flat colours, from the picture: the ramp's two ends,
-      // the slack and the stored swatches (the View shown: rung M.1)
+      // the slack and the stored swatches (the View shown: since 1.2.0 the
+      // column shows one view at a time)
       await showView(p.page, "controls");
       await p.frames();
       const lg = await p.ev<any>(`(() => {
@@ -277,8 +278,8 @@ test("both themes: a loaded and a slack cable, the background and the legend tol
       await p.ev("(() => { const I = window.__involve; I.viewer.bodies.forEach((_, i) => I.setBodyVisible(i, false)); })()");
       const loaded = await cableColour(p, "(r, s) => r.kind[s] === 0 && !window.__involve.viewer.tensionScale.isSlack(r.tA[s])", "a loaded span");
       await p.shot(`loaded_${theme}`);
-      // a turn wound on a drum is drawn in its cable's colour since rung B.2
-      // of 1.5.0 (rope.spec.ts, "one colour and one diameter a cable"):
+      // a turn wound on a drum is drawn in its cable's colour since 1.5.0
+      // (rope.spec.ts, "one colour and one diameter a cable"):
       // the stored colour is a cable wholly wound, which no run here has,
       // so it is held apart by the legend's swatch above, not by a drawn
       // pixel; the turn is still shot, to be looked at
@@ -326,19 +327,19 @@ const SETTING_CHECKS: { id: string; value: string; read: string }[] = [
   { id: "speed", value: "5", read: "document.querySelector('#speed').value" },
   { id: "cordWidth", value: "3", read: "document.querySelector('#thicknessVal').textContent + ' ' + window.__involve.viewer.thickness" },
   // the level asked for: the menu shows it as the offered level that draws
-  // the same (round 3 of the closing walk-through, item 2), which on this
+  // the same (round 3 of the closing walk-through, walk3.spec.ts's test 2), which on this
   // run's small meshes is the full one whatever is asked
   { id: "detail", value: "2", read: "window.__involve.state().detail + ' ' + document.querySelector('#detail').value" },
   { id: "edges", value: "off", read: "String(document.querySelector('#edges').checked) + ' ' + window.__involve.viewer.showEdges" },
-  // rung F.9: the cables' colouring, the View's menu and what the viewer draws by
+  // 1.7.0: the cables' colouring, the View's menu and what the viewer draws by
   { id: "cableColours", value: "scene", read: "document.querySelector('#cableColours').value + ' ' + window.__involve.viewer.cableColouring" },
-  // rung AH.7: the parts drawn, read as the open run was last drawn (the
+  // 1.23.0: the parts drawn, read as the open run was last drawn (the
   // counterweight gives no display field, so its picture is the same either
   // way: components.spec holds the sizes on fixtures that give them)
   { id: "partsDrawn", value: "rule", read: "String(window.__involve.choices().drawn)" },
   { id: "up", value: "x", read: "JSON.stringify(window.__involve.triad().rot.map((v) => v.toFixed(3)))" },
   { id: "grid", value: "off", read: "String(window.__involve.viewer.grid.visible)" },
-  // rung B.3: the mouse's scheme, read as the buttons OrbitControls is given
+  // 1.5.0: the mouse's scheme, read as the buttons OrbitControls is given
   { id: "mouse", value: "fusion", read: "window.__involve.viewer.mouseScheme + ' ' + JSON.stringify(window.__involve.viewer.controls.mouseButtons)" },
 ];
 
@@ -374,7 +375,7 @@ test("each setting changes what it says, survives a reload, and resets", async (
     for (const c of ["theme", "font", "textSize", "numbers", "motion", "lengthUnit", "forceUnit", "timeUnit", "speed", "cordWidth", "detail", "edges", "grid", "mouse"])
       expect(await p.ev<string>(SETTING_CHECKS.find((x) => x.id === c)!.read), `${c} after a reload`).toBe(seen[c]);
     // each reset by its own button, back to its default (the Settings view
-    // shown: since M.1 a page opens on the view its browser left)
+    // shown: since 1.2.0 a page opens on the view its browser left)
     await showView(p.page, "settings");
     for (const c of SETTING_CHECKS) {
       await p.page.click(`[data-reset="${c.id}"]`);
@@ -444,7 +445,7 @@ test("an accessibility pass (axe-core): nothing serious, both themes, wide and n
         await p.set("theme", "system");
         expect(await p.ev("document.documentElement.dataset.theme")).toBe(theme);
         await p.ev("window.__involve.select(1)");
-        // rung L.3: with the body's popup open and seen (its slider, box and
+        // 1.8.0: with the body's popup open and seen (its slider, box and
         // Hide named: popup.ts popupContent)
         await p.frames();
         const pop = await p.ev<any>("window.__involve.popup()");
@@ -488,11 +489,11 @@ test("the keyboard reaches every control: each one Tab stops at, in both widths"
         const id = await p.ev<string>(`(() => { const e = document.activeElement; return e ? (e.id || e.getAttribute("aria-label") || e.dataset.key || e.className) : ""; })()`);
         reached.add(id);
       }
-      // the tree is one stop (roving tab index, N.2); every other control its own
+      // the tree is one stop (roving tab index, 1.1.0); every other control its own
       const missed = want.filter((w) => !reached.has(w));
       expect(missed, `${width} px: not reached by Tab`).toEqual([]);
       // the new controls are among them; the activity bar is one Tab stop
-      // (a toolbar, rung M.1), and the Settings icon is reached from it by
+      // (a toolbar, 1.2.0), and the Settings icon is reached from it by
       // the keys alone (End from the stop)
       for (const id of ["play", "first", "last", "speed", "plotQuantity"]) expect(reached.has(id), id).toBe(true);
       const bar = await p.ev<string>("[...document.querySelectorAll('#activity .act')].find((b) => b.tabIndex === 0).id");
@@ -524,7 +525,7 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
     // back at its start): a race on the frame's timing, which the suite
     // lost in three runs of five once the closing walk-through's round 2
     // moved that timing (no slower: the same ease times and frame rate
-    // measured either side).  The N.7 verifier had found the 0.99 weak.
+    // measured either side).  The 0.99 had been found weak in 1.1.0.
     const pose = now.pose as { position: number[]; target: number[] };
     const dir = [0, 1, 2].map((k) => pose.position[k]! - pose.target[k]!);
     const len = Math.hypot(dir[0]!, dir[1]!, dir[2]!);
@@ -543,7 +544,7 @@ test("motion: the camera eases to a view, lands on it exactly, delays nothing; r
       expect(end.target[k]).toBeCloseTo(end.pose.target[k], 9);
     }
     // views and folders animate in when motion is full (the Bodies view
-    // shown, from closed: rung M.1's column shows one view at a time) ...
+    // shown, from closed: 1.2.0's column shows one view at a time) ...
     if ((await p.ev<any>("window.__involve.layout()")).panels.bodies) await p.page.click("#componentsToggle");
     await p.page.click("#componentsToggle");
     expect(await p.ev<number>("document.getAnimations().length")).toBeGreaterThan(0);

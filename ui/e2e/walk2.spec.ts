@@ -1,4 +1,4 @@
-// The closing walk-through, round 2 (rung N.7, 1.1.0): a stranger with
+// The closing walk-through, round 2 (1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer again and reported seven things to fix.  The
 // five that are the viewer's behaviour are held here, on the fixtures
@@ -128,14 +128,14 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
     await p.open("tackle");
     // a place on a cord whose tip lands over a panel's words.  The
     // walk-through's was the rightmost fall, its tip over the View panel
-    // on the right; since M.1 the panels sit in the left column, which a
+    // on the right; since 1.2.0 the panels sit in the left column, which a
     // tip (placed right of the pointer) never reaches, so the panel here
     // is the player: a cord just above it, whose tip turns up over it
     // only where it would leave the window, lands on its words.  First
     // any cord, to learn the tip's size; then one whose tip covers the
     // clock or a transport button.  The home view leaves a margin under
     // the model, so the model is panned down a key press at a time (the
-    // keyboard's Shift+arrow, U-4) until such a place is found
+    // keyboard's Shift+arrow, audit.spec's U-4) until such a place is found
     const findAt = async (): Promise<{ x: number; y: number } | null> => {
       const band = await p.ev<{ x: number; y: number }[]>(`(() => {
         const I = window.__involve;
@@ -144,7 +144,7 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
         const out = [];
         const canvas = document.querySelector("#view canvas");
         // a place the pointer reaches the canvas at (not under the open
-        // column) where the page's pick gives the cord: since rung M.2 a
+        // column) where the page's pick gives the cord: since 1.2.0 a
         // drum's own surface off a turn wound on it is the drum's
         for (let y = Math.floor(t.top) - 2; y > t.top - 140; y -= 2)
           for (let x = Math.ceil(v.left) + 4; x < v.right - 4; x += 3)
@@ -201,7 +201,7 @@ test("1: a tooltip over a panel is opaque: the panel's words never show through 
     const tip = (await p.page.locator("#tooltip").boundingBox())!;
     const panel = (await p.page.locator("#timeline").boundingBox())!;
     const overlap = Math.max(0, Math.min(tip.y + tip.height, panel.y + panel.height) - Math.max(tip.y, panel.y));
-    console.log(`item 1: the tip at ${at!.x},${at!.y}, ${overlap.toFixed(0)} px of it over the player`);
+    console.log(`test 1: the tip at ${at!.x},${at!.y}, ${overlap.toFixed(0)} px of it over the player`);
     expect(overlap, "the tip lies over the player").toBeGreaterThan(20);
     for (const theme of ["dark", "light"] as const) {
       await p.ev(`window.__involve.showTheme("${theme}")`);
@@ -233,7 +233,7 @@ test("2: at the largest text with monospaced figures every name in the file tree
     await p.ev("window.__involve.setSetting('textSize', '130')");
     await p.ev("window.__involve.setSetting('numbers', 'mono')");
     // every folder opened, as the walk-through had them, by its chevron:
-    // since M.3 an example's folder is itself an item (its run, the
+    // since 1.2.0 an example's folder is itself an item (its run, the
     // scenes its parts: tree.ts group), which a click on its name opens
     for (let k = 0; k < 20; k++) {
       const shut = p.page.locator('#tree .tree-row[aria-expanded="false"]').first();
@@ -245,7 +245,7 @@ test("2: at the largest text with monospaced figures every name in the file tree
       const n = r.querySelector(".tree-name"), m = r.querySelector(".tree-meta");
       return { name: n.textContent, whole: n.scrollWidth <= n.clientWidth + 1, meta: m ? m.textContent : "" };
     })`);
-    console.log(`item 2: ${rows.length} rows, files panel ${(await p.page.locator("#files").boundingBox())!.width.toFixed(0)} px wide`);
+    console.log(`test 2: ${rows.length} rows, files panel ${(await p.page.locator("#files").boundingBox())!.width.toFixed(0)} px wide`);
     expect(rows.filter((r) => r.meta).length, "every run and scene listed, its folder open").toBe(RUNS.length * 2);
     expect(rows.filter((r) => !r.whole).map((r) => r.name), "names cut at 130 %").toEqual([]);
     // the meta still says something beside each run
@@ -253,7 +253,7 @@ test("2: at the largest text with monospaced figures every name in the file tree
     expect(shown).toBe(rows.filter((r) => r.meta).length);
     // and, of the may-stand items done: at this size each event value is
     // whole on its line ("clearance 0.500" and its "mm" fell on two); the
-    // View panel shown for it (M.1: the column shows one view at a time)
+    // View panel shown for it (1.2.0: the column shows one view at a time)
     await showView(p.page, "controls");
     const values = await p.ev<{ text: string; lines: number }[]>(`[...document.querySelectorAll("#eventList .event-value")].map((v) => ({ text: v.textContent, lines: new Set([...v.getClientRects()].map((r) => Math.round(r.top))).size }))`);
     expect(values.length, "the faults run's event values").toBeGreaterThan(0);
@@ -307,7 +307,7 @@ test("3: the timeline's track is a slider the keyboard reaches and moves", async
     await p.page.keyboard.press("Home");
     await p.page.waitForFunction("window.__involve.state().frame === 0");
     expect(await frame()).toBe(0);
-    console.log(`item 3: the track the ${order.length}th Tab stop, a page ${page} frames of ${n}`);
+    console.log(`test 3: the track the ${order.length}th Tab stop, a page ${page} frames of ${n}`);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -317,7 +317,7 @@ test("3: the timeline's track is a slider the keyboard reaches and moves", async
 test("4: Tab through the settings reaches nothing hidden under them, and Escape closes them from anywhere", async ({ browser }) => {
   // The walk-through found Tab going on from the Settings panel to the
   // Bodies panel's checkboxes hidden under it, and Escape doing nothing
-  // unless the focus was in the panel.  Rung M.1 made the settings a view
+  // unless the focus was in the panel.  1.2.0 made the settings a view
   // of the side column, beside the 3-D view, not a dialog over the
   // panels: Tab runs from the activity bar into it and on to the view and
   // the player (the shell's order), so nothing traps it - and every stop it
@@ -410,7 +410,7 @@ test("5: on a touch screen a tap's tooltip goes at a press anywhere but the 3-D 
       return null;
     })()`);
     expect(at, "a pixel on Block4 with no cord over it").not.toBeNull();
-    // the tap: chosen, its tip shown (as N.6 ruled), clear of the read-out
+    // the tap: chosen, its tip shown (as decided in 1.1.0), clear of the read-out
     await p.page.touchscreen.tap(at!.x, at!.y);
     await p.page.waitForTimeout(300);
     expect((await p.ev<any>("window.__involve.marks()")).selected).toBe(block);

@@ -1,4 +1,4 @@
-// The closing walk-through, round 3 (rung N.7, 1.1.0): a stranger with
+// The closing walk-through, round 3 (1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer a third time and reported five things to fix.
 // The four that are the viewer's behaviour are held here, on the fixtures
@@ -148,7 +148,7 @@ test("1: the plot's labels and menu follow a change of units", async ({ browser 
     expect(mm.at).toMatch(/ mm$/);
     await setting("lengthUnit", "in");
     const inch = await read();
-    console.log(`item 1, lengths: ${JSON.stringify(mm)} -> ${JSON.stringify(inch)}`);
+    console.log(`test 1, lengths: ${JSON.stringify(mm)} -> ${JSON.stringify(inch)}`);
     expect(await p.page.inputValue("#plotQuantity"), "the plot stays on its quantity").toBe(key);
     expect(inch.menu).toBe("plot Car: travel, in");
     expect(inch.hi).toMatch(/^max -?[\d.]+ in$/);
@@ -171,7 +171,7 @@ test("1: the plot's labels and menu follow a change of units", async ({ browser 
     expect(n.hi).toMatch(/ N$/);
     await setting("forceUnit", "lbf");
     const lbf = await read();
-    console.log(`item 1, forces: ${JSON.stringify(n)} -> ${JSON.stringify(lbf)}`);
+    console.log(`test 1, forces: ${JSON.stringify(n)} -> ${JSON.stringify(lbf)}`);
     expect(lbf.menu).toMatch(/, lbf$/);
     expect(lbf.hi).toMatch(/ lbf$/);
     expect(lbf.lo).toMatch(/ lbf$/);
@@ -192,8 +192,8 @@ test("2: the detail menu offers only levels that draw differently, each named by
   const p = await Page.make(browser);
   try {
     const seen: string[] = [];
-    // the tackle offered two until rung M.3, the second 0.8 % under full
-    // (walk 6): near-alike levels are not offered now (info.ts, ALIKE_FRACTION)
+    // the tackle offered two until 1.2.0, the second 0.8 % under full:
+    // near-alike levels are not offered now (info.ts, ALIKE_FRACTION)
     for (const [name, count] of [["relay", 1], ["tackle", 1]] as const) {
       await p.open(name);
       const labels: string[] = await p.ev("[...document.querySelector('#detail').options].map((o) => o.textContent)");
@@ -215,7 +215,7 @@ test("2: the detail menu offers only levels that draw differently, each named by
       }
       if (name === "relay") await p.shot("item2_relay_one_level");
     }
-    console.log(`item 2: ${seen.join("; ")}`);
+    console.log(`test 2: ${seen.join("; ")}`);
     // the settings' words for the levels
     await p.page.click("#settingsOpen");
     const set: string[] = await p.ev("[...document.querySelector('#set-detail').options].map((o) => o.textContent)");
@@ -244,7 +244,7 @@ test("2: the detail menu offers only levels that draw differently, each named by
 
 test("3: Tab runs as the page reads: the activity bar, the column, the 3-D view, the player", async ({ browser }) => {
   // Round 3 found Settings and Files, first on screen, last in the Tab
-  // order.  Rung M.1's shell: the activity bar first (one stop, a toolbar),
+  // order.  1.2.0's shell: the activity bar first (one stop, a toolbar),
   // then the view shown in the column, the 3-D view, the player.
   for (const width of [1400, 360]) {
     const p = await Page.make(browser, { viewport: { width, height: 900 } });
@@ -270,7 +270,7 @@ test("3: Tab runs as the page reads: the activity bar, the column, the 3-D view,
         }
         order.push(f);
       }
-      console.log(`item 3, ${width} px: ${order.join(" > ")}`);
+      console.log(`test 3, ${width} px: ${order.join(" > ")}`);
       const bar = ["filesToggle", "componentsToggle", "controlsToggle", "settingsOpen"];
       expect(bar, `the first Tab: ${order[0]}`).toContain(order[0]);
       expect(left, "the focus left the page after the last control").toBeGreaterThan(0);
@@ -310,7 +310,7 @@ test("4: a malformed run id's page says so; an unreadable run's leaves no other 
     await p.settled();
     expect((await p.state()).error).toMatch(/^400 bad run id/);
     const hint = await p.text("#runErrorHint");
-    console.log(`item 4: ${await p.text("#runErrorDetail")} / ${hint}`);
+    console.log(`test 4: ${await p.text("#runErrorDetail")} / ${hint}`);
     expect(hint).not.toMatch(/limits/);
     expect(hint).toMatch(/no run the server can look up/);
     await p.shot("item4_bad_id");

@@ -1,4 +1,4 @@
-// The view and the camera (rung M.2, 1.2.0): the walks' view items, each
+// The view and the camera (1.2.0): the walks' view items, each
 // read on a named example as a number.
 //
 // 1. An event placed in 3-D: every event of the shipped faults run chosen
@@ -25,20 +25,20 @@
 //    pixel ratios 0.9, 1 and 2 alike: three r160's OrbitControls divided
 //    the delta by the ratio as an integer, so under 1 the step was
 //    infinite (the camera at its bound at one click) and at 2 a half.
-// 11. (rung B.3) The pivot by mouse: a double-click on the relay fixes
+// 11. (1.5.0) The pivot by mouse: a double-click on the relay fixes
 //    the point the view turns about at the surface under the pointer,
 //    the ring shown there; a drag turns the view about it and it stays on
 //    its pixel (to one) throughout, damping included; a double-click on
 //    empty space, or Reset view, returns it to the model's centre.
-// 12. (rung B.3) Each mouse scheme, button by button, as keys.ts's table
+// 12. (1.5.0) Each mouse scheme, button by button, as keys.ts's table
 //    says: Involve's (1.4.1's) and Fusion 360's; the scheme changed in
 //    Settings moves nothing.
-// 13. (rung B.3) By touch at 360 px, in each scheme and both themes: a
+// 13. (1.5.0) By touch at 360 px, in each scheme and both themes: a
 //    double tap fixes the pivot, one finger turns the view about it.
-// 14. (rung B.3) A loaded run's pivot is the model's centre: after a pan
+// 14. (1.5.0) A loaded run's pivot is the model's centre: after a pan
 //    the view turns about the centre, not the panned target, and a new
 //    run puts it back there.
-// 15. (rung AH.6) The read-out's hint names the contact, runner, screw
+// 15. (1.23.0) The read-out's hint names the contact, runner, screw
 //    and joint spring too, nine kinds a click reads (selection.ts
 //    READOUT_HINT) and wraps within the width 1.22.0's hint took
 //    (HINT_WIDTH_OF), so the run's card keeps its width and one more line:
@@ -90,8 +90,8 @@ test.beforeAll(async () => {
     }
     expect(fs.existsSync(path.join(dir, `${n}.isim`)), `${n}.isim written`).toBe(true);
   }
-  // the shipped faults scene at 50,000 frames a second (rung M.5, the
-  // audit's A-1): 10,001 frames, so its last events lie past the first
+  // the shipped faults scene at 50,000 frames a second (1.2.0, for
+  // test 9): 10,001 frames, so its last events lie past the first
   // frame chunk and a choice can come before its frame is in
   const fine = path.join(tmp, "fine");
   execFileSync(BINARY, ["unpack", shippedScene("faults"), "-o", fine], { stdio: "ignore" });
@@ -182,7 +182,7 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
     const cableNames = await p.ev<string[]>("[...document.querySelectorAll('#cableList .component-name')].map((e) => e.firstChild.textContent)");
     const events = await p.ev<any[]>(`fetch("/api/events?run=" + encodeURIComponent(${JSON.stringify(FAULTS)})).then((r) => r.json()).then((j) => j.events ?? j)`);
     expect(events.length, "the faults run's events").toBe(6);
-    // the run's stops (rung AH.1): a joint_past_stop naming one is marked
+    // the run's stops (1.23.0): a joint_past_stop naming one is marked
     // as the stop, its dot at its face and its body not boxed
     const stops = await p.ev<string[]>(`fetch("/api/nodes?run=" + encodeURIComponent(${JSON.stringify(FAULTS)}) + "&stops=1").then((r) => r.json()).then((j) => j.stops.map((s) => s.name))`);
     expect(stops.length, "the faults run's stops").toBeGreaterThan(0);
@@ -211,7 +211,7 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
       if (stop >= 0) {
         // the dot at face a's centre as the stop's block is drawn (stop.ts stopDot)
         expect(m.drawn.eventDot, `${label}: the stop's dot`).not.toBeNull();
-        // rung AN.8: the faults run's stop is between meshed bodies, its blocks not drawn by
+        // 2.0.0: the faults run's stop is between meshed bodies, its blocks not drawn by
         // default; the dot is placed all the same, and the blocks drawn for a moment (the stops'
         // switch, then back) give the centre it is held to
         expect((await p.ev<any>("window.__involve.stops()")).stops[stop].lines, `${label}: no block by default`).toBeNull();
@@ -241,7 +241,7 @@ test("1: every event of the shipped faults run is marked in 3-D where its row sa
       } else if (m.mark.node !== null) {
         const r = ropes[m.mark.cable];
         const arc = m.drawn.eventSegments ?? [];
-        // a wrap come off is the straight line drawn past it (rope.ts, rung M.4a)
+        // a wrap come off is the straight line drawn past it (rope.ts, 1.2.0)
         for (const s of arc) {
           const pl = r.placeList[r.place[s]];
           expect(pl.kind === "off" ? (pl.nodes.includes(m.mark.node) ? m.mark.node : pl.nodes) : pl.node, `${label}: the node's arc`).toBe(m.mark.node);
@@ -590,9 +590,9 @@ test("6: a reload keeps the bodies hidden, the projection and the camera; a new 
 });
 
 test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async ({ browser }) => {
-  // 1.2.0's record of 2026-11-13 ("the wheel zoomed to the bound at a
-  // fractional pixel ratio"): the owner's editor webview at a ratio of 0.91
-  // jumped to the far bound at one click.  The wheel's step is read as
+  // Found in 1.2.0 (the wheel zoomed to the bound at a fractional pixel
+  // ratio): a user's editor webview at a ratio of 0.91 jumped to the far
+  // bound at one click.  The wheel's step is read as
   // notches (ui/src/wheel.ts), and the ratio plays no part.
   const steps: Record<string, number> = {};
   for (const dpr of [1, 0.9, 2]) {
@@ -626,7 +626,7 @@ test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async
         d1 = d;
       }
       steps[String(dpr)] = d1 / d0;
-      console.log(`item 7: at a device pixel ratio of ${dpr}, one wheel click took the distance x${(d1 / d0).toFixed(4)}`);
+      console.log(`test 7: at a device pixel ratio of ${dpr}, one wheel click took the distance x${(d1 / d0).toFixed(4)}`);
       // one notch out: 1 / 0.95 = 1.0526, within the damping's last part
       expect(d1 / d0, `at ${dpr}: one step out`).toBeGreaterThan(1.03);
       expect(d1 / d0, `at ${dpr}: not more than one step out`).toBeLessThan(1.08);
@@ -642,9 +642,9 @@ test("7: one wheel click is one step at device pixel ratios 0.9, 1 and 2", async
 
 
 test("8: a chosen event framed in the view fills it, from where the user looks; choosing alone moves nothing", async ({ browser }) => {
-  // rung M.5, 1.2.0 (work-list item 5: the shipped faults run is specks at
-  // its home view).  Each event of the shipped faults run chosen from the
-  // View's list at the home view (the camera held: ground rule 6), then
+  // 1.2.0: the shipped faults run's events were specks at its home
+  // view.  Each event of the shipped faults run chosen from the View's
+  // list at the home view (the camera held: choosing moves no camera), then
   // framed by the "Frame" control on the events' line (one by F): the
   // sphere eventframe.ts fits round its mark centred in the part of the
   // view no panel covers and filling it as the home view fills it with
@@ -681,7 +681,7 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
       expect(chosen.target, `event ${k}: choosing it moved no target`).toEqual(home.target);
       const before = await p.ev<any>("window.__involve.eventFrame()");
       expect(before.frame, `event ${k}: something to frame`).not.toBeNull();
-      // its sphere's size on screen at home, for the record
+      // its sphere's size on screen at home, logged
       const screen = async (): Promise<{ centre: { x: number; y: number }; radius: number; pts: { x: number; y: number }[] }> =>
         p.ev(`(() => {
           const f = window.__involve.eventFrame();
@@ -720,7 +720,7 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
       const t = Math.tan((fov * Math.PI) / 360);
       const half = Math.min(Math.atan((t * free.h) / vb.height), Math.atan((t * free.w) / vb.height));
       const want = ((vb.height / 2) * Math.sin(half) * 0.8) / t;
-      console.log(`item 5: event ${k}'s sphere ${(2 * atHome.radius).toFixed(1)} px across at home, ${(2 * s.radius).toFixed(1)} px framed (${(fill * 100).toFixed(1)} % of the free part, ${free.w} x ${free.h}; ${(2 * want).toFixed(1)} px the home view's fill), its centre ${Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y).toFixed(2)} px off the free part's`);
+      console.log(`test 8, the framed sphere: event ${k}'s sphere ${(2 * atHome.radius).toFixed(1)} px across at home, ${(2 * s.radius).toFixed(1)} px framed (${(fill * 100).toFixed(1)} % of the free part, ${free.w} x ${free.h}; ${(2 * want).toFixed(1)} px the home view's fill), its centre ${Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y).toFixed(2)} px off the free part's`);
       expect(Math.hypot(s.centre.x - fc.x, s.centre.y - fc.y), `event ${k}: centred in the free part`).toBeLessThan(2);
       expect(Math.abs(s.radius / want - 1), `event ${k}: fills the view as the home view fills it with the model`).toBeLessThan(0.01);
       expect(2 * s.radius, `event ${k}: and stays inside it`).toBeLessThan(Math.min(free.w, free.h));
@@ -736,7 +736,7 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
       await p.shot(`framed_${k}`);
     }
     // the chosen event's cord hidden by its checkbox: its mark draws
-    // nothing, so Frame is not offered (M.5's verifier, L-2); shown again,
+    // nothing, so Frame is not offered (found in 1.2.0); shown again,
     // it is
     await p.page.click("#home");
     await settle();
@@ -785,7 +785,7 @@ test("8: a chosen event framed in the view fills it, from where the user looks; 
 });
 
 test("9: an event chosen before its frame is in is marked, and framed, only once that frame is shown", async ({ browser }) => {
-  // The audit's A-1 (M.5's audit, its report not kept): chosen while its frame's
+  // Found by 1.2.0's audit of the viewer: chosen while its frame's
   // chunk was on its way, the event's line, its mark and Frame came at once,
   // the mark laid on the frame still shown, so Frame framed a place 42.7 mm
   // from where the event happened.  Here the chunks after the first are held
@@ -838,7 +838,7 @@ test("9: an event chosen before its frame is in is marked, and framed, only once
         return Math.hypot(c.x - (v.x + fr.x + fr.w / 2), c.y - (v.y + fr.y + fr.h / 2));
       })()`);
     const off = await centre();
-    console.log(`A-1: event ${k} at frame ${s0.want}, framed after its frame came: its mark ${off.toFixed(2)} px off the free part's centre`);
+    console.log(`an event chosen early: event ${k} at frame ${s0.want}, framed after its frame came: its mark ${off.toFixed(2)} px off the free part's centre`);
     expect(off).toBeLessThan(2);
     await p.page.waitForTimeout(300);
     await p.frames();
@@ -851,7 +851,7 @@ test("9: an event chosen before its frame is in is marked, and framed, only once
 });
 
 test("10: a body at opacity 0 is not picked; the body behind it is", async ({ browser }) => {
-  // The audit's A-2: the relay seen along -Y, the Frame plate in front of the
+  // Found by the same audit: the relay seen along -Y, the Frame plate in front of the
   // lift; at opacity 0 the plate was not drawn and still took the pointer.
   const p = await Page.make(browser);
   try {
@@ -881,7 +881,7 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
     expect(at0.filter((b) => b === plate).length, "at opacity 0 the plate is picked nowhere").toBe(0);
     // where the plate was in front of another body, that body is picked now
     const behind = at0.filter((b, k) => at1[k] === plate && b !== null).length;
-    console.log(`A-2: the plate picked at ${on} of ${at1.length} points at opacity 1, 0 at opacity 0; ${behind} of them pick the body behind it`);
+    console.log(`the plate at opacity 0: the plate picked at ${on} of ${at1.length} points at opacity 1, 0 at opacity 0; ${behind} of them pick the body behind it`);
     expect(behind, "the bodies behind the plate picked through it").toBeGreaterThan(0);
     // a pointer over one of them: the hover names it, a click chooses it
     const k = at0.findIndex((b, j) => at1[j] === plate && b !== null);
@@ -895,7 +895,7 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
     const chosen = await p.ev<number | null>("window.__involve.marks().selected");
     expect(chosen, "a click there chooses the body behind").toBe(at0[k]);
     expect(chosen).not.toBe(plate);
-    // the ruler snaps to what is drawn too (the audit's check, C-1: with the
+    // the ruler snaps to what is drawn too (the audit's other case: with the
     // plate at 0 it measured the plate's unseen surface, "37.08 mm" between
     // two points in empty space): every point where the plate was in front
     // of nothing gives the ruler no surface of the plate
@@ -929,17 +929,17 @@ test("10: a body at opacity 0 is not picked; the body behind it is", async ({ br
   }
 });
 
-// ---- rung B.3: the pivot and the mouse's schemes ----------------------------------
+// ---- 1.5.0: the pivot and the mouse's schemes ----------------------------------
 
 type Pose = { position: number[]; target: number[] };
 type Pt = { x: number; y: number };
 
 /** settled()'s window and budget, in frames drawn rather than in wall time
- *  (rung E.3): OrbitControls' damping is applied a frame at a time (each
+ *  (1.6.0): OrbitControls' damping is applied a frame at a time (each
  *  frame keeps 1 - dampingFactor = 0.95 of the turn left), so the tail
- *  lasts a number of frames, not of seconds.  Until E.3 settled() polled
+ *  lasts a number of frames, not of seconds.  Until 1.6.0 settled() polled
  *  every 150 ms, 80 times: on a host with a load average of 22 to 30 the
- *  page drew 13 frames a second, not 60 (attempt 2's trace: 1 to 4 frames a
+ *  page drew 13 frames a second, not 60 (a trace of it: 1 to 4 frames a
  *  poll), and the turn after test 11's drag was still decaying (by 0.9 a
  *  poll, 3.6e-4 units at the 80th) when the 12 s ran out.  The window and
  *  the budget are the old ones counted at 60 frames a second:
@@ -1037,7 +1037,7 @@ async function viewPoints(p: Page, fraction = 1): Promise<{ x: number; y: number
 /** A point on a body, the one furthest from the pivot's place now (so a
  *  pivot fixed there is not the target), with a body under every point
  *  within 8 px of it (a surface, not an edge), and no cord within the
- *  pick's reach of it (rung W.7, attempt 2: the info card's hint naming
+ *  pick's reach of it (found in 1.13.0: the info card's hint naming
  *  the pins made the card wider, the free part narrower and the relay's
  *  home view a little further off, and the point this chose fell where a
  *  cord is drawn over the body; the app's pick (pick.ts, pickWinner)
@@ -1067,7 +1067,8 @@ async function emptyPoint(p: Page): Promise<Pt> {
 
 /** A point of the view where a cord is drawn in front of a body, and the
  *  pick (pick.ts, pickWinner, what the hover and a click read) takes the
- *  cord: its pick and the body's hit behind it (attempt 2's defect 1). */
+ *  cord: its pick and the body's hit behind it (in 1.5.0 the pivot went to
+ *  the body behind). */
 async function cordOverBody(p: Page): Promise<{ at: Pt; cord: any; body: any } | null> {
   return p.ev(`(async () => {
     const v = window.__involve.viewer;
@@ -1164,7 +1165,7 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
       expect(near(m.mark, m.client), "the ring on the pivot").toBeLessThan(1);
     }
     const end = await p.ev<any>("window.__involve.pivot()");
-    console.log(`B.3 pivot: turned ${c.turned.toFixed(1)} deg, the pivot ${near(end.client, at).toExponential(2)} px from where it was fixed`);
+    console.log(`the pivot by mouse: turned ${c.turned.toFixed(1)} deg, the pivot ${near(end.client, at).toExponential(2)} px from where it was fixed`);
     expect(near(end.client, at), "the pivot where it was, the turn done").toBeLessThan(1);
     // the ring goes once the view is still
     await p.page.waitForFunction("!window.__involve.pivot().shown", undefined, { timeout: 15_000 });
@@ -1177,13 +1178,13 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     expect(near((await p.ev<any>("window.__involve.pivot()")).client, at), "the keys' orbit about the pivot").toBeLessThan(1);
     // a double-click on a cord drawn in front of a body: the pivot on the
     // cord, at the depth its pick reads, not on the body behind it
-    // (attempt 2's defect 1: the tooltip read the cord, the pivot the plate)
+    // (the bug fixed in 1.5.0: the tooltip read the cord, the pivot the plate)
     const over = await cordOverBody(p);
     expect(over, "a cord drawn over a body in the relay's view").not.toBeNull();
     await p.page.mouse.dblclick(over!.at.x, over!.at.y);
     await p.frames();
     pv = await p.ev<any>("window.__involve.pivot()");
-    console.log(`B.3 cord pivot: at depth ${pv.depth.toFixed(6)}, the cord's ${over!.cord.depth.toFixed(6)} (radius ${over!.cord.radius.toFixed(4)}), the body behind at ${over!.body.depth.toFixed(6)}`);
+    console.log(`the pivot on a cord: at depth ${pv.depth.toFixed(6)}, the cord's ${over!.cord.depth.toFixed(6)} (radius ${over!.cord.radius.toFixed(4)}), the body behind at ${over!.body.depth.toFixed(6)}`);
     expect(pv.fixed, "on a cord: fixed on the model").toBe("model");
     expect(near(pv.client, over!.at), "the pivot where the double-click was").toBeLessThan(1);
     expect(Math.abs(pv.depth - over!.cord.depth) / over!.cord.depth, "at the cord's depth").toBeLessThan(1e-6);
@@ -1203,8 +1204,8 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     await settled(p);
     expect(near((await p.ev<any>("window.__involve.pivot()")).client, centre), "the centre held while the view turns").toBeLessThan(1);
     // a double-click on the model again, then Reset view: back at the
-    // model's centre, as a double-click on empty space puts it (the ruling
-    // on attempt 1: not let go)
+    // model's centre, as a double-click on empty space puts it (decided
+    // in 1.5.0: not let go)
     const at2 = await bodyPoint(p);
     await p.page.mouse.dblclick(at2.x, at2.y);
     await p.frames();
@@ -1229,7 +1230,7 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     expect(change(panned, turned).turned, "the view turned").toBeGreaterThan(10);
     expect(near((await p.ev<any>("window.__involve.pivot()")).client, c2), "the model's centre held through the turn after a pan").toBeLessThan(1);
     // a click, a drag, and a click back at the first place, within the
-    // double-click's time: two clicks, not a double one (attempt 1's note 7)
+    // double-click's time: two clicks, not a double one (a bug found in 1.5.0)
     const b3 = await bodyPoint(p);
     const t0 = Date.now();
     await p.page.mouse.click(b3.x, b3.y);
@@ -1238,7 +1239,7 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
     await p.page.mouse.up();
     await p.page.mouse.click(b3.x, b3.y);
     const dt = Date.now() - t0;
-    console.log(`B.3 note 7: click, drag, click in ${dt} ms`);
+    console.log(`a drag between two clicks: click, drag, click in ${dt} ms`);
     expect(dt, "the second click within the double-click's time").toBeLessThan(DOUBLE_MS);
     await p.frames();
     expect((await p.ev<any>("window.__involve.pivot()")).fixed, "a drag between makes two clicks").toBe("centre");
@@ -1248,7 +1249,7 @@ test("11: a double-click fixes the pivot on the surface; the view turns about it
   }
 });
 
-test("11b: settled() fails a view that never stops, counted in frames (rung E.3's guard on the frame budget)", async ({ browser }) => {
+test("11b: settled() fails a view that never stops, counted in frames (1.6.0's guard on the frame budget)", async ({ browser }) => {
   // settled() decides on frames drawn, not on wall time (SETTLE_WINDOW): a
   // camera that creeps 1e-6 units a frame, a move of 9e-6 over the window,
   // ninety times the 1e-7 it settles under, must use up the budget and be
@@ -1320,8 +1321,8 @@ test("12: each mouse scheme does what keys.ts's table says: Involve's (1.4.1's) 
     zooms(await did(() => drag(p, from, 0, -50, "middle", true)));
     // with a pivot fixed off the line of sight, the middle-drag zooms
     // straight ahead: the target stays, the direction stays, and the
-    // pivot moves on the screen (attempt 1's defect 3: the words said it
-    // zoomed toward the orbit's centre)
+    // pivot moves on the screen (in 1.5.0 the words said it zoomed toward
+    // the orbit's centre)
     {
       const pa = await bodyPoint(p);
       await p.page.mouse.dblclick(pa.x, pa.y);
@@ -1332,7 +1333,7 @@ test("12: each mouse scheme does what keys.ts's table says: Involve's (1.4.1's) 
       zooms(c);
       expect(c.target, "the middle-drag leaves the target where it is").toBeLessThan(1e-6);
       const moved = near((await p.ev<any>("window.__involve.pivot()")).client, c0);
-      console.log(`B.3 middle-drag with a pivot: distance x${c.distance.toFixed(3)}, the pivot ${moved.toFixed(1)} px off its place`);
+      console.log(`the middle-drag with a pivot: distance x${c.distance.toFixed(3)}, the pivot ${moved.toFixed(1)} px off its place`);
       expect(moved, "not toward the pivot: it moves on the screen").toBeGreaterThan(2);
       await showView(p.page, "controls");
       await p.page.click("#home");
@@ -1462,7 +1463,7 @@ for (const theme of ["dark", "light"] as const) {
         await p.frames();
         expect((await p.ev<any>("window.__involve.pivot()")).fixed, `${scheme}: a double tap on empty space`).toBe("centre");
         // fixed on the model again, then Reset view by a tap: the model's
-        // centre (the ruling on attempt 1)
+        // centre (decided in 1.5.0)
         await p.page.touchscreen.tap(at.x, at.y);
         await p.page.waitForTimeout(120);
         await p.page.touchscreen.tap(at.x, at.y);
@@ -1487,8 +1488,8 @@ test("14: a loaded run's pivot is the model's centre: after a pan the view turns
   try {
     await p.open(RELAY, 0);
     await closePanels(p);
-    // the ruling on attempt 2 (restated on attempt 3): a loaded run's
-    // pivot is the model's centre, the state Reset view gives
+    // decided in 1.5.0: a loaded run's pivot is the model's centre, the
+    // state Reset view gives
     let pv = await p.ev<any>("window.__involve.pivot()");
     expect(pv.fixed, "at load: the model's centre").toBe("centre");
     for (const v of pv.display) expect(Math.abs(v)).toBeLessThan(1e-12);
@@ -1510,7 +1511,7 @@ test("14: a loaded run's pivot is the model's centre: after a pan the view turns
     expect(c.distance).toBeCloseTo(1, 6);
     expect(c.target, "the target carried round the centre").toBeGreaterThan(0.5);
     const c2 = (await p.ev<any>("window.__involve.pivot()")).client as Pt;
-    console.log(`B.3 load, pan, orbit: turned ${c.turned.toFixed(1)} deg, the target carried ${c.target.toFixed(3)}, the centre ${near(c2, c1).toExponential(2)} px from where the pan left it`);
+    console.log(`load, pan, orbit: turned ${c.turned.toFixed(1)} deg, the target carried ${c.target.toFixed(3)}, the centre ${near(c2, c1).toExponential(2)} px from where the pan left it`);
     expect(near(c2, c1), "the model's centre held through the orbit after a pan").toBeLessThan(1);
     // a pivot fixed on the model, then a new run: the model's centre again
     const at = await bodyPoint(p);

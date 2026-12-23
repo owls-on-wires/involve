@@ -1,4 +1,4 @@
-// The closing walk-through, round 4 (rung N.7, 1.1.0): a stranger with
+// The closing walk-through, round 4 (1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer a fourth time and reported three things to
 // fix, each held here on the shipped examples (support.ts `shippedScene`, run by the
@@ -127,7 +127,7 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       await p.page.mouse.move(m.at.x, m.at.y);
       await p.page.waitForTimeout(150);
       const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
-      console.log(`item 1: ${name} at (${m.at.x.toFixed(0)}, ${m.at.y.toFixed(0)}): tooltip "${tip.text}"`);
+      console.log(`test 1: ${name} at (${m.at.x.toFixed(0)}, ${m.at.y.toFixed(0)}): tooltip "${tip.text}"`);
       expect(tip.hidden).toBe(false);
       expect(tip.text.startsWith(name), `hovering ${name}'s middle names it`).toBe(true);
       await p.shot(`item1_hover_${name}`);
@@ -140,7 +140,7 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       await p.ev("window.__involve.select(null)");
     }
     // the rope above the markers, where nothing hides it: still the rope;
-    // a click there chose nothing until rung F.8, and since chooses the
+    // a click there chose nothing until 1.7.0, and since chooses the
     // rope itself (selection.ts: cables selectable as bodies are)
     const mid = await p.ev<{ x: number; y: number }>(`(() => {
       const I = window.__involve;
@@ -159,8 +159,8 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       const near = await p.ev<any>(`window.__involve.hover(${at.x}, ${at.y + 0.5})`);
       if (!near) continue; // the point is not on a cord at this view: nothing to hold
       const tip = await p.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
-      console.log(`item 1: the rope at (${at.x.toFixed(0)}, ${at.y.toFixed(0)}): "${tip.text}"`);
-      // rung L.1: the rope's middle point lies on its wrap round the Post,
+      console.log(`test 1: the rope at (${at.x.toFixed(0)}, ${at.y.toFixed(0)}): "${tip.text}"`);
+      // 1.8.0: the rope's middle point lies on its wrap round the Post,
       // where the Post's surface can be in front of it by more than the
       // rope's drawn radius; there the Post is what is seen, and named
       // (1.7.1 named the rope through it: the test's "where nothing hides
@@ -174,22 +174,22 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
       await p.page.mouse.click(at.x, at.y + 0.5);
       await p.page.waitForTimeout(150);
       const shown = (await p.ev<any>("window.__involve.readout()")).shown as string | null;
-      expect(shown, "a click on a cord chooses the cord (rung F.8)").toContain("(cable)");
+      expect(shown, "a click on a cord chooses the cord (since 1.7.0)").toContain("(cable)");
       expect((await p.ev<any>("window.__involve.selection()")).key).toMatch(/^cable:/);
       await p.ev("window.__involve.select(null)");
     }
     expect(p.errors).toEqual([]);
 
-    // rung L.1: what is seen is what is picked.  Round 4 held here that
+    // 1.8.0: what is seen is what is picked.  Round 4 held here that
     // wherever a cord's point was drawn over a part the hover named the
     // cord (the tackle's falls round meshed blocks), however deep behind
-    // the part the cord lay; under L.1 the cord is named where it is drawn
+    // the part the cord lay; under 1.8.0 the cord is named where it is drawn
     // in front of or on the part's surface (within its drawn radius), and
-    // the part where the cord lies behind it by more (the owner's ruling
-    // 2).  Each fixture's cord points in view are classed by both rules
-    // and the points that moved (1.7.1 the cord, L.1 the part) counted
-    // for the record; the pick (pickAt, the hover's and a click's) agrees
-    // with L.1's class at every point, and the tooltip at a sample of them
+    // the part where the cord lies behind it by more (decided in 1.8.0).
+    // Each fixture's cord points in view are classed by both rules
+    // and the points that moved (1.7.1 the cord, 1.8.0 the part) counted
+    // and logged; the pick (pickAt, the hover's and a click's) agrees
+    // with 1.8.0's class at every point, and the tooltip at a sample of them
     const bodiesOf = async (): Promise<string[]> => p.ev("[...document.querySelectorAll('#bodyList .component-name')].map((e) => e.firstChild.textContent.trim())");
     for (const [fixture, frame] of [["capstan", 0], ["faults", 0], ["tackle", 100]] as const) {
       await p.open(fixture, frame);
@@ -221,14 +221,14 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
             const now = drumOff || behind ? "body" : "cord";
             if (behind) out.behind++;
             if (was === "cord" && now === "body") out.moved++;
-            if ((now === "cord") !== got.cord || (now === "body" && got.body !== body.body)) out.disagree.push("(" + a.x.toFixed(0) + ", " + a.y.toFixed(0) + ") " + now + " by L.1, pickAt " + JSON.stringify(got));
+            if ((now === "cord") !== got.cord || (now === "body" && got.body !== body.body)) out.disagree.push("(" + a.x.toFixed(0) + ", " + a.y.toFixed(0) + ") " + now + " by the 1.8.0 rule, pickAt " + JSON.stringify(got));
             out.pts.push({ x: a.x, y: a.y, cable: cord.cable, body: now === "body" ? body.body : null });
           }
         });
         return out;
       })()`);
-      console.log(`item 1 (L.1): ${fixture}, ${r.total} cord points in view, ${r.over} drawn over a part, ${r.behind} behind it by more than the cord's radius; moved by L.1 (1.7.1 the cord, L.1 the part): ${r.moved}`);
-      expect(r.disagree, `${fixture}: the pick follows L.1's rule`).toEqual([]);
+      console.log(`test 1, what is seen is picked: ${fixture}, ${r.total} cord points in view, ${r.over} drawn over a part, ${r.behind} behind it by more than the cord's radius; moved by 1.8.0 (1.7.1 the cord, 1.8.0 the part): ${r.moved}`);
+      expect(r.disagree, `${fixture}: the pick follows 1.8.0's rule`).toEqual([]);
       if (fixture === "tackle") expect(r.over, "some of the tackle's cords are drawn over its parts").toBeGreaterThan(0);
       // the tooltip at up to 24 of the points over a part, the parts' and
       // the cords' alike
@@ -243,7 +243,7 @@ test("1: the middle of a marker is its body's, to hover and to click; a cord in 
         const want = q.body === null ? cables[q.cable]! : bodies[q.body]!;
         if (!tip.text.startsWith(want)) lost.push(`(${q.x.toFixed(0)}, ${q.y.toFixed(0)}) want "${want}", "${tip.text.slice(0, 40)}"`);
       }
-      expect(lost, `${fixture}: the tooltip names what L.1 picks`).toEqual([]);
+      expect(lost, `${fixture}: the tooltip names what 1.8.0's rule picks`).toEqual([]);
     }
     await p.shot("item1_tackle");
     expect(p.errors).toEqual([]);
@@ -277,7 +277,7 @@ test("2: the events list takes the View panel's free height; every event of the 
     await showView(p.page, "controls");
     await p.page.waitForTimeout(300);
     const e = await p.ev<any>(EVENTS_JS);
-    console.log(`item 2, 1400 x 860: ${e.rows.length} rows, list ${e.height} px of ${e.scroll} (cap ${e.max}), panel ${e.panelClient} of ${e.panelScroll}`);
+    console.log(`test 2, 1400 x 860: ${e.rows.length} rows, list ${e.height} px of ${e.scroll} (cap ${e.max}), panel ${e.panelClient} of ${e.panelScroll}`);
     expect(e.rows.length).toBe(6);
     expect(e.scroll, "the list does not scroll: every row in it").toBeLessThanOrEqual(e.height);
     for (const r of e.rows) expect(r.bottom, `"${r.text}" shown whole`).toBeLessThanOrEqual(e.bottom + 0.5);
@@ -292,7 +292,7 @@ test("2: the events list takes the View panel's free height; every event of the 
     await p.page.selectOption("#clipMode", "contains");
     await p.page.waitForTimeout(400);
     const s = await p.ev<any>(EVENTS_JS);
-    console.log(`item 2, 1400 x 560, section open: list ${s.height} px of ${s.scroll} (cap ${s.max}), panel ${s.panelClient} of ${s.panelScroll}`);
+    console.log(`test 2, 1400 x 560, section open: list ${s.height} px of ${s.scroll} (cap ${s.max}), panel ${s.panelClient} of ${s.panelScroll}`);
     expect(s.max).toBe(160);
     expect(s.panelScroll).toBeGreaterThan(s.panelClient);
     await p.page.evaluate("document.querySelector('#controls').scrollTop = 1e6");
@@ -312,7 +312,7 @@ test("2: the events list takes the View panel's free height; every event of the 
     await p.page.click("#controlsToggle");
     await p.page.waitForTimeout(500);
     const n = await p.ev<any>(EVENTS_JS);
-    console.log(`item 2, 360 x 740: list ${n.height} px of ${n.scroll} (cap ${n.max}), panel ${n.panelClient} of ${n.panelScroll}`);
+    console.log(`test 2, 360 x 740: list ${n.height} px of ${n.scroll} (cap ${n.max}), panel ${n.panelClient} of ${n.panelScroll}`);
     expect(n.max).toBeGreaterThanOrEqual(160);
     expect(n.panelScroll - n.panelClient, "the panel scrolls no more than it must").toBeLessThanOrEqual(Math.max(0, n.scroll - n.height) + n.panelScroll);
     await p.page.evaluate("document.querySelector('#controls').scrollTop = 1e6");
@@ -333,7 +333,7 @@ test("3: an infinite depth is worded, in the list, the mark's title and the line
     );
     const through = rows.find((r) => r.text.includes("route_through_body"));
     expect(through, "the faults run has its cord through the wall").toBeTruthy();
-    console.log(`item 3: "${through!.text}"`);
+    console.log(`test 3: "${through!.text}"`);
     expect(through!.text).toContain("depth over 4 cord radii (deep inside the part)");
     expect(through!.title).toContain("depth over 4 cord radii (deep inside the part)");
     for (const r of rows) expect(r.text, "no 'inf' left in a row").not.toMatch(/\binf\b/);
@@ -390,11 +390,11 @@ test("1b: the walk-through's own steps: the capstan served alone, M1's middle cl
       const g = I.glyphs().find((g) => g.role === "marker" && names[g.body] === "M1");
       return I.toClient(...g.world);
     })()`);
-    // the walk-through's point was (689, 557), M1's middle in N.7's
-    // layout; M.1's shell (the side column, the player beside it) frames
+    // the walk-through's point was (689, 557), M1's middle in 1.1.0's
+    // layout; 1.2.0's shell (the side column, the player beside it) frames
     // the model elsewhere, so the point is M1's middle as drawn now, held
     // to be in the open (on the canvas, no panel over it)
-    console.log(`item 1b: M1's middle at (${m1.x.toFixed(1)}, ${m1.y.toFixed(1)}); the walk-through clicked (689, 557) in N.7's layout`);
+    console.log(`test 1b: M1's middle at (${m1.x.toFixed(1)}, ${m1.y.toFixed(1)}); the walk-through clicked (689, 557) in 1.1.0's layout`);
     expect(await p.ev<string>(`document.elementFromPoint(${m1.x}, ${m1.y})?.tagName ?? ""`), "M1's middle is on the 3-D view").toBe("CANVAS");
     await p.page.mouse.move(m1.x, m1.y);
     await p.page.waitForTimeout(150);
@@ -402,7 +402,7 @@ test("1b: the walk-through's own steps: the capstan served alone, M1's middle cl
     await p.page.mouse.click(m1.x, m1.y);
     await p.page.waitForTimeout(200);
     const shown = (await p.ev<any>("window.__involve.readout()")).shown as string | null;
-    console.log(`item 1b: read-out "${shown}"`);
+    console.log(`test 1b: read-out "${shown}"`);
     expect(shown).toContain("M1");
     await p.shot("item1b_capstan_alone_M1");
     expect(p.errors).toEqual([]);
@@ -443,7 +443,7 @@ interface Marker {
   cord: { depth: number; radius: number; ends: number[] } | null;
 }
 
-/** The case the verifier met, held to be the case: the marker's middle in
+/** The case round 4's first form missed, held to be the case: the marker's middle in
  *  the open (the canvas there, not a panel), a cord's end within reach of
  *  it, buried behind the marker's front by more than the cord's radius but
  *  by less than round 4's first reach (which gave the pointer to the cord). */
@@ -462,11 +462,11 @@ function isCase(m: Marker): boolean {
 }
 
 test("1c: a marker drawn small is still its body's: a phone's tap, a smaller window's click", async ({ browser }) => {
-  // The verifier's cases for round 4's first form, which let the body win
+  // The cases round 4's first form failed, which let the body win
   // only where its marker was drawn more than about 8 px in radius: the
   // capstan served alone on a phone (360 x 740, touch; markers 8 px) and
-  // the capstan from a served folder in a smaller window (the verifier's
-  // 1000 x 700 puts the weights under the info panel, so 1200 x 700, where
+  // the capstan from a served folder in a smaller window (1000 x 700,
+  // where it was first met, puts the weights under the info panel, so 1200 x 700, where
   // the first form failed too).  theCase() holds that each is the case.
   const alone = await startServer([path.join(tmp, "capstan", "capstan.isim")]);
   const phone = await Page.make(browser, { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -477,13 +477,13 @@ test("1c: a marker drawn small is still its body's: a phone's tap, a smaller win
     const onPhone: Marker[] = await phone.ev(MARKERS_JS);
     expect(onPhone.length, "the capstan's two weights are markers").toBe(2);
     for (const m of onPhone) {
-      console.log(`item 1c: phone, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
+      console.log(`test 1c: phone, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
       theCase(m);
       await phone.page.touchscreen.tap(m.at.x, m.at.y);
       await phone.page.waitForTimeout(400);
       const tip = await phone.ev<{ hidden: boolean; text: string }>("window.__involve.tooltip()");
       const shown = (await phone.ev<any>("window.__involve.readout()")).shown as string | null;
-      console.log(`item 1c: phone, tap on ${m.name}: tooltip "${tip.text}", read-out ${JSON.stringify(shown)}`);
+      console.log(`test 1c: phone, tap on ${m.name}: tooltip "${tip.text}", read-out ${JSON.stringify(shown)}`);
       expect(tip.text.startsWith("rope"), `a tap on ${m.name}'s middle does not name the rope`).toBe(false);
       expect(shown, `a tap on ${m.name}'s middle reads it`).not.toBeNull();
       expect(shown).toContain(m.name);
@@ -492,12 +492,12 @@ test("1c: a marker drawn small is still its body's: a phone's tap, a smaller win
     expect(phone.errors).toEqual([]);
 
     // the folder's home view at 1200 x 700 drew the weights in the open,
-    // under 8 px in radius, in N.7's layout.  (At 1000 x 700, 1024 x 768
-    // and 1100 x 700 it put them under the info panel: a layout note left
-    // for the owner in the record, not this item.)  M.1's shell frames the
+    // under 8 px in radius, in 1.1.0's layout.  (At 1000 x 700, 1024 x 768
+    // and 1100 x 700 it put them under the info panel: a layout matter
+    // apart from this test.)  1.2.0's shell frames the
     // model in another place, so the smaller window is the first of a few
     // desktop sizes where the case holds (theCase, unchanged, asserts it;
-    // 1200 x 580 at M.1, the player's 62 px now off the canvas)
+    // 1200 x 580 at 1.2.0, the player's 62 px now off the canvas)
     let inWindow: Marker[] = [];
     let size = "";
     for (const [w, h] of [[1200, 700], [1200, 580], [1100, 700], [1280, 720], [1000, 700], [1200, 640], [1100, 600], [1024, 600], [1280, 560], [960, 540]] as const) {
@@ -506,11 +506,11 @@ test("1c: a marker drawn small is still its body's: a phone's tap, a smaller win
       inWindow = await small.ev(MARKERS_JS);
       size = `${w} x ${h}`;
       if (inWindow.length === 2 && inWindow.every(isCase)) break;
-      console.log(`item 1c: ${size}: not the case here`);
+      console.log(`test 1c: ${size}: not the case here`);
     }
     expect(inWindow.length).toBe(2);
     for (const m of inWindow) {
-      console.log(`item 1c: ${size}, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
+      console.log(`test 1c: ${size}, ${m.name} at (${m.at.x.toFixed(1)}, ${m.at.y.toFixed(1)}): ${JSON.stringify(m)}`);
       theCase(m);
       await small.page.mouse.move(m.at.x, m.at.y);
       await small.page.waitForTimeout(150);

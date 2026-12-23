@@ -1,20 +1,20 @@
-// The workbench shell (rung M.1, 1.2.0; the work list's items 1 and 1a):
-// the owner's rule that nothing but the user's own view controls moves the
-// 3-D view, and that no text is written down the screen.
+// The workbench shell (1.2.0): the rule that nothing but the user's own
+// view controls moves the 3-D view, and that no text is written down the
+// screen.
 //
-// 1. The no-shift test (item 1's): at 1400 x 860, 1000 x 700 and 360 x 740,
+// 1. The no-shift test: at 1400 x 860, 1000 x 700 and 360 x 740,
 //    in both themes, every view of the activity bar opened, switched and
 //    closed, every section of every view folded and unfolded, the column's
 //    sash dragged, the plot strip shown and gone, an event chosen (its
 //    line), a body chosen (the read-out) and let go, the status line and the
 //    tooltip shown, the export section shown, a picture made, the loop and
-//    the pin (rung M.3) set and let go, a body's popup (rung L.3) brought
+//    the pin (1.2.0) set and let go, a body's popup (1.8.0) brought
 //    up from the hook and by a click in the view, its slider moved and
-//    closed by Escape, a cable's popup (rung L.4) brought up as from its
+//    closed by Escape, a cable's popup (1.8.0) brought up as from its
 //    row, its box unticked and ticked and closed by Escape, the cables'
 //    colouring switched to
-//    the scene's and back (rung F.9), the mouse's scheme switched in
-//    Settings and back (rung B.3; the whole test run with each scheme
+//    the scene's and back (1.7.0), the mouse's scheme switched in
+//    Settings and back (1.5.0; the whole test run with each scheme
 //    chosen): after each, the canvas's size, the camera's pose and
 //    projection to the float, and the picture itself to the pixel, are as
 //    they were.  The picture is the canvas's own pixels, under every panel:
@@ -31,33 +31,33 @@
 // 4. The activity bar first in the Tab order, its icons operated by Enter
 //    and Space, the arrows between them; then the column, the 3-D view,
 //    the player.
-// 5. The mesh detail changed with the View column open (M.1's
-//    verification: a reload of the meshes framed the model again into the
+// 5. The mesh detail changed with the View column open (found in
+//    1.2.0: a reload of the meshes framed the model again into the
 //    free part beside the column): by the View's menu, by the Settings'
 //    default and by Settings' reset-all, canvas and camera held to the
 //    float.  On the reference sample r4, whose meshes offer three levels
 //    (the fixtures here offer one); the picture differs by design, the
 //    meshes being new.  And a level picked while the opening's meshes
-//    load (the second verification): the run framed on its meshes as a
+//    load (found the same way): the run framed on its meshes as a
 //    clean open at that level frames it.
 // 6. The camera moved by the user's drag, then a level picked whose
-//    meshes come after the run's last frame chunk (the third
-//    verification: the reload's end paid the stroke's framing under the
+//    meshes come after the run's last frame chunk (found the
+//    same way: the reload's end paid the stroke's framing under the
 //    user's camera): by the View's menu, by the Settings' default and on
 //    a run opened again, the root's scale, the centre and the camera held
 //    to the float on r4 and mk2_cycle (framing.ts holds the rule).
-// 7. The Components panel's Springs section (rung F.5, 1.7.0), on the
+// 7. The Components panel's Springs section (1.7.0), on the
 //    spring fixture in a root of its own: folded, a row pointed at, a
-//    spring hidden and shown, chosen from its row and let go (rung F.8),
+//    spring hidden and shown, chosen from its row and let go,
 //    the panel closed, at each size in both themes, canvas and camera held
 //    (and the picture, nothing marked).  Item 1's pass folds the faults
-//    run's Springs section ("none") too, and (rung F.8) chooses the last
+//    run's Springs section ("none") too, and chooses the last
 //    cable and the first body with Components open: at item 1's sizes the
 //    faults run's column holds all its rows (it shows 795 of 795 px at
-//    1400 x 860, 553 of 553 at 360 x 740: attempt 1's log), so nothing
+//    1400 x 860, 553 of 553 at 360 x 740, as logged), so nothing
 //    scrolls there; the scrolling is item 8's.
-// 8. The column scrolling (rung F.8, attempt 2's verifier: item 1's scroll
-//    checks sat behind a condition no size of its met): the faults run at
+// 8. The column scrolling (1.7.0: item 1's scroll checks had sat
+//    behind a condition none of its sizes met): the faults run at
 //    sizes short enough that its Components column scrolls (required, not
 //    assumed), in both themes, the column scrolled to its top and the last
 //    cable chosen, scrolled to its end and the first body chosen, scrolled
@@ -65,8 +65,8 @@
 //    to each row (the row in sight, clear of the "more below" cue), the
 //    page does not, and the canvas and the camera are held; let go, the
 //    picture as it was.
-// 9. A twisted run (rung J.7, 1.9.0; ground rule 11, each new surface added
-//    to M.1's test): the ladder's stroke (tests/cases/twist_stroke/
+// 9. A twisted run (1.9.0; each new surface added to
+//    1.2.0's test): the ladder's stroke (tests/cases/twist_stroke/
 //    scene.json) at 1400 x 860, 1000 x 700 and 360 x 740, both themes: the
 //    tubes loaded, Components opened, Cables folded and unfolded, the
 //    sleeve's row unticked (its tube gone) and ticked, its cord chosen from
@@ -76,7 +76,7 @@
 //    shown) and every panel closed: the canvas and the camera held to the
 //    float, and the picture to the pixel wherever nothing is marked and the
 //    frame is the one the test opened.
-// 10. A sleeve over runners (rung K.8, 1.10.0; ground rule 11): the
+// 10. A sleeve over runners (1.10.0): the
 //    ladder's bunch (tests/cases/sleeve_bunch/scene.json, its three
 //    sleeves drawn from the solve) at the three sizes, both themes: its
 //    tubes and collars loaded, Components opened, the rough sleeve's row
@@ -84,7 +84,7 @@
 //    and let go, a runner hovered (its tooltip), its place, friction and
 //    normal force plotted and the plot let go, a twist_slack on one of its
 //    segments chosen, and every panel closed: held as item 9 holds a run.
-// 11. A coupling (rung U.7, 1.12.0; ground rule 11): the ladder's backlash
+// 11. A coupling (1.12.0): the ladder's backlash
 //    pair (tests/cases/coupling_backlash/scene.json) at the three sizes,
 //    both themes: its pitch circles loaded, Components opened, the
 //    Couplings section folded and unfolded, its row pointed at, unticked
@@ -93,7 +93,7 @@
 //    plot let go, its coupling_band chosen (its dot where the teeth mesh)
 //    and every panel closed: held as item 9 holds a run.  Item 1's pass
 //    folds the faults run's Couplings section ("none") with every other.
-// 12. A pin (rung W.7, 1.13.0; ground rule 11): the ladder's parallelogram
+// 12. A pin (1.13.0): the ladder's parallelogram
 //    driven through its flat pose (support.ts parallelogramThrough, its
 //    loop_singular) at the three sizes, both themes: its pin loaded,
 //    Components opened, the Pins section folded and unfolded, its row
@@ -103,7 +103,7 @@
 //    dot at the pin) and every panel closed: held as item 9 holds a run.
 //    Item 1's pass folds the faults run's Pins section ("none") with every
 //    other.
-// 13. A screw and a joint spring (rung X.7, 1.14.0; ground rule 11): the
+// 13. A screw and a joint spring (1.14.0): the
 //    ladder's lead screw (tests/cases/screw_lift/scene.json) and its
 //    torsion lid laid at its rest with a travel it passes (its
 //    spring_travel) at the three sizes, both themes: the pitch line and the
@@ -115,7 +115,7 @@
 //    ticked, chosen from its row and let go, its coil hovered, its moment
 //    and q plotted and the plot let go, its spring_travel chosen (its dot
 //    at the coil) and every panel closed: held as item 9 holds a run.
-// 14. A contact (rung Y.8, 1.15.0; ground rule 11): the ladder's latch
+// 14. A contact (1.15.0): the ladder's latch
 //    (tests/cases/contact_latch/scene.json, its bar's nose held on the
 //    hook's tooth from its first frame) at the three sizes, both themes:
 //    its mark loaded, Components opened, the Contacts section folded and
@@ -125,7 +125,7 @@
 //    (its dot at the contact's point) and every panel closed: held as item
 //    9 holds a run.
 
-// 15. A law (rung Z.7, 1.16.0; ground rule 11): the ladder's ratchet
+// 15. A law (1.16.0): the ladder's ratchet
 //    (tests/cases/ratchet_clicks/scene.json, its pawl riding the wheel's
 //    sawtooth and clicking over each tooth) at the three sizes, both
 //    themes: its profile and follower's point loaded, Components opened,
@@ -134,7 +134,7 @@
 //    follower's point hovered (its tooltip), its force, gap and friction
 //    plotted and the plot let go, its law_close chosen (its dot at the
 //    follower's point) and every panel closed: held as item 9 holds a run.
-// 16. A run's joints' reactions (rung AA.7, 1.17.0; ground rule 11): the
+// 16. A run's joints' reactions (1.17.0): the
 //    ladder's two-link chain (tests/cases/chain_reactions/scene.json,
 //    its links hung from two cords) at the three sizes, both themes: its
 //    reactions' series read (every body named), Components opened and
@@ -143,7 +143,7 @@
 //    the View opened with its Export section (the read-out table, every
 //    body's reaction among its columns) and every panel closed: held as
 //    item 9 holds a run.
-// 17. A belt (rung AB.7, 1.18.0; ground rule 11): the ladder's belt_slip
+// 17. A belt (1.18.0): the ladder's belt_slip
 //    (tests/cases/belt_slip/scene.json, two closed cords over two
 //    pulleys each, one slipping) at the three sizes, both themes: its
 //    belts laid closed (each rope's first and last points one), Components
@@ -153,15 +153,15 @@
 //    by its two nodes), its tension plotted and the plot let go, its
 //    route_slip chosen (its dot at the pulley) and every panel closed:
 //    held as item 9 holds a run.
-// 18. A joint of more than one coordinate (rung AC.9, 1.19.0; ground rule
-//    11): the ladder's gimbal (tests/cases/gimbal/scene.json, a
+// 18. A joint of more than one coordinate (1.19.0): the
+//    ladder's gimbal (tests/cases/gimbal/scene.json, a
 //    universal driven on its two angles) at the three sizes, both themes:
 //    its cross drawn, Components opened, its body's row pointed at,
 //    unticked (its cross gone) and ticked, chosen from its row and let go,
 //    its cross hovered (its tooltip listing both coordinates, their rates
 //    and drives), each coordinate, its rate and its drive plotted and the
 //    plot let go, and every panel closed: held as item 9 holds a run.
-// 19. A force law (rung AD.7, 1.20.0; ground rule 11): the ladder's
+// 19. A force law (1.20.0): the ladder's
 //    bumper_settle (tests/cases/bumper_settle/scene.json, a part
 //    dropped onto a bumper, resting on it) at the three sizes, both themes:
 //    its pad drawn, Components opened, its Force laws section folded and
@@ -169,7 +169,7 @@
 //    chosen from its row and let go, its glyph hovered (its tooltip), its
 //    force and length plotted and the plot let go, its bumper_strike chosen
 //    (its dot), and every panel closed: held as item 15 holds a law.
-// 20. A stop (rung AH.1, 1.23.0; ground rule 11): the ladder's
+// 20. A stop (1.23.0): the ladder's
 //    magnet_latch (tests/cases/magnet_latch/scene.json, a door held on
 //    its frame's seat by a magnet and a stop) at the three sizes, both
 //    themes: its blocks drawn, Components opened, its Stops section folded
@@ -177,8 +177,8 @@
 //    ticked, chosen from its row and let go, a block hovered (its tooltip,
 //    closed with its stop_force), its force plotted and the plot let go,
 //    and every panel closed: held as item 19 holds a force law.
-// 21. The turning parts (rung AH.5, 1.23.0; ground rule 11): the fixture
-//    fixtures/turning.json (every display field of item 3: gears with
+// 21. The turning parts (1.23.0): the fixture
+//    fixtures/turning.json (every display field: gears with
 //    teeth and a face width, a sheave's width, a drum's barrel, a thread's
 //    diameter, a pin's and a slot's) at the three sizes, both themes, from
 //    its home view: each drawn, Components opened, its Couplings and Pins
@@ -188,14 +188,14 @@
 //    the gears, the slot and the thread each hovered (its tooltip naming
 //    its fields), the gears' torque plotted and the plot let go, and every
 //    panel closed: held as item 20 holds a stop.
-// 22. The run's own home view whatever order its events come in (rung
-//    AH.5, AH.2's note 3): docs/examples/13-sheath-core at 1400 x 900
+// 22. The run's own home view whatever order its events come in (found
+//    in 1.23.0): docs/examples/13-sheath-core at 1400 x 900
 //    opened as it comes and with the events' line shown from the page's
 //    first moment (as if its events came before its meshes and stroke):
 //    the free area the framing used, the camera and the canvas's pixels
 //    the same.  Before, the line's 27 px were fitted under or not by the
 //    race, and the example opened at one of two framings 13 px apart.
-// 23. The showing fixture (rung AH.6, 1.23.0; ground rule 11):
+// 23. The showing fixture (1.23.0):
 //    fixtures/showing.json's fields on docs/examples' 17-latch (its stop's
 //    depth and colour, its contact's colour), 20-belt (its belt's width, a
 //    band) and 22-lid (its force laws' sizes and colours) at the three
@@ -205,7 +205,7 @@
 //    row and let go, each hovered where it is drawn (its tooltip naming its
 //    fields or its colour), one of its quantities plotted and let go, and
 //    every panel closed: held as item 21 holds the turning parts.
-// 24. The Components panel's choices (rung AH.7, 1.23.0; ground rule 11):
+// 24. The Components panel's choices (1.23.0):
 //    the showing fixture's 17-latch at the three sizes, both themes, from
 //    its home view at its contact's largest force: Components opened, a
 //    colour chosen for the session on the stop's row and on a body's row
@@ -215,8 +215,8 @@
 //    at the rule's depth: canvas and camera held) and back (the picture as
 //    it was), and every panel closed: held as item 23 holds the showing
 //    fixture.
-// 25. The bodies drawn as their shapes (rung AH.9, 1.23.0; ground rule
-//    11): the shapes fixture (fixtures/shapes.json: a beam, a sheave, a car
+// 25. The bodies drawn as their shapes (1.23.0): the
+//    shapes fixture (fixtures/shapes.json: a beam, a sheave, a car
 //    and a counterweight, each a box or a cylinder, no mesh file) at the
 //    three sizes, both themes, from its home view half the run in: each
 //    drawn as its shape, Components opened, each body's row pointed at,
@@ -224,8 +224,8 @@
 //    each shape hovered at its middle (its tooltip naming its shape), the
 //    car's travel plotted and the plot let go, and every panel closed:
 //    held as item 21 holds the turning parts.
-// 26. The View's Symbols section (rung AN.8, 2.0.0's item 4; ground rule
-//    11, each new panel added to M.1's test): docs/examples' 17-latch as
+// 26. The View's Symbols section (2.0.0, what the viewer draws by
+//    default; each new panel added to 1.2.0's test): docs/examples' 17-latch as
 //    it is (its stop between two meshed bodies, no `draw` given) at the
 //    three sizes, both themes, from its home view a third of the run in:
 //    its stop listed and its blocks not drawn (the default on a part),
@@ -237,8 +237,8 @@
 //    then the ladder's magnet_latch (a box frame and a box door) as it is:
 //    its stop's blocks drawn by the default on bodies without a mesh, the
 //    picture taken as the legibility record.
-// 27. The sizes from the scene (rung AN.10, 2.0.0's item 4; ground rule 11,
-//    each new drawing added to M.1's test): fixtures/sizes.json, a scene
+// 27. The sizes from the scene (2.0.0, what the scene may say; each
+//    new drawing added to 1.2.0's test): fixtures/sizes.json, a scene
 //    alone of every size (a coupling of each kind at its place, a slot, a
 //    law, a damper and a contact, each given its size) at 1400 x 860 and
 //    360 x 740, both themes, from its home view: a coupling chosen (its
@@ -248,9 +248,8 @@
 //    (every coupling gone: the picture changes, by design, the canvas and
 //    the camera held), to "all drawn" and back to "as the scene says", the
 //    View closed (the picture as it was).
-// 28. The loads drawn and a modelled drum's barrel (rung AN.11, 2.0.0's
-//    item 4; ground rule 11, each new drawing and panel added to M.1's
-//    test): fixtures/loads.json, a scene alone (a weight on a meshed drum
+// 28. The loads drawn and a modelled drum's barrel (2.0.0; each new
+//    drawing and panel added to 1.2.0's test): fixtures/loads.json, a scene alone (a weight on a meshed drum
 //    whose node says `draw: true`, a load on each) at 1400 x 860 and
 //    360 x 740, both themes, from its home view: both arrows drawn, each
 //    its force's share of the largest load times the scale, the drum's
@@ -437,7 +436,7 @@ async function verticalText(p: Page): Promise<string[]> {
   })()`);
 }
 
-// Rung B.3: with each of the mouse's schemes (Settings, keys.ts's table),
+// 1.5.0: with each of the mouse's schemes (Settings, keys.ts's table),
 // and the scheme switched in Settings among the changes held.
 for (const mouse of ["involve", "fusion"] as const) {
 for (const scheme of ["dark", "light"] as const) {
@@ -473,7 +472,7 @@ for (const scheme of ["dark", "light"] as const) {
           await p.shot(`noshift_${w}_${scheme}_${mouse}_${id}`);
           for (const head of await sectionHeads(p)) {
             // the pointer put back on the head it clicked before each picture
-            // (rung AH.1): a head below the column's fold is scrolled into
+            // (1.23.0): a head below the column's fold is scrolled into
             // view by the click, and folding it clamps the column's scroll,
             // moving the head from under the pointer (measured at 1000 x
             // 700 on the faults run, its Stops the first last section with
@@ -496,7 +495,7 @@ for (const scheme of ["dark", "light"] as const) {
           if (lay.panels[id]) await p.ev(`window.__involve.togglePanel(${JSON.stringify(id)})`);
           same(`${label}: ${id} closed`, base, await still(p));
         }
-        // the mouse's scheme switched in Settings and back (rung B.3): the
+        // the mouse's scheme switched in Settings and back (1.5.0): the
         // buttons change, never the camera or the picture
         await p.ev(`window.__involve.togglePanel("settings")`);
         const other = mouse === "involve" ? "fusion" : "involve";
@@ -556,14 +555,14 @@ for (const scheme of ["dark", "light"] as const) {
         // is marked in the picture by design: canvas and camera held)
         await p.ev("window.__involve.select(1)");
         await p.page.waitForFunction("!document.getElementById('readout').hidden");
-        // rung L.3: its popup up beside its box (a panel over the view)
+        // 1.8.0: its popup up beside its box (a panel over the view)
         expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: the body's popup up`).toBe(true);
         same(`${label}: a body chosen, its popup up`, atEvent, await still(p), false);
         await p.shot(`noshift_${w}_${scheme}_${mouse}_readout`);
         await p.ev("window.__involve.select(null)");
         expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: the popup gone`).toBe(false);
         same(`${label}: the body let go`, atEvent, await still(p));
-        // rung L.3: a body clicked in the view, its popup beside the
+        // 1.8.0: a body clicked in the view, its popup beside the
         // pointer, its slider moved (the body faded: the picture differs by
         // design, canvas and camera held), Escape: gone, the picture as it
         // was once the body is opaque again and the pointer off it
@@ -597,7 +596,7 @@ for (const scheme of ["dark", "light"] as const) {
         expect((await p.ev<any>("window.__involve.popup()")).open, `${label}: Escape: the popup gone`).toBe(false);
         await p.page.mouse.move(2, h - 2);
         same(`${label}: the popup gone`, atEvent, await still(p));
-        // rung F.8: with the Components view open, the last cable chosen
+        // 1.7.0: with the Components view open, the last cable chosen
         // (as a click in the view or on its row chooses it) and then the
         // first body: the page and the 3-D view do not move (canvas and
         // camera held; the pixels changed by design while a mark is
@@ -628,7 +627,7 @@ for (const scheme of ["dark", "light"] as const) {
         console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${toCable} for the last cable (its row ${cableSeen ? "in sight already" : "out of sight"}), to ${toBody} for the first body (from ${fromBottom})`);
         expect(await p.ev<number>("document.scrollingElement.scrollTop"), `${label}: the page not scrolled`).toBe(0);
         // the chosen row is brought into sight, and the column scrolls only
-        // when it was out of sight (selection.ts revealScroll); rung W.7:
+        // when it was out of sight (selection.ts revealScroll); 1.13.0:
         // the Pins section made the faults run's column overflow at 360 x
         // 740 with its last cable's row still in sight, where this asked
         // for a scroll whenever the column overflowed at all (item 8 holds
@@ -643,7 +642,7 @@ for (const scheme of ["dark", "light"] as const) {
         await p.ev("window.__involve.choose(null)");
         await p.ev(`window.__involve.togglePanel("bodies")`);
         same(`${label}: the selection let go, Components closed`, atEvent, await still(p));
-        // rung L.4: a cable's popup (chosen as from its row: beside the
+        // 1.8.0: a cable's popup (chosen as from its row: beside the
         // point of its sleeve nearest its box's corner), up over the view,
         // no slider; its box unticked and ticked again (the cord hidden and
         // shown: the pixels differ by design, canvas and camera held);
@@ -672,7 +671,7 @@ for (const scheme of ["dark", "light"] as const) {
           same(`${label}: the pointer on a cord`, atEvent, await still(p), false);
           await p.page.mouse.move(2, h - 2);
         }
-        // rung M.2: the ruler put out, a distance measured (its points and
+        // 1.2.0: the ruler put out, a distance measured (its points and
         // line drawn: canvas and camera held), cleared and put away; the
         // View's Measure section's own buttons
         await p.ev(`window.__involve.togglePanel("controls")`);
@@ -688,7 +687,7 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the measure cleared`, held, await still(p));
         await p.page.click("#rulerDistance");
         same(`${label}: the ruler put away`, held, await still(p));
-        // rung F.9: the View's "colour cables by" switched to the scene's
+        // 1.7.0: the View's "colour cables by" switched to the scene's
         // colours (the cords redrawn in the route's grey, this run giving
         // none: the picture differs by design, canvas and camera held) and
         // back to tension (the picture as it was)
@@ -701,7 +700,7 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: the cables by tension again`, held, await still(p));
         await p.ev(`window.__involve.togglePanel("controls")`);
         same(`${label}: the View closed again`, held, await still(p));
-        // rung M.3: the export section shown from the View's title and put
+        // 1.2.0: the export section shown from the View's title and put
         // away; a picture made (the canvas drawn at another size for it and
         // put back: its pixels too are as they were); the loop on and off;
         // a frame pinned (its ghost is drawn in the picture by design:
@@ -750,8 +749,8 @@ for (const scheme of ["dark", "light"] as const) {
 }
 }
 
-// Rung F.5 (1.7.0): the Components panel's Springs section held as item 1
-// holds every panel (ground rule 11: each new panel added to M.1's test).
+// 1.7.0: the Components panel's Springs section held as item 1
+// holds every panel (each new panel added to 1.2.0's test).
 // On the spring fixture (fixtures/spring.json, two springs), run into a
 // root of its own, at each size and in both themes: the panel opened, the
 // Springs section folded and unfolded, a spring's row pointed at (its coil
@@ -763,8 +762,8 @@ for (const scheme of ["dark", "light"] as const) {
     [1400, 860],
     [1000, 700],
     [360, 740],
-    // rung F.8: a window short enough that the column scrolls (its rows
-    // 210 px, 185 shown: selection.spec.ts's record), so a choice that
+    // 1.7.0: a window short enough that the column scrolls (its rows
+    // 210 px, 185 shown, as measured then), so a choice that
     // reveals a row scrolls the column while the view is held
     [1400, 250],
   ] as const) {
@@ -804,7 +803,7 @@ for (const scheme of ["dark", "light"] as const) {
         same(`${label}: a spring hidden`, base, await still(p), false);
         await p.page.click("#springList .component-item:nth-child(1) input[type=checkbox]");
         same(`${label}: a spring shown`, base, await still(p), false);
-        // rung F.8: with the column scrolled to its top, the last spring
+        // 1.7.0: with the column scrolled to its top, the last spring
         // chosen (as a click in the view chooses it): its row revealed, the
         // column scrolled to it where it scrolls, the page and the view
         // not (canvas and camera held; the pixels changed by design while
@@ -819,12 +818,12 @@ for (const scheme of ["dark", "light"] as const) {
         const chosen = await p.ev<any>("window.__involve.selection()");
         expect(chosen.key).toBe("spring:1");
         console.log(`${label}: the column shows ${col.client} of ${col.scroll} px; scrolled to ${chosen.scroll} for the last spring`);
-        // at the short size the column must scroll (attempt 2: a check
-        // behind a condition never met is no check)
+        // at the short size the column must scroll (a check behind a
+        // condition never met is no check)
         if (h === 250) expect(col.scroll, `${label}: the column scrolls at this size`).toBeGreaterThan(col.client);
         if (h === 250) expect(hidden, `${label}: the last spring's row out of sight at the column's top`).toBe(true);
-        // rung AN.11, attempt 2: the column scrolls to the row where the row
-        // was out of sight, and not where it was in sight.  Until AN.11 the
+        // 2.0.0: the column scrolls to the row where the row
+        // was out of sight, and not where it was in sight.  Until 2.0.0 the
         // condition was "the column scrolls", a proxy for the row being out
         // of sight that the Loads section's head (shown with no rows, as the
         // Stops section's is) broke at 360 x 740: the column a few pixels
@@ -856,7 +855,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 8 (rung F.8, attempt 2): the column scrolling while a row is
+// Item 8 (1.7.0): the column scrolling while a row is
 // chosen, on the faults run (eleven bodies, four cords) at sizes where its
 // Components column holds more than it shows.
 for (const scheme of ["dark", "light"] as const) {
@@ -1005,7 +1004,7 @@ interface Framing extends Still {
 }
 
 test("a mesh detail change while the run's first meshes load: the run framed as a clean open at that level frames it", async ({ browser }) => {
-  // M.1's second verification: the opening load superseded by a detail
+  // Found in 1.2.0: the opening load superseded by a detail
   // reload before its meshes were in left the run framed on its bodies'
   // centres and the first frame's cords alone - never on its meshes (on
   // cascade the model ran off the top of the view).  The opening's
@@ -1088,7 +1087,7 @@ test("a mesh detail change while the run's first meshes load: the run framed as 
 });
 
 test("the camera moved by the user, then a detail level whose meshes come after the whole stroke: nothing re-frames the view", async ({ browser }) => {
-  // M.1's third verification: the run framed on its meshes, its later
+  // Found in 1.2.0: the run framed on its meshes, its later
   // frame chunks still out, the user orbits (a real drag), then picks a
   // coarser level; the frames come in while that level's meshes are held,
   // so the stroke's framing was owed when the reload ended - and the
@@ -1223,7 +1222,7 @@ test("no vertical text in any view at 360, 1000 and 1400 px, every section open"
     try {
       await p.open(RELAY, 100);
       // the check finds what it looks for: a word written down the screen
-      // (the strips' writing-mode before M.1) and one turned a quarter
+      // (the strips' writing-mode before 1.2.0) and one turned a quarter
       if (w === 1400) {
         await p.ev(`(() => {
           const a = document.createElement("span"); a.id = "probeMode"; a.textContent = "Files"; a.style.cssText = "position:fixed;left:200px;top:200px;writing-mode:vertical-rl";
@@ -1387,7 +1386,7 @@ test("the activity bar: the first Tab stop, its icons by Enter, Space and the ar
   }
 });
 
-// Item 10 (rung K.8, 1.10.0): a sleeve over runners held as item 9 holds
+// Item 10 (1.10.0): a sleeve over runners held as item 9 holds
 // a twisted run.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -1399,7 +1398,7 @@ for (const scheme of ["dark", "light"] as const) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-sleeve-"));
       fs.copyFileSync(path.join(REPO, "tests", "cases", "sleeve_bunch", "scene.json"), path.join(dir, "scene.json"));
       try {
-        // --no-check: its cores carry guides and no mesh (rung K.4)
+        // --no-check: its cores carry guides and no mesh (1.10.0)
         execFileSync(BINARY, ["run", path.join(dir, "scene.json"), "--no-check"], { stdio: "ignore" });
       } catch {
         // its monitors fired: non-zero, the .isim written
@@ -1487,7 +1486,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 12 (rung W.7, 1.13.0): a pin held as item 11 holds a coupling.
+// Item 12 (1.13.0): a pin held as item 11 holds a coupling.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
@@ -1578,8 +1577,8 @@ for (const scheme of ["dark", "light"] as const) {
         await p.page.waitForFunction("!document.getElementById('eventFrame').hidden");
         expect((await p.ev<any>("window.__involve.eventMark()")).drawn.eventDot, "its dot").not.toBeNull();
         same(`${label}: loop_singular chosen`, base, await still(p), false);
-        // its row's sentence wraps inside the row (attempt 3's verifier:
-        // cut at 1400 px when kept on one line)
+        // its row's sentence wraps inside the row (found in 1.13.0: it
+        // was cut at 1400 px when kept on one line)
         expect(await eventRowOverflow(p.page, k), `${label}: the loop_singular row's values end inside it`).toBeLessThanOrEqual(0.5);
         await p.shot(`noshift_${w}_${scheme}_pin_event`);
         await p.ev(`window.__involve.togglePanel("controls")`);
@@ -1594,7 +1593,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 11 (rung U.7, 1.12.0): a coupling held as item 9 holds a twisted run.
+// Item 11 (1.12.0): a coupling held as item 9 holds a twisted run.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
@@ -1698,7 +1697,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 9 (rung J.7, 1.9.0): a twisted run held as item 1 holds a run.
+// Item 9 (1.9.0): a twisted run held as item 1 holds a run.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
@@ -1793,7 +1792,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 13 (rung X.7, 1.14.0): a screw and a joint spring held as item 12
+// Item 13 (1.14.0): a screw and a joint spring held as item 12
 // holds a pin.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -1960,7 +1959,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 14 (rung Y.8, 1.15.0; ground rule 11, each new panel added to M.1's
+// Item 14 (1.15.0; each new panel added to 1.2.0's
 // test): a contact held as item 12 holds a pin.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -2075,7 +2074,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 15 (rung Z.7, 1.16.0; ground rule 11, each new panel added to M.1's
+// Item 15 (1.16.0; each new panel added to 1.2.0's
 // test): a law held as item 14 holds a contact.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -2190,8 +2189,8 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 16 (rung AA.7, 1.17.0; ground rule 11, each new surface added to
-// M.1's test): a run's joints' reactions held as item 15 holds a law.  The
+// Item 16 (1.17.0; each new surface added to 1.2.0's
+// test): a run's joints' reactions held as item 15 holds a law.  The
 // reactions have no drawn element of their own: they are read in the
 // body's hover, the plot and the export, each of which is held here.
 for (const scheme of ["dark", "light"] as const) {
@@ -2285,7 +2284,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 17 (rung AB.7, 1.18.0; ground rule 11, each new panel added to M.1's
+// Item 17 (1.18.0; each new panel added to 1.2.0's
 // test): a belt held as item 15 holds a law, through its peer's surfaces,
 // the cable's.
 for (const scheme of ["dark", "light"] as const) {
@@ -2409,7 +2408,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 18 (rung AC.9, 1.19.0; ground rule 11, each new panel added to M.1's
+// Item 18 (1.19.0; each new panel added to 1.2.0's
 // test): a joint of more than one coordinate held as item 13 holds a
 // screw: its mark is carried by its body's row as the screw's pitch line
 // is.
@@ -2504,7 +2503,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 19 (rung AD.7, 1.20.0; ground rule 11, each new panel added to M.1's
+// Item 19 (1.20.0; each new panel added to 1.2.0's
 // test): a force law held as item 15 holds a law.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -2618,7 +2617,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 20 (rung AH.1, 1.23.0; ground rule 11, each new panel added to M.1's
+// Item 20 (1.23.0; each new panel added to 1.2.0's
 // test): a stop held as item 19 holds a force law.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -2740,8 +2739,8 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 21 (rung AH.5, 1.23.0; ground rule 11, each new drawing added to
-// M.1's test): the turning parts held as item 20 holds a stop.
+// Item 21 (1.23.0; each new drawing added to 1.2.0's
+// test): the turning parts held as item 20 holds a stop.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
@@ -2879,7 +2878,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 22 (rung AH.5; AH.2's note 3): the run's own framing never fits
+// Item 22 (1.23.0): the run's own framing never fits
 // the events' line, whichever comes first (main.ts homeIfUntouched).
 test("the home view is the same whether the run's events come before its framing or after, 13-sheath-core at 1400 x 900", async ({ browser }) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "involve-e2e-shell-order-"));
@@ -2929,8 +2928,8 @@ test("the home view is the same whether the run's events come before its framing
   }
 });
 
-// Item 23 (rung AH.6, 1.23.0; ground rule 11, each new drawing added to
-// M.1's test): the showing fixture's stop, contact, band and force laws
+// Item 23 (1.23.0; each new drawing added to 1.2.0's
+// test): the showing fixture's stop, contact, band and force laws
 // held as item 21 holds the turning parts.
 type ShowPart = { list: string; k: number; key: string; plot: string; drawn: () => Promise<unknown>; hover: () => Promise<number[][]>; want: (r: any) => boolean; word: string };
 for (const scheme of ["dark", "light"] as const) {
@@ -3044,7 +3043,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 24 (rung AH.7, 1.23.0; ground rule 11): the Components panel's
+// Item 24 (1.23.0): the Components panel's
 // choices, a colour for the session and "Parts drawn", with the panels
 // open and closed.
 for (const scheme of ["dark", "light"] as const) {
@@ -3114,8 +3113,8 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 25 (rung AH.9, 1.23.0; ground rule 11, each new drawing added to
-// M.1's test): the bodies drawn as their shapes held as item 21 holds the
+// Item 25 (1.23.0; each new drawing added to 1.2.0's
+// test): the bodies drawn as their shapes held as item 21 holds the
 // turning parts.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
@@ -3200,10 +3199,11 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 26 (rung AN.8, 2.0.0's item 4; ground rule 11, each new panel added
-// to M.1's test): the Symbols section's stops switch on a meshed stop,
+// Item 26 (2.0.0; each new panel added to 1.2.0's
+// test): the Symbols section's stops switch on a meshed stop,
 // held as item 25 holds the shapes; then a box scene's blocks drawn by
-// default (decision 11), its picture the legibility record.
+// default (a body without a mesh or shape keeps every rule-drawn
+// symbol, decided in 2.0.0), its picture the legibility record.
 for (const scheme of ["dark", "light"] as const) {
   for (const [w, h] of [
     [1400, 860],
@@ -3301,7 +3301,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 27 (rung AN.10, 2.0.0's item 4; ground rule 11): the scene of every
+// Item 27 (2.0.0): the scene of every
 // size, held as item 26 holds the Symbols section, its coupling chosen and
 // hovered with the sizes named.
 for (const scheme of ["dark", "light"] as const) {
@@ -3378,7 +3378,7 @@ for (const scheme of ["dark", "light"] as const) {
   }
 }
 
-// Item 28 (rung AN.11, 2.0.0's item 4; ground rule 11): the loads drawn and
+// Item 28 (2.0.0): the loads drawn and
 // listed with show and hide, and a modelled drum's barrel drawn on its mesh,
 // held as item 27 holds the sizes.
 for (const scheme of ["dark", "light"] as const) {
@@ -3438,7 +3438,7 @@ for (const scheme of ["dark", "light"] as const) {
         expect(tip.text).toContain("load 2");
         expect(tip.text).toContain("arrow 0.75 of the largest load's");
         expect((await loads()).marked).toBe(1);
-        // attempt 4 (the stop's peer): a click there chooses it
+        // as a stop does (2.0.0): a click there chooses it
         const pick = await p.ev<any>(`window.__involve.pickAt(${at.x}, ${at.y})`);
         expect(pick.load, `${label}: load 2 under the pointer`).toBe(1);
         expect(pick.chooses, `${label}: a click chooses load 2`).toEqual({ kind: "load", index: 1 });
@@ -3466,7 +3466,7 @@ for (const scheme of ["dark", "light"] as const) {
         expect(off.visible).toEqual([true, false]);
         expect(off.boxes).toEqual([true, false]);
         expect(off.loads[1]!.tip).toBeNull();
-        // the run card counts them, as it counts the stops (attempt 4)
+        // the run card counts them, as it counts the stops
         const card = (): Promise<string> => p.ev("document.getElementById('info').textContent");
         expect(await card()).toContain("Loads: 2 (1 of 2 shown)");
         await p.shot(`noshift_${w}_${scheme}_loads_hidden`);
@@ -3478,7 +3478,7 @@ for (const scheme of ["dark", "light"] as const) {
         expect((await loads()).visible).toEqual([true, true]);
         expect(await card()).toContain("Loads: 2");
         expect(await card()).not.toContain("of 2 shown");
-        // attempt 4: a click on its row's name chooses it, its arrow drawn
+        // as a stop's: a click on its row's name chooses it, its arrow drawn
         // again in the selection's colour, its read-out its force from the
         // table; a second click lets it go and the picture is as it was
         await p.page.click(`${row(0)} .component-name`);

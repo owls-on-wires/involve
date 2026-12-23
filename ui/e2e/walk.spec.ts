@@ -1,4 +1,4 @@
-// The closing walk-through, round 1 (rung N.7, 1.1.0): a stranger with
+// The closing walk-through, round 1 (1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer and reported six things to fix.  Each is held
 // here, on the runs it was seen on (the fixtures, copied in with their
@@ -169,7 +169,7 @@ test("1: the solver's residue reads 0, never in e-notation, in the read-out and 
         await p.shot("item1_carriage_end_drum");
       }
     }
-    console.log(`item 1: ${lines} read-out lines and ${labels} plots read, none in e-notation`);
+    console.log(`test 1: ${lines} read-out lines and ${labels} plots read, none in e-notation`);
     expect(p.errors).toEqual([]);
   } finally {
     await p.close();
@@ -186,9 +186,9 @@ test("2: each mesh detail level is named by the faces the info panel counts draw
         await p.ev(`window.__involve.setDetail(${level})`);
         await p.page.waitForFunction("window.__involve.state().ready && window.__involve.state().meshesPending === 0");
         await p.page.waitForTimeout(200);
-        // the level as the menu shows it: since round 3 (item 2) a level
-        // that draws what a finer one does is not listed, and is shown as
-        // that one (walk3.spec.ts)
+        // the level as the menu shows it: since round 3 a level that draws
+        // what a finer one does is not listed, and is shown as that one
+        // (walk3.spec.ts, test 2)
         const label: string = await p.ev("document.querySelector('#detail').selectedOptions[0].textContent");
         const info: string = await p.ev("document.getElementById('infoText').textContent");
         const want = Number(label.replace(/ faces.*/, "").replace(/,/g, ""));
@@ -196,7 +196,7 @@ test("2: each mesh detail level is named by the faces the info panel counts draw
         seen.push(`${label} = ${drawn}`);
         expect(drawn, `${name} level ${level}: menu "${label}", info "${info}"`).toBe(want);
       }
-      console.log(`item 2, ${name}: ${seen.join("; ")}`);
+      console.log(`test 2, ${name}: ${seen.join("; ")}`);
       if (name === "tackle") await p.shot("item2_tackle_coarsest");
     }
     expect(p.errors).toEqual([]);
@@ -219,13 +219,13 @@ test("3: an event's values in units in its row and under the track; the cord's l
     expect(over).toBeGreaterThanOrEqual(0);
     expect(rows[over]).toMatch(/tension \d+(\.\d+)? N, limit \d+(\.\d+)? N/);
     if (through >= 0) expect(rows[through]).toMatch(/depth \d\.\d+ mm, clearance \d\.\d+ mm/);
-    console.log(`item 3, the rows: ${rows.join(" | ")}`);
+    console.log(`test 3, the rows: ${rows.join(" | ")}`);
     // a mark clicked (a tap is a click) goes to its frame and writes the
     // event under the track
     await p.page.locator(`#eventMarks button[data-events~="${over}"]`).click();
     await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
     const note: string = await p.ev("document.getElementById('eventNote').textContent");
-    console.log(`item 3, the note: ${note}`);
+    console.log(`test 3, the note: ${note}`);
     expect(note).toMatch(/^event: .*cable_overload.*tension \d+(\.\d+)? N, limit \d+(\.\d+)? N/);
     // the cord's limit in its row, and across its tension's plot
     const cable = String(events[over].where).split("/")[0];
@@ -286,12 +286,12 @@ test("4: the wheel zooms toward the place under the pointer; a middle drag to th
     const d0 = (await p.ev("window.__involve.layout()")).zoom.distance;
     const centre = await p.ev("window.__involve.view()");
     // the drum is off the view's centre, so a zoom to the centre moves it
-    // the free part in the canvas's pixels, moved onto the page (M.1: the
+    // the free part in the canvas's pixels, moved onto the page (1.2.0: the
     // canvas starts right of the activity bar, under the title)
     const vb = (await p.page.locator("#view").boundingBox())!;
     const fr = { x: vb.x + centre.free.x, y: vb.y + centre.free.y, w: centre.free.w, h: centre.free.h };
     const off = Math.hypot(a.x - (fr.x + fr.w / 2), a.y - (fr.y + fr.h / 2));
-    console.log(`item 4: the drum at (${a.x.toFixed(0)}, ${a.y.toFixed(0)}), ${off.toFixed(0)} px off the view's centre, distance ${d0.toFixed(3)}`);
+    console.log(`test 4: the drum at (${a.x.toFixed(0)}, ${a.y.toFixed(0)}), ${off.toFixed(0)} px off the view's centre, distance ${d0.toFixed(3)}`);
     expect(off).toBeGreaterThan(50);
     await p.shot("item4_winch_before");
     await p.page.mouse.move(a.x, a.y);
@@ -302,7 +302,7 @@ test("4: the wheel zooms toward the place under the pointer; a middle drag to th
     await p.page.waitForTimeout(500);
     const b = await at();
     const d1 = (await p.ev("window.__involve.layout()")).zoom.distance;
-    console.log(`item 4: after 12 wheel steps the drum at (${b.x.toFixed(1)}, ${b.y.toFixed(1)}), distance ${d1.toFixed(3)} (${((d1 / d0) * 100).toFixed(0)} %)`);
+    console.log(`test 4: after 12 wheel steps the drum at (${b.x.toFixed(1)}, ${b.y.toFixed(1)}), distance ${d1.toFixed(3)} (${((d1 / d0) * 100).toFixed(0)} %)`);
     expect(d1).toBeLessThan(d0 * 0.5);
     // a zoom to the view's centre would have carried the drum off by its
     // offset times the zoom's (d0 / d1 - 1): some 380 px here.  Under the
@@ -311,7 +311,7 @@ test("4: the wheel zooms toward the place under the pointer; a middle drag to th
     // the zoom's 3.4 times): a few pixels
     const drift = Math.hypot(b.x - a.x, b.y - a.y);
     const centreShift = off * (d0 / d1 - 1);
-    console.log(`item 4: the drum moved ${drift.toFixed(1)} px; a zoom to the centre would have moved it ${centreShift.toFixed(0)} px`);
+    console.log(`test 4: the drum moved ${drift.toFixed(1)} px; a zoom to the centre would have moved it ${centreShift.toFixed(0)} px`);
     expect(drift).toBeLessThan(Math.min(10, 0.05 * centreShift));
     await p.shot("item4_winch_zoomed_to_drum");
     // a middle-button drag dollies toward the orbit's centre, as before
@@ -351,7 +351,7 @@ test("5: the section's mode menu and the detail menu show their words whole", as
         g.font = getComputedStyle(s).font;
         return { widest: Math.max(...[...s.options].map((o) => g.measureText(o.text).width)), room: s.clientWidth - 24, texts: [...s.options].map((o) => o.text) };
       })()`);
-      console.log(`item 5: #${id} ${fit.texts.join(" / ")}: widest ${fit.widest.toFixed(0)} px in ${fit.room} px`);
+      console.log(`test 5: #${id} ${fit.texts.join(" / ")}: widest ${fit.widest.toFixed(0)} px in ${fit.room} px`);
       expect(fit.widest).toBeLessThanOrEqual(fit.room);
     }
     await p.shot("item5_relay_section_mode");

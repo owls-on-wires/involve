@@ -1,10 +1,10 @@
-// The closing walk-through, round 5 (rung N.7, 1.1.0): a stranger with
+// The closing walk-through, round 5 (1.1.0): a stranger with
 // the binary, involve-examples and the READMEs walked every example and
 // every part of the viewer a fifth time and reported three things to fix,
 // each held here:
 //
-// 1. The shipped faults run's unwrap read "inside False" (a Python
-//    boolean, as events.csv writes it) in its row, its title and the line
+// 1. The shipped faults run's unwrap read "inside False" (a
+//    capitalised boolean, as events.csv writes it) in its row, its title and the line
 //    under the track, and its fold "in 0 deg, out 90.000 deg" (the shipped
 //    faults run, run by the suite into its root as the README's first run
 //    does).
@@ -151,21 +151,21 @@ class Page {
   }
 }
 
-test("1: the faults run's events in words: no Python boolean, angles in one manner", async ({ browser }) => {
+test("1: the faults run's events in words: no True/False boolean, angles in one manner", async ({ browser }) => {
   const p = await Page.make(browser);
   try {
     await p.open("faults");
     await p.events(6);
     const rows = await p.ev<{ text: string; title: string }[]>("[...document.querySelectorAll('#eventList .event-item')].map((e) => ({ text: e.textContent, title: e.title }))");
     const marks = await p.ev<string[]>("[...document.querySelectorAll('#eventMarks > button')].map((e) => e.title)");
-    console.log(`item 1, the rows: ${rows.map((r) => r.text).join(" | ")}`);
+    console.log(`test 1, the rows: ${rows.map((r) => r.text).join(" | ")}`);
     expect(rows.length, "the README's six events").toBe(6);
     const unwrap = rows.find((r) => r.text.includes("route_unwrap"));
     const fold = rows.find((r) => r.text.includes("route_fold"));
     expect(unwrap, "the unwrap's row").toBeTruthy();
     expect(fold, "the fold's row").toBeTruthy();
     for (const s of [...rows.map((r) => r.text), ...rows.map((r) => r.title), ...marks]) {
-      expect(s, "no Python boolean").not.toMatch(/\b(True|False|true|false)\b/);
+      expect(s, "no True/False boolean").not.toMatch(/\b(True|False|true|false)\b/);
       expect(s, "no angle given three zero decimals").not.toMatch(/\.000 deg/);
     }
     expect(unwrap!.text).toContain("wrap -0.194 deg, no neighbouring point inside the circle");
@@ -176,7 +176,7 @@ test("1: the faults run's events in words: no Python boolean, angles in one mann
     await p.page.locator("#eventList .event-item", { hasText: "route_unwrap" }).click();
     await p.page.waitForFunction("!document.getElementById('eventNote').hidden");
     const note = await p.ev<string>("document.getElementById('eventNote').textContent");
-    console.log(`item 1, the line: ${note}`);
+    console.log(`test 1, the line: ${note}`);
     expect(note).toContain("no neighbouring point inside the circle");
     expect(note).not.toMatch(/\b(True|False)\b/);
     await p.shot("item1_faults_unwrap");
@@ -196,7 +196,7 @@ test("2: at 360 px every body's name whole in the Bodies panel, its slider under
       const names = (): Promise<{ text: string; scroll: number; client: number }[]> =>
         p.ev("[...document.querySelectorAll('#bodyList .component-name')].map((e) => ({ text: e.textContent, scroll: e.scrollWidth, client: e.clientWidth }))");
       const now = await names();
-      console.log(`item 2 (${scheme}): ${now.map((n) => `${n.text} ${n.scroll}/${n.client}`).join(", ")}`);
+      console.log(`test 2 (${scheme}): ${now.map((n) => `${n.text} ${n.scroll}/${n.client}`).join(", ")}`);
       expect(now.length).toBe(3);
       for (const n of now) expect(n.scroll, `"${n.text}" whole`).toBeLessThanOrEqual(n.client);
       // each slider usable, under its name, inside the panel
@@ -280,7 +280,7 @@ test("3: a large body hovered keeps what its edges draw, in both themes", async 
       expect(on, "the frame hovered").toBe(true);
       const after = await edgesSeen();
       expect((await p.ev<any>("window.__involve.marks()")).hovered, "still hovered").toBe(0);
-      console.log(`item 3 (${scheme}): plate ${before.mode} -> ${after.mode}; its edges ${before.seen} -> ${after.seen} pixels seen on it`);
+      console.log(`test 3 (${scheme}): plate ${before.mode} -> ${after.mode}; its edges ${before.seen} -> ${after.seen} pixels seen on it`);
       expect(before.seen, "the frame's edges draw on it").toBeGreaterThan(100);
       expect(after.mode.join(), "the mark lightens the plate").not.toBe(before.mode.join());
       expect(after.seen, "its edges still seen on it, hovered").toBeGreaterThanOrEqual(0.8 * before.seen);
@@ -292,7 +292,7 @@ test("3: a large body hovered keeps what its edges draw, in both themes", async 
         await p.ev("(() => { const b = window.__involve.viewer.bodies[0]; b.edges.material.color.set('#666666'); window.__involve.viewer.needsRender = true; })()");
         await p.frames();
         const old = await edgesSeen();
-        console.log(`item 3, the edges as before: ${old.seen} pixels`);
+        console.log(`test 3, the edges as before: ${old.seen} pixels`);
         expect(old.seen, "with #666 edges the hovered plate swallows them").toBeLessThan(0.3 * before.seen);
       }
       expect(p.errors).toEqual([]);

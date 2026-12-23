@@ -1,8 +1,8 @@
-// Rung F.2 (1.7.0's items 14 to 16): the zoom that stalled and the pan
-// that crawled, in the app as the owner met them.
+// 1.7.0: the zoom that stalled and the pan that crawled, in the app as
+// a user met them.
 //
-// 1. The wheel, scrolled in past the inner bound (U-8's: 1/200 of the
-//    model), moves the camera on every notch: the vendored OrbitControls'
+// 1. The wheel, scrolled in past the inner bound (the one set in 1.1.0: 1/200 of
+//    the model), moves the camera on every notch: the vendored OrbitControls'
 //    clamp moved it 0 there, and only the keys carried the target ahead.
 // 2. After a deep zoom toward the pointer, a right-drag over a body keeps
 //    the point it grabbed under the pointer: OrbitControls scaled a pan by
@@ -11,7 +11,7 @@
 // 3. After the same deep zoom, a middle-drag over a body (a dolly straight
 //    ahead, toward the target) closes on the body's depth at the drag's
 //    rate, the target kept: it closed on the target's distance, which the
-//    zooms had shrunk, and crawled as the pan did (rung F.2, attempt 3).
+//    zooms had shrunk, and crawled as the pan did.
 //
 // The arithmetic is held by src/camera.test.ts on the vendored controls
 // themselves; this is the app's wiring (the hover's pick handed to the
@@ -128,12 +128,12 @@ async function viewHits(p: Page): Promise<{ x: number; y: number; hit: { body: n
 }
 
 /** A point on a body's surface (a body under every point 8 px round it),
- *  the one nearest the view's centre: what the owner points at. */
+ *  the one nearest the view's centre: what a user points at. */
 async function surfacePoint(p: Page): Promise<Pt> {
   const pts = await viewHits(p);
   const on = new Set(pts.filter((q) => q.hit !== null).map((q) => `${q.x},${q.y}`));
   const inner = pts.filter((q) => q.hit !== null && [[8, 0], [-8, 0], [0, 8], [0, -8]].every(([dx, dy]) => on.has(`${q.x + dx!},${q.y + dy!}`)));
-  console.log(`F.2: ${pts.length} points of the view, ${on.size} on a body, ${inner.length} inside one`);
+  console.log(`the view's sample points: ${pts.length} points of the view, ${on.size} on a body, ${inner.length} inside one`);
   expect(inner.length, "points on a body's surface").toBeGreaterThan(0);
   const c = await p.ev<Pt>(`(() => { const r = document.querySelector("#view canvas").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   inner.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
@@ -157,7 +157,7 @@ test("1: the wheel scrolled in past the inner bound moves the camera on every no
       if (n % 20 === 19 && (await p.ev<number>("window.__involve.layout().zoom.distance")) <= z0.min * 1.0001) break;
     }
     const zb = await p.ev<{ min: number; distance: number }>("window.__involve.layout().zoom");
-    console.log(`F.2 1: the home distance ${z0.distance.toFixed(2)}, the inner bound ${zb.min} reached after ${n + 1} notches (distance ${zb.distance.toFixed(4)})`);
+    console.log(`the wheel to the inner bound: the home distance ${z0.distance.toFixed(2)}, the inner bound ${zb.min} reached after ${n + 1} notches (distance ${zb.distance.toFixed(4)})`);
     expect(zb.distance).toBeLessThanOrEqual(zb.min * 1.0001);
     await p.shot("1_at_the_inner_bound");
     // 50 notches more: every one moves the camera, the distance on the bound
@@ -172,7 +172,7 @@ test("1: the wheel scrolled in past the inner bound moves the camera on every no
       expect(d, `notch ${k}: on the bound`).toBeGreaterThanOrEqual(zb.min * 0.9999);
     }
     const least = Math.min(...moves);
-    console.log(`F.2 1: 50 notches past the bound moved the camera ${moves.reduce((s, m) => s + m, 0).toFixed(4)} in all, at least ${least.toExponential(3)} a notch (the bound x 0.05: ${(zb.min * 0.05).toExponential(3)})`);
+    console.log(`the wheel past the inner bound: 50 notches past the bound moved the camera ${moves.reduce((s, m) => s + m, 0).toFixed(4)} in all, at least ${least.toExponential(3)} a notch (the bound x 0.05: ${(zb.min * 0.05).toExponential(3)})`);
     // each notch at least the bound's step (min (1 - 0.95)), never 0
     expect(least).toBeGreaterThan(zb.min * 0.05 * 0.999);
     await p.shot("1_past_the_inner_bound");
@@ -186,7 +186,7 @@ test("2: after a deep zoom a right-drag over a body keeps the grabbed point unde
   const p = await Page.make(browser);
   try {
     await p.open(RELAY);
-    // the owner's way in: the wheel toward a point beside the model first
+    // a user's way in: the wheel toward a point beside the model first
     // (the target closes on the camera, nothing under the pointer: the
     // original arithmetic), then toward a part
     const pts = await viewHits(p);
@@ -205,7 +205,7 @@ test("2: after a deep zoom a right-drag over a body keeps the grabbed point unde
     const hit = (await p.ev<any>(`window.__involve.viewer.pickBodyHit(${grab.x}, ${grab.y})`)) as { depth: number; world: V3 };
     const c0 = await p.camera();
     const r = dist(c0.position, c0.target);
-    console.log(`F.2 2: the target ${r.toFixed(3)} ahead, the grabbed surface ${hit.depth.toFixed(3)} ahead (the original pan would move it ${((r / hit.depth) * 100).toFixed(0)} % of the pointer)`);
+    console.log(`the right-drag's depths: the target ${r.toFixed(3)} ahead, the grabbed surface ${hit.depth.toFixed(3)} ahead (the original pan would move it ${((r / hit.depth) * 100).toFixed(0)} % of the pointer)`);
     // a pan from there, in steps as a hand drags
     const to: Pt = { x: grab.x + 220, y: grab.y + 140 };
     await p.page.mouse.move(grab.x, grab.y);
@@ -215,7 +215,7 @@ test("2: after a deep zoom a right-drag over a body keeps the grabbed point unde
     await p.settled();
     const q = await p.ev<Pt>(`window.__involve.toClient(${hit.world.join(", ")})`);
     const off = Math.hypot(q.x - to.x, q.y - to.y);
-    console.log(`F.2 2: a ${Math.hypot(220, 140).toFixed(0)} px right-drag: the grabbed point ${off.toFixed(2)} px from the pointer`);
+    console.log(`the right-drag: a ${Math.hypot(220, 140).toFixed(0)} px right-drag: the grabbed point ${off.toFixed(2)} px from the pointer`);
     await p.shot("2_after_the_pan");
     // the model followed the pointer (the pointer's place is a whole
     // pixel's, the damping's tail under a millionth of the distance); the
@@ -253,7 +253,7 @@ test("3: after a deep zoom a middle-drag over a body closes on the body's depth,
     await middleDrag(p, empty!);
     const e1 = await p.settled();
     const f = dist(e1.position, e1.target) / dist(e0.position, e0.target);
-    console.log(`F.2 3: over empty space the drag took the distance x${f.toFixed(5)}, the target ${dist(e0.target, e1.target).toExponential(2)} off`);
+    console.log(`the middle-drag over empty space: over empty space the drag took the distance x${f.toFixed(5)}, the target ${dist(e0.target, e1.target).toExponential(2)} off`);
     expect(dist(e0.target, e1.target)).toBeLessThan(1e-6 * dist(e0.position, e0.target));
     expect(f).toBeLessThan(0.99);
     // the deep zoom of test 2: the wheel beside the model, then at a part
@@ -276,7 +276,7 @@ test("3: after a deep zoom a middle-drag over a body closes on the body's depth,
     const view = sub3(c0.target, c0.position).map((v) => v / r) as V3;
     const travel = dot3(sub3(c1.position, c0.position), view);
     const want = Math.max(hit.depth, (await p.ev<{ min: number }>("window.__involve.layout().zoom")).min) * (1 - f);
-    console.log(`F.2 3: the target ${r.toFixed(3)} ahead, the body ${hit.depth.toFixed(3)}: the drag moved the camera ${travel.toFixed(4)} ahead (the body's depth x (1 - ${f.toFixed(5)}) = ${want.toFixed(4)}; the target's rate would be ${(r * (1 - f)).toFixed(4)}), the target ${dist(c0.target, c1.target).toExponential(2)} off`);
+    console.log(`the middle-drag over a body: the target ${r.toFixed(3)} ahead, the body ${hit.depth.toFixed(3)}: the drag moved the camera ${travel.toFixed(4)} ahead (the body's depth x (1 - ${f.toFixed(5)}) = ${want.toFixed(4)}; the target's rate would be ${(r * (1 - f)).toFixed(4)}), the target ${dist(c0.target, c1.target).toExponential(2)} off`);
     await p.shot("3_after_the_middle_drag");
     expect(r / hit.depth, "the target well in front of the part: the case that crawled").toBeLessThan(0.75);
     expect(Math.abs(travel / want - 1)).toBeLessThan(0.01);
