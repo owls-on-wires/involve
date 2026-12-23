@@ -1,14 +1,17 @@
-//! Level 5 (the Python ladder's `tests/test_level5.py`: mk2 in the tendon
-//! mode, rungs 5.1 - 5.5, 5.2r and 5.D) as Rust tests over the binary's
-//! outputs: the same forty-two tests, the same tolerances and the same
-//! derivations (rung V.0 of 1.0.0).
+//! Level 5, mk2 in the tendon mode (its stroke as designed, one cycle,
+//! the design's own checks, a push on the blade's tip, repeated cycles, a
+//! lip-friction sweep and three orientations), as Rust tests over the
+//! binary's outputs.  The fixtures were made by the first engine, the
+//! earlier Python program: its ladder's level-5 tests, frozen into the
+//! reference set (copied for 1.0.0 on 2026-11-11).  The same forty-two
+//! tests, the same tolerances and the same derivations (1.0.0).
 //!
-//! Each test runs the binary on the frozen L5 scene its Python fixture
+//! Each test runs the binary on the frozen L5 scene its frozen fixture
 //! built (`reference/L5/<run>/scene.json`, the scene the freeze wrote from
 //! the same exporter call) and reads the exporter's answer, mk2's layout
 //! and mechanics' figures from the freeze's `expected.json` beside it
 //! (written there from the design by the freeze; the layout is the
-//! design's `mechanics.layout`).  What the Python tests computed from mk2's
+//! design's `mechanics.layout`).  What the frozen tests computed from mk2's
 //! design code at test time and the freeze did not carry (mechanics'
 //! `windings_at` at f 0.5, the drum's stroke angle, the blade strings' laid
 //! points, the firmware's config.h and values, mechanics' cruise torque on
@@ -18,13 +21,13 @@
 //! The design's winding geometry (`level5.drum_path`) is ported here and
 //! run on the exporter's lay scenes (`reference/fixtures/level_5/lay_f*`).
 //!
-//! The derivations here are the authority (goal-v1.4.0, rung C.4b): the
-//! cross-checks that asked whether they equal the Python test's are gone:
-//! the tolerance table the freeze recorded from `test_level5.py` (each
+//! The derivations here are the authority (since 1.4.0): the
+//! cross-checks that asked whether they equal the frozen test's are gone:
+//! the tolerance table the freeze recorded from the frozen test (each
 //! constant below against `expected.json`'s `tolerances`), the ported
 //! `drum_path` against the freeze's `drum_path` figures (1e-12 m), and
 //! the crossing of the drive's limit on the design's friction grid against
-//! the Python test's crossing on `mechanics` itself (design.json's
+//! the frozen test's crossing on `mechanics` itself (design.json's
 //! `python_cross`, 1e-5).  What stays read from `expected.json` and
 //! design.json is what mk2's design code gave, frozen since that code is
 //! not here: the exporter's answer, the layout, `mechanics_at_mu`,
@@ -33,38 +36,40 @@
 //! 1 against the layout's `drum_payout` and `drive_intake`, its firmware
 //! values against the exporter's motor schedule, its grid at each sweep
 //! point against `mechanics_at_mu`), since they hold the two files to one
-//! design, not this port to the Python one.
+//! design, not this port to the first engine's.
 //!
 //! Every L5 scene runs as `involve run`, its start checks first (they pass
-//! since rung V.F; the Python tests ran `run_tendon`, without them) - but
-//! the two `lock_shim` variants, which keep `--no-check`: the owner's ruling
-//! 3 of 2026-11-11 (1.0.0's record) - their `collar_top` guides are moved off the
-//! meshes by the exporter's shim and the guide check refuses them, as it
-//! should.  CPU budgets are held on the binary's wall time (no less than
-//! its CPU for one serial run; a batch's wall for the side-by-side runs,
-//! as the Python's).
+//! since 1.0.0; the frozen tests ran `run_tendon`, without them) - but
+//! the two `lock_shim` variants, which keep `--no-check` (decided for
+//! 1.0.0): their `collar_top` guides are moved off the meshes by the
+//! exporter's shim and the guide check refuses them, as it should.  CPU
+//! budgets are held on the binary's wall time (no less than its CPU for one
+//! serial run; the side-by-side runs' wall together, as the frozen tests
+//! held theirs).
 //!
-//! What it proves and what it cannot (rung P.3, 1.3.1's item 5): it
-//! holds Involve's mk2 to the figures mk2's design code gives, which are
-//! the figures the Python tests asserted; where the two engines still do
-//! the same thing, it asks what the Python ladder asked.  Involve differs from the
-//! Python engine by design at three places, none of which a level 5 run
-//! meets: a damped segment coming taut from slack (Python stops there;
-//! Involve runs it from 1.3.0 and, from 1.3.1, also splits the step at the
-//! contact, which Python has no notion of); a node between two stretched
-//! segments carrying nothing (Involve runs cord over it at the drag's pull
-//! and, from 1.3.1, books its slide's energy as the friction loss with the
-//! stored energy carried over it under `damp`, where Python holds it and
-//! books nothing; 1.3.0 slid it and booked the whole flux as `node`); and a wrap that has come off (from 1.3.1 its
-//! angle reads as zero in the capstan law, where Python used the negative
-//! angle).  mk2's cords are undamped, so no segment's catch is split and
-//! no node between two damped segments relaxes, and no mk2 wrap comes off.
-//! The energy array's move at rung P.2 (`node` up, `balance` down, at most
+//! What it proves and what it cannot (written in 1.3.1): it holds
+//! Involve's mk2 to the figures mk2's design code gives, which are the
+//! figures the frozen tests asserted; where the two engines still do the
+//! same thing, it asks what the first engine's ladder asked.  Involve
+//! differs from the first engine by design at three places, none of which
+//! a level 5 run meets: a damped segment coming taut from slack (the first
+//! engine stops there; Involve runs it from 1.3.0 and, from 1.3.1, also
+//! splits the step at the contact, which the first engine has no notion
+//! of); a node between two stretched segments carrying nothing (Involve
+//! runs cord over it at the drag's pull and, from 1.3.1, books its slide's
+//! energy as the friction loss with the stored energy carried over it
+//! under `damp`, where the first engine holds it and books nothing; 1.3.0
+//! slid it and booked the whole flux as `node`); and a wrap that has come
+//! off (from 1.3.1 its angle reads as zero in the capstan law, where the
+//! first engine used the negative angle).  mk2's cords are undamped, so no
+//! segment's catch is split and no node between two damped segments
+//! relaxes, and no mk2 wrap comes off.
+//! The energy array's move in 1.3.1 (`node` up, `balance` down, at most
 //! 2.2e-13 J on all 22 runs) is the rule that leaves a term within the node
 //! row's resolution to the balance, which these tests do not read.  Where
 //! the differences are exercised: `crates/tendon/tests/calibrations.rs`
 //! (the catches, the split, the wrap come off, and the motor calibration
-//! against a copy of the Python engine patched with Involve's own changes)
+//! against a copy of the first engine patched with Involve's own changes)
 //! and `docs/model.md`, "Cords".
 //!
 //! Skipped in the fast tier (no `reference/`).
@@ -91,38 +96,38 @@ use common::{
 use involve_geom::consts::ROUTE_CLEARANCE_RADII;
 use involve_scene::json::{DumpOptions, Json, dumps};
 
-// -- tolerances (test_level5.py's, each with its reason) --------------------------------------------
-/// m: A.1 "within 1 mm".
+// -- tolerances (the frozen test's, each with its reason) -----------------------------------------
+/// m: every section in step, "within 1 mm".
 const IN_STEP: f64 = 1e-3;
-/// m: A.2 "within 0.5 mm".
+/// m: each winding against the design's, "within 0.5 mm".
 const WINDING_TOL: f64 = 0.5e-3;
 /// m: `test_5_D_winding_fit` - mechanics' winding fit against the exported
-/// routes' geometry, the same construction since rung 5.D: two
+/// routes' geometry, the same construction since the frozen test: two
 /// computations' agreement, not a model allowance.
 const FIT_GEOM_TOL: f64 = 1e-6;
-/// m: A.2 "`L.string_bias` slack within 2 mm".
+/// m: the strings' bias, "`L.string_bias` slack within 2 mm".
 const BIAS_TOL: f64 = 2e-3;
-/// Of `L.run_hub_tension`: rung 4.4's "the strings carry no tension during extension".
+/// Of `L.run_hub_tension`: the design's "the strings carry no tension during extension".
 const STRING_SLACK: f64 = 0.01;
 /// m: a stop closed - `tendon.STOP_PAST`, the stop's own resolution.
 const SEAT_GAP: f64 = 1e-6;
 /// N: a stop "carries no load" - under the solver's own force resolution
 /// (a step is accepted at a `NEWTON_TOL` residual).
 const NO_LOAD: f64 = NEWTON_TOL;
-/// Of `lock_take_up`'s S: A.1's seat clause as restated (rung 5.D), "within 20 %".
+/// Of `lock_take_up`'s S: each collar seated as its take-up predicts, "within 20 %".
 const SEAT_TAKEUP_TOL: f64 = 0.2;
-/// Of `lock_take_up`'s S: rung 5.1's angle-driven lock (the ruling of
-/// 2026-11-09) - the play never larger than predicted, one-sided.
+/// Of `lock_take_up`'s S: the lock is driven by the drum's angle, so its play is
+/// one-sided - never larger than predicted.
 const SEAT_PLAY_MAX: f64 = 1.0 + SEAT_TAKEUP_TOL;
-/// s: the rung's "target under 5 min CPU".
+/// s: the stroke's "target under 5 min CPU".
 const RUNTIME_CPU: f64 = 300.0;
-/// A.3: "within 20 %".
+/// The statics (tensions, torques, the drive's limit): "within 20 %".
 const STAT_TOL: f64 = 0.2;
-/// A.4: "within 20 %" (`level5.TIME_WINDOW`: the same number sizes the scene's windows).
+/// The timing: "within 20 %" (`level5.TIME_WINDOW`: the same number sizes the scene's windows).
 const TIME_TOL: f64 = 0.2;
-/// m: A.6 "B's base on the foot lip within 0.1 mm".
+/// m: the home, "B's base on the foot lip within 0.1 mm".
 const HOME_LIP_TOL: f64 = 0.1e-3;
-/// m: A.6 "every other section flush with B's top within 0.2 mm".
+/// m: the home, "every other section flush with B's top within 0.2 mm".
 const HOME_FLUSH_TOL: f64 = 0.2e-3;
 /// Motor time constants after a ramp before the cruise is read (e^-5 of the transient).
 const SETTLE_TAU: f64 = 5.0;
@@ -130,45 +135,45 @@ const SETTLE_TAU: f64 = 5.0;
 const STEP_TOL: f64 = 1e-3;
 /// s: `test_5_2_step`'s run - the ramp, the motor's transient and the cruise's start.
 const STEP_WINDOW: f64 = 0.4;
-/// m: `test_5_2_half_step` - half A.6's tightest band.
+/// m: `test_5_2_half_step` - half the home's tightest band (`HOME_LIP_TOL`).
 const HOME_STEP_TOL: f64 = 0.5 * HOME_LIP_TOL;
-/// Relative: `test_5_2_half_step` - a twentieth of A.4's band (the ruling of 2026-11-09).
+/// Relative: `test_5_2_half_step` - a twentieth of the timing band (`TIME_TOL`).
 const TIME_STEP_TOL: f64 = TIME_TOL / 20.0;
 /// s: the cycle's CPU, the tendon mode's "a stroke in a few minutes".
 const RUNTIME_CPU_52: f64 = 300.0;
-/// A.5: "moves it by `L.tip_hit_give` within 20 %" (A.3's band).
+/// The give: a push "moves it by `L.tip_hit_give` within 20 %" (the statics band).
 const GIVE_TOL: f64 = STAT_TOL;
-/// Relative: the play's cost to the give - a twentieth of A.5's band.
+/// Relative: the play's cost to the give - a twentieth of the give's band.
 const PLAY_GIVE_TOL: f64 = GIVE_TOL / 20.0;
-/// m: "the blade returns" - to A.6's resolution.
+/// m: "the blade returns" - to the home's resolution (`HOME_LIP_TOL`).
 const RETURN_TOL: f64 = HOME_LIP_TOL;
 /// m/s (rad/s on the drum): the stack at rest where a give is read.
 const SETTLED_SPEED: f64 = 1e-4;
 /// rad: the drum unmoved through the push (roundoff).
 const DRUM_HELD: f64 = 1e-9;
-/// m: A.7 - each cable's per-segment rest lengths cycle to cycle.
+/// m: no drift - each cable's per-segment rest lengths cycle to cycle.
 const DRIFT_TOL: f64 = 0.1e-3;
 /// counts: the firmware's re-zero lands within the encoder's resolution.
 const ENCODER_COUNTS: f64 = 1.0;
-/// s: rung 5.4's budget, both runs at once.
+/// s: the repeated cycles' budget, both runs at once.
 const RUNTIME_WALL_54: f64 = 900.0;
 /// counts: the firmware's stall test - no encoder progress for `STALL_MS`.
 const STALL_COUNTS: f64 = ENCODER_COUNTS;
 /// Runs at once: the container's 20 GiB against a sweep run's peak RSS.
 const SWEEP_WORKERS: usize = 8;
-/// s: rung 5.5's budget for the fourteen runs at once.
+/// s: the sweep's and orientations' budget for the fourteen runs at once.
 const RUNTIME_WALL_55: f64 = 1200.0;
 
-// -- level5.py's constants the tests read ---------------------------------------------------------
+// -- the frozen scene builder's constants the tests read ------------------------------------------
 /// s: the cycle's step (`level5.CYCLE_STEP`).
 const CYCLE_STEP: f64 = 1e-3;
 /// level5.CYCLES.
 const CYCLES: usize = 3;
-/// `level5.SWEEP_MU` and `SWEEP_STEP`: B.1's lip frictions, 0.05 - 0.15 by 0.01.
+/// `level5.SWEEP_MU` and `SWEEP_STEP`: the sweep's lip frictions, 0.05 - 0.15 by 0.01.
 const SWEEP_MU: (f64, f64) = (0.05, 0.15);
 /// `level5.SWEEP_STEP`.
 const SWEEP_STEP: f64 = 0.01;
-/// B.2's three orientations (the exporter's scene.BLADE keys) and their runs.
+/// The blade's three orientations (the exporter's scene.BLADE keys) and their runs.
 const BLADES: [(&str, &str); 3] = [
     ("up", "cycle"),
     ("down", "cycle_down"),
@@ -212,8 +217,8 @@ fn l5_dir(name: &str) -> Option<PathBuf> {
 }
 
 /// The binary's arguments for an L5 scene: the `lock_shim` pair without its
-/// start checks (ruling 3 of 2026-11-11: refused by the guide check, by
-/// construction), every other scene with them.
+/// start checks (refused by the guide check, by construction: the
+/// module's doc), every other scene with them.
 fn extra(name: &str) -> &'static [&'static str] {
     if name.contains(LOCK_SHIM) {
         &["--no-check"]
@@ -233,8 +238,8 @@ fn single(name: &str) -> Option<R5> {
 }
 
 /// The L5 runs `names` side by side (`involve run ... --jobs N`, as the
-/// Python fixtures' process pools), once per test binary: the runs and the
-/// batch's wall time.
+/// frozen fixtures' process pools), once per test binary: the runs and
+/// their wall time together.
 fn batch(
     cell: &'static OnceLock<(Vec<Arc<R5>>, f64)>,
     tag: &str,
@@ -300,7 +305,7 @@ fn zof<'a>(z: &'a [(String, Vec<f64>)], k: &str) -> &'a [f64] {
         .1
 }
 
-/// Per frame: the largest |own travel - B's| over the sections (A.1's in step).
+/// Per frame: the largest |own travel - B's| over the sections (the in-step band's reading).
 fn in_step(z: &[(String, Vec<f64>)]) -> Vec<f64> {
     let n = z[0].1.len();
     let zb = &z[0].1;
@@ -650,7 +655,7 @@ fn cycle_phases(x: &R5) -> Ph {
     phases(x, x.motor("settle"), off[0], x.motor("press"), off[1], None)
 }
 
-/// _`cycle_phases`: each cycle's of a rung 5.4 run, with its push's frames.
+/// _`cycle_phases`: each cycle's of a repeated-cycles run, with its push's frames.
 fn cycles_phases(x: &R5) -> Vec<Ph> {
     let cyc = arr(path(x.ans(), &["cycles"]));
     let t = &x.run.t;
@@ -742,7 +747,7 @@ fn reading(x: &R5, ph: &Ph) -> Reading {
     out
 }
 
-/// _`cycle_reading`: one cycle's of a rung 5.4 run.
+/// _`cycle_reading`: one cycle's of a repeated-cycles run.
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -838,7 +843,7 @@ fn at(v: &[f64], i: usize, w: f64) -> f64 {
     v[i] + w * (v[i + 1] - v[i])
 }
 
-/// The A.2 windings at the drum's stroke angle (frame i, weight w) from
+/// The windings (the 0.5 mm band) at the drum's stroke angle (frame i, weight w) from
 /// frame i0: each winding against mechanics' and the geometry's.  Failures.
 fn windings_check(x: &R5, i0: usize, i: usize, w: f64, label: &str) -> Vec<String> {
     let r = &x.run;
@@ -921,7 +926,7 @@ fn working_strength(x: &R5) -> f64 {
     x.p("string_break_strength") / x.p("string_safety_factor")
 }
 
-// == rung 5.1 =========================================================================================
+// == mk2's stroke as designed: in step, the lock and its seat, the strings ========================
 
 fn mk2_run() -> Option<R5> {
     single("stroke")
@@ -1100,7 +1105,7 @@ fn test_5_1_seat() {
     assert!(bad.is_empty(), "the lock not as designed: {bad:?}");
 }
 
-/// Variant `lock_shim` (run with `--no-check`: ruling 3, the module's doc).
+/// Variant `lock_shim` (run with `--no-check`, as the module's doc says).
 #[test]
 #[expect(
     clippy::many_single_char_names,
@@ -1146,7 +1151,7 @@ fn test_5_1_string_slack() {
     let e = stroke_end(&x);
     let st_ = path(x.ans(), &["stroke"]);
     let (t0, te) = (num(path(st_, &["t0"])), num(path(st_, &["t_end"])));
-    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
+    // the extension's frames after its start (the counted clock, 1.3.0): the frame at t0
     // is the strings at their lay, run_hub_tension x STRING_SLACK to 4e-10 N (by the exporter's
     // design), before the stroke has moved; the summed clock put that frame at
     // 0.019999999999999976 s and so outside `t >= t0` by its roundoff, the counted one at
@@ -1200,7 +1205,7 @@ fn test_5_1_runtime() {
     assert!(r.wall < RUNTIME_CPU);
 }
 
-// == rung 5.2 =========================================================================================
+// == one cycle: statics, timing, the home, the step's effect ======================================
 
 fn cycle_run() -> Option<(R5, Ph)> {
     let x = single("cycle")?;
@@ -1333,7 +1338,7 @@ fn test_5_2_statics() {
     assert!(mpk <= lim * (1.0 + 1e-12));
 }
 
-/// richardson's first order at ratio 2 (the Python's defaults).
+/// richardson's first order at ratio 2 (the frozen test's defaults).
 fn rich(a: f64, b: f64) -> f64 {
     richardson(a, b, 2.0, 1)
 }
@@ -1516,10 +1521,10 @@ fn scene_at_step(name: &str, h: f64, dir: &Path) -> PathBuf {
 }
 
 /// `test_5_2_step`: the design's first `STEP_WINDOW` s at `CYCLE_STEP` and at a
-/// fifth of it.  The Python test stepped a solver for `STEP_WINDOW` s; here
+/// fifth of it.  The frozen test stepped a solver for `STEP_WINDOW` s; here
 /// the binary runs the cycle's scene for `--duration STEP_WINDOW` at each
 /// step (the same scene, its step set) and the last frame is read.  (The
-/// Python test also turned the route checks off - a speed setting; the
+/// frozen test also turned the route checks off - a speed setting; the
 /// checks only read the state.)
 #[test]
 fn test_5_2_step() {
@@ -1648,7 +1653,7 @@ fn test_5_2r_richardson() {
             .abs()
             < 1e-15
     );
-    // the Python helper took dicts and arrays elementwise: here each element is a scalar call
+    // the frozen helper took dicts and arrays elementwise: here each element is a scalar call
     let d: Vec<f64> = [(1.0, 0.5), (1.0, 0.5), (2.0, 1.0)]
         .iter()
         .map(|(a, b)| rich(*a, *b))
@@ -1656,13 +1661,14 @@ fn test_5_2r_richardson() {
     assert!(d[0] == 0.0 && d[1..].iter().all(|v| v.abs() < 1e-8));
 }
 
-// == rung 5.D =========================================================================================
+// == the design alone: winding fit, spare groove, home faces, firmware ============================
 
 /// The layout (expected.json's, the design's mechanics.layout).
 fn design_layout() -> Option<R5> {
     let dir = l5_dir("cycle")?;
     let ex = read_json(&dir.join("expected.json"));
-    // no run: the 5.D checks read the design alone; the run handle is the cached cycle's when one exists
+    // no run: these checks read the design alone; the run handle is the cached cycle's when one
+    // exists
     Some(R5 {
         run: Arc::new(empty_run()),
         ex,
@@ -1690,7 +1696,7 @@ fn empty_run() -> Run {
 #[test]
 #[expect(
     clippy::similar_names,
-    reason = "the Python test's own names (lay, layf)"
+    reason = "the frozen test's own names (lay, layf)"
 )]
 fn test_5_d_winding_fit() {
     let Some(x) = design_layout() else { return };
@@ -1757,7 +1763,7 @@ fn unwrap(a: &[f64]) -> Vec<f64> {
 #[test]
 #[expect(
     clippy::similar_names,
-    reason = "the Python test's own names (zin, zmin)"
+    reason = "the frozen test's own names (zin, zmin)"
 )]
 fn test_5_d_spare_groove() {
     let Some(x) = design_layout() else { return };
@@ -1821,7 +1827,7 @@ fn test_5_d_spare_groove() {
 
 /// `test_5_D_home_faces`: the exported scene at f 0, its stops' gaps as the
 /// solver reads them at t = 0 - the binary's first frame of the lay scene
-/// (the Python test built a solver on it and read its state).
+/// (the frozen test built a solver on it and read its state).
 #[test]
 fn test_5_d_home_faces() {
     let Some(x) = design_layout() else { return };
@@ -1901,7 +1907,7 @@ fn test_5_d_firmware() {
     assert!(0.0 < fv("HOME_APPROACH_COUNTS") && fv("HOME_APPROACH_COUNTS") < fv("RAMP_COUNTS"));
 }
 
-// == rung 5.3 =========================================================================================
+// == a push on the blade's tip: the give, the return, the load path ===============================
 
 fn push_frames(x: &R5) -> PushFr {
     let t = &x.run.t;
@@ -2089,9 +2095,9 @@ fn test_5_3_runtime() {
     }
 }
 
-// == rung 5.4 =========================================================================================
+// == repeated cycles with a push, at the step and half of it ======================================
 
-/// The rung's two runs (the scene's step and half of it), side by side:
+/// The two repeated-cycles runs (the scene's step and half of it), side by side:
 /// (full, half), each with its cycles' phases, and the wall of both.
 struct Cycles {
     full: (Arc<R5>, Vec<Ph>),
@@ -2153,7 +2159,7 @@ fn test_5_4_cascade() {
             .collect();
         let i = argmax(&off);
         println!(
-            "\n  {key}: in step worst {:.4} mm at t {:.4} s (under the pushes {:.4} mm, A.5's)",
+            "\n  {key}: in step worst {:.4} mm at t {:.4} s (under the pushes {:.4} mm)",
             off[i] * 1e3,
             x.run.t[i],
             vmax(&pick(&off_all, &p)) * 1e3
@@ -2206,7 +2212,7 @@ fn test_5_4_windings() {
                 .map(|b| format!("{} {b}", n + 1)),
         );
         // the strings' window: from where the drum has paid out the stretch the previous home left
-        // in them (test_level5.py's comment: the home's pull, not the extension's)
+        // in them (the frozen test's comment: the home's pull, not the extension's)
         let i_pre = ph.i_on - 1;
         let stretch = string_cables(r)
             .iter()
@@ -2474,7 +2480,7 @@ fn test_5_4_home() {
             rv(&conv, worst) * 1e3
         );
         if !(rv(&conv, "lip") < HOME_LIP_TOL && rv(&conv, worst).abs() < HOME_FLUSH_TOL) {
-            bad.push(format!("{} A.6", n + 1));
+            bad.push(format!("{} home", n + 1));
         }
         for (key, x, c) in [("full", &full.0, cf), ("half", &half.0, ch)] {
             let r = &x.run;
@@ -2609,9 +2615,9 @@ fn test_5_4_runtime() {
     assert!(c.wall < RUNTIME_WALL_54);
 }
 
-// == rung 5.5 =========================================================================================
+// == the lip-friction sweep and the blade's three orientations ====================================
 
-/// B.1's grid (`level5.sweep_mus`): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
+/// The sweep's grid (`level5.sweep_mus`): 0.05, 0.06, ..., 0.15, rounded to 10 digits.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a test's counts, indices and rounded values, well inside each type's range"
@@ -2740,7 +2746,7 @@ fn sweep_reading(x: &R5, ph: &Ph) -> SweepRd {
 
 #[expect(
     clippy::struct_field_names,
-    reason = "the friction sweep's runs, named as the Python test names them"
+    reason = "the friction sweep's runs, named as the frozen test names them"
 )]
 struct Sweep {
     sweep: Vec<(f64, SRun)>,
@@ -2748,7 +2754,7 @@ struct Sweep {
     wall: f64,
 }
 
-/// Rung 5.5's fourteen runs, `SWEEP_WORKERS` at once.
+/// The sweep's and orientations' fourteen runs, `SWEEP_WORKERS` at once.
 fn sweep_runs() -> Option<&'static Sweep> {
     static CELL: OnceLock<(Vec<Arc<R5>>, f64)> = OnceLock::new();
     static SW: OnceLock<Sweep> = OnceLock::new();
@@ -2884,7 +2890,8 @@ fn test_5_5_sweep_limit() {
     let (m_hi, s_hi) = under.last().expect("a friction under the limit");
     let ratio =
         s_hi.rd.cruise.unwrap() / num(path(&s_hi.x.ex, &["mechanics_at_mu", "drum_torque_run"]));
-    // mu at which k x mechanics' cruise torque meets the limit, bisected (40 halvings, as the Python)
+    // mu at which k x mechanics' cruise torque meets the limit, bisected (40 halvings, as the
+    // frozen test)
     let cross = |k: f64| {
         let (mut lo, mut hi) = SWEEP_MU;
         for _ in 0..40 {
@@ -2901,7 +2908,7 @@ fn test_5_5_sweep_limit() {
     let band = (cross(1.0 + STAT_TOL), cross(1.0 - STAT_TOL));
     println!(
         "\n  the run current meets the driver's limit ({lim:.5} N m) at lip friction {mu_run:.4} (the run's cruise {ratio:.4} x mechanics' at \
-         {m_hi:.2}); mechanics at {mu_mech:.4} (A.3's band {:.4} - {:.4})",
+         {m_hi:.2}); mechanics at {mu_mech:.4} (the statics band {:.4} - {:.4})",
         band.0, band.1,
     );
     for (m, s) in &sw.sweep {

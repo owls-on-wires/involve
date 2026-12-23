@@ -1,35 +1,39 @@
-//! Level T (the Python ladder's `tests/test_levelT.py`, rungs T.1 and T.2)
-//! as Rust tests over the binary's outputs: the same thirty tests, one Rust
-//! test each (a parametrised Python test is one Rust test per parameter),
-//! the same tolerances and the same derivations (rung V.0 of 1.0.0).
+//! Level T, the tendon calibrations (a hang, a capstan, a tackle, a drum, a
+//! stop, the work, the step, the route monitors and the format) and r4's
+//! stroke from mk2's exporter, as Rust tests over the binary's outputs.  The
+//! fixtures were made by the first engine, the earlier Python program: its
+//! ladder's level-T tests, frozen into the reference set (copied for 1.0.0
+//! on 2026-11-11).  The same thirty tests, one Rust test each (a
+//! parametrised frozen test is one Rust test per parameter), the same
+//! tolerances and the same derivations (1.0.0).
 //!
-//! Each test runs `involve run` on the frozen scene the Python test built
+//! Each test runs `involve run` on the frozen scene its frozen test built
 //! (`reference/T1/<run>/scene.json`, `reference/T2/r4_*`: the scene the
 //! freeze wrote from the same builder), reads tendon.npz, events.csv and
 //! summary.md, derives its expected value from the scene exactly as the
-//! Python test did (the geometry, masses, stiffness and friction table, the
+//! frozen test did (the geometry, masses, stiffness and friction table, the
 //! analytic hang, capstan, tackle, drum and stop answers) and asserts the
-//! run against it.  The derivation here is the authority: until goal-v1.4.0
-//! (rung C.4b) each test also checked that its derivation equalled the
-//! figure the freeze recorded from the Python test (T.1's `expected.json`,
+//! run against it.  The derivation here is the authority: until 1.4.0
+//! each test also checked that its derivation equalled the figure the
+//! freeze recorded from the frozen test (the T1 runs' `expected.json`,
 //! 1e-12 relative), that each tolerance was the one the freeze recorded,
 //! and that the route test's event set was the freeze's; those
-//! cross-checks with the Python test are gone, and T.1's `expected.json`
-//! files, still in the reference set, are read by nothing here.  T.2's
-//! figures from mk2's `mechanics` (the routes' lengths at f 0 and 1,
+//! cross-checks with the frozen test are gone, and the T1 runs'
+//! `expected.json` files, still in the reference set, are read by nothing
+//! here.  r4's figures from mk2's `mechanics` (the routes' lengths at f 0 and 1,
 //! `windings_at`, `_solve_cascade`'s tensions, the exporter's stroke and
 //! roles, the layout) cannot be derived without that design code, which is
 //! not in this repository: they are read from
 //! `reference/T2/r4_stroke/expected.json`, where the freeze wrote them from
-//! it, as the frozen numbers the design gave, with the Python test's
+//! it, as the frozen numbers the design gave, with the frozen test's
 //! derivation around them carried here.
 //!
-//! Where the Python test called into the Python engine instead of reading
+//! Where the frozen test called into the first engine instead of reading
 //! a run (`TendonSolver.tstate()` every output frame, `sol.energy()`), the
 //! same quantity is read from the binary's tendon.npz, which holds that
 //! state at every output frame (`trajectory` format 1).  Where it ran
 //! `run.run` (the start checks first: stop, work, faults) the binary runs
-//! as `involve run`; where it ran `run_tendon` (T.2) as `involve run
+//! as `involve run`; where it ran `run_tendon` (r4) as `involve run
 //! --no-check`.  CPU budgets are held on the binary's wall time, which is
 //! no less than its CPU for one serial run.
 //!
@@ -56,14 +60,14 @@ use common::{
 };
 use involve_scene::json::{Json, loads};
 
-// -- tolerances (test_levelT.py's, each with its reason) ---------------------------------------------
+// -- tolerances (the frozen test's, each with its reason) -----------------------------------------
 /// A static answer within 10 Newton residuals' worth of stretch: "exact".
 const STATIC_STRETCHES: f64 = 10.0;
 /// The tension ratio across a slipping node: the bound itself, to the residual.
 const SLIP_RATIO_TOL: f64 = 1e-6;
 /// The capstan Atwood's acceleration (0.1 %, the ladder's analytic-case tolerance).
 const ACC_TOL: f64 = 1e-3;
-/// 0.1 %: rung 1.1 / calibration 2's motion tolerance.
+/// 0.1 %: calibration 2's motion tolerance, the first engine's analytic-case one.
 const RATE_TOL: f64 = 1e-3;
 /// 0.1 %: calibration 2's tension tolerance.
 const FORCE_TOL: f64 = 1e-3;
@@ -75,20 +79,21 @@ const WORK_TOL: f64 = 1e-3;
 const STEP_TOL: f64 = 1e-3;
 /// m: the stop's face to the step's resolution (`NEWTON_TOL` over the stop's scale).
 const STOP_SETTLE: f64 = 1e-9;
-/// m: A.1 / rung 4.4 - every section in step within 1 mm at every output.
+/// m: r4's design - every section in step within 1 mm at every output.
 const T2_IN_STEP: f64 = 1e-3;
-/// m: rung 4.4's payout / intake tolerance.
+/// m: the r4 stroke's payout / intake tolerance.
 const T2_WINDING_TOL: f64 = 0.5e-3;
-/// The cruise's tensions against _`solve_cascade` (rung T.2's bound).
+/// The cruise's tensions against _`solve_cascade` (the frozen r4 test's bound).
 const T2_TENSION_TOL: f64 = 0.04;
-/// Of L.travel: a gap to 4.4a's particle stroke past this is investigated (fails).
+/// Of L.travel: a gap to the first engine's particle-solver stroke past this is investigated
+/// (fails).
 const T2_PARTICLE_GAP: f64 = 0.05;
-/// Of `L.run_hub_tension`: rung 4.4's 'strings slack during the extension'.
+/// Of `L.run_hub_tension`: the r4 stroke's 'strings slack during the extension'.
 const T2_STRING_SLACK: f64 = 0.01;
-/// s: the stroke's solve, the rung's 'a stroke in under a minute'.
+/// s: the stroke's solve, the frozen test's 'a stroke in under a minute'.
 const T2_CPU: f64 = 60.0;
 
-// -- the scene builder's constants (levelT.py) the tests read windows with ------------------------
+// -- the frozen scene builder's constants the tests read windows with -----------------------------
 /// The cord's material in every friction pair (levelT.CORD).
 const CORD: &str = "cord";
 /// s: the calibrations' step (levelT.STEP; `test_T_1_step` halves and doubles it).
@@ -102,7 +107,7 @@ const DR_SETTLE: f64 = 0.1;
 /// s: the work scene's drum ramp (`levelT.WK_RAMP`).
 const WK_RAMP: f64 = 0.08;
 
-/// T.1's frozen scene `name` (`reference/T1/<name>/scene.json`), or None
+/// A T1 run's frozen scene `name` (`reference/T1/<name>/scene.json`), or None
 /// without the reference set.
 fn t1(name: &str) -> Option<PathBuf> {
     Some(reference()?.join("T1").join(name).join("scene.json"))
@@ -117,7 +122,7 @@ fn sim(scene: &Path) -> Arc<Run> {
 /// R) coming from `P_in` and leaving for `P_out`, turning positively about the
 /// axis: each point's tangent direction, then the angle from the arriving
 /// direction to the leaving one about the axis, in [0, 2 pi)
-/// (`test_levelT.tangent_turn`, written from the construction).
+/// (the frozen test's `tangent_turn`, written from the construction).
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -224,7 +229,7 @@ fn capstan_theta(sc: &Json) -> f64 {
 
 /// (theta, e^(mu theta), mass 1's acceleration while it slips): the capstan
 /// Atwood's for an extensible cord, by fixed point from the inextensible
-/// answer (`test_levelT.capstan_expect`, its docstring's derivation).
+/// answer (the frozen test's `capstan_expect`, its documented derivation).
 fn capstan_expect(sc: &Json) -> (f64, f64, f64) {
     let th = capstan_theta(sc);
     let post = st(body(sc, "Post"), "material");
@@ -386,7 +391,7 @@ fn t_1_tackle_mu0_2() {
 
 /// (payout: rest length off the drum from the mass's place and the
 /// groove's walk; the window's drive torque; the tension's moment about the
-/// axis) - `test_levelT.drum_answer`.
+/// axis) - the frozen test's `drum_answer`.
 #[expect(
     clippy::many_single_char_names,
     reason = "a test's quantities, named as in its derivation"
@@ -733,8 +738,8 @@ fn t_1_route_events() {
 /// version 3 and loads back the same; a scene without them is written as
 /// version 2; a route with an unknown node type, a via at an end, or a
 /// tendon scene not in mode 'tendon' is refused at load.  Through the
-/// scene crate's reader and writer (the binary's), as the Python test went
-/// through `Scene.load` / `save`.
+/// scene crate's reader and writer (the binary's), as the frozen test went
+/// through the first engine's `Scene.load` / `save`.
 #[test]
 #[expect(
     clippy::float_cmp,
@@ -747,8 +752,8 @@ fn t_1_format() {
     };
     let src = read_json(&scene);
     let sc = involve_scene::Scene::load(&scene).expect("the tackle loads");
-    // the old writer's text (rung AN.5: `Scene::to_json` writes version 19's layout, and this
-    // test is the Python T.1's, of the format it wrote)
+    // the old writer's text (2.0.0: `Scene::to_json` writes version 19's layout, and this
+    // test is the frozen calibrations', of the format version 3 they were written in)
     let old =
         |s: &involve_scene::Scene| involve_scene::legacy::written(s).expect("read as version 3");
     let text = old(&sc);
@@ -818,8 +823,8 @@ fn set(d: &mut Json, k: &str, v: Json) {
     *get_mut(d, k) = v;
 }
 
-/// JSON equality as Python's `==` on loaded JSON (an int equals the float
-/// of its value).
+/// JSON equality with numbers compared by value (an int equals the float
+/// of its value), as the frozen test compared loaded JSON.
 fn json_eq(a: &Json, b: &Json) -> bool {
     match (a, b) {
         (Json::Int(_) | Json::Float(_), Json::Int(_) | Json::Float(_)) => a.as_f64() == b.as_f64(),
@@ -835,7 +840,7 @@ fn json_eq(a: &Json, b: &Json) -> bool {
     }
 }
 
-// == rung T.2: r4 from mk2's exporter ===============================================================
+// == r4's stroke from mk2's exporter ==============================================================
 
 struct T2 {
     run: Arc<Run>,
@@ -845,7 +850,7 @@ struct T2 {
 /// `levelT.r4_stroke` run once (`run_tendon`: `--no-check`), with the freeze's
 /// expected.json (the exporter's answer, the layout, mechanics' figures: the
 /// numbers mk2's design code gave, read as frozen; its `tolerances` table,
-/// the Python test's, is no longer compared, C.4b).
+/// the frozen test's, is no longer compared since 1.4.0).
 fn r4_run() -> Option<T2> {
     let root = reference()?;
     let dir = root.join("T2/r4_stroke");
@@ -1033,7 +1038,7 @@ fn t_2_windings() {
     assert!(worst < T2_WINDING_TOL);
     let st = path(ex, &["exporter", "stroke"]);
     let (t0, tt) = (num(path(st, &["t0"])), num(path(st, &["T"])));
-    // the extension's frames after its start (rung S.1, 1.3.0's rule 5): the frame at t0
+    // the extension's frames after its start (the counted clock, 1.3.0): the frame at t0
     // is the strings at their lay, 1 % of the hub's tension by the exporter's design, before the
     // stroke has moved; the summed clock put it a roundoff before t0, outside `t >= t0`, the
     // counted one at t0 exactly (level_5.rs's test_5_1_string_slack, the same)
@@ -1245,7 +1250,7 @@ fn t_2_runtime() {
         "  r4 stroke: {} steps, {} frames; wall {:.1} s (the binary's, route checks included), span checks {} in {:.1} s CPU",
         r.steps, r.frames, r.wall, r.route_checks, r.route_cpu
     );
-    // the Python test bounded the solve's CPU (the run's less the span checks); the binary's wall
+    // the frozen test bounded the solve's CPU (the run's less the span checks); the binary's wall
     // time is no less than the whole run's CPU (one serial run), so this bound is the stricter
     assert!(r.wall < T2_CPU);
 }
