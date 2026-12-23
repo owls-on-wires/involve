@@ -1,8 +1,8 @@
-// plotted.ts's PLOTTED held to the plot's menu (rung F.6): every kind of
+// plotted.ts's PLOTTED held to the plot's menu (1.7.0): every kind of
 // quantity the menu can offer is the kind PLOTTED names for an array, and
 // every kind PLOTTED names is offered, on a run that has each element
-// (a cord, a slide, a driven hinge, a stop, a spring and, since rung J.7 of
-// 1.9.0, a twisted segment, carried by its cord).  The other half, every
+// (a cord, a slide, a driven hinge, a stop, a spring and, since 1.9.0,
+// a twisted segment, carried by its cord).  The other half, every
 // tendon.npz array in PLOTTED or NOT_PLOTTED, is the Rust test
 // `every_tendon_array_is_plotted_or_listed_with_its_reason`
 // (crates/involve/tests/outputs.rs), which reads the output crate's lists.
@@ -27,16 +27,16 @@ const meta = {
 /** The twisted segment, named as the series names it and by its cord. */
 const twists = [{ name: "rope:0", cable: "rope" }];
 
-describe("PLOTTED against the plot's menu (F.6)", () => {
+describe("PLOTTED against the plot's menu (1.7.0)", () => {
   it("offers exactly the kinds PLOTTED names, on a run with every element", () => {
     const offered = new Set(quantityOptions(bodies, [{ name: "rope" }], meta, { names: ["hang"] }, twists).map((o) => o.quantity.kind));
     expect([...offered].sort()).toEqual([...new Set(Object.values(PLOTTED))].sort());
   });
   it("maps each array to the kind whose option shows that array's element", () => {
-    // the owner's note on attempt 1: the set of kinds alone would pass with
-    // two arrays' kinds swapped.  Each array here names the option its
-    // element is offered as on this run, and the words that option must
-    // say; the option's kind is then PLOTTED's for the array.
+    // the set of kinds alone would pass with two arrays' kinds swapped.
+    // Each array here names the option its element is offered as on this
+    // run, and the words that option must say; the option's kind is then
+    // PLOTTED's for the array.
     const shows: Record<keyof typeof PLOTTED, { key: string; words: RegExp }> = {
       tension: { key: "tension:0", words: /^rope: tension\b/ },
       q: { key: "coordinate:1", words: /^Car: travel\b/ },
@@ -45,7 +45,7 @@ describe("PLOTTED against the plot's menu (F.6)", () => {
       stop_force: { key: "stop:0", words: /^stop Frame\.buffer\|Car\.floor: force\b/ },
       spring_force: { key: "spring_force:0", words: /^hang: spring force\b/ },
       spring_length: { key: "spring_length:0", words: /^hang: spring length\b/ },
-      // rung J.7: by its cord's name, the cord carrying it
+      // 1.9.0: by its cord's name, the cord carrying it
       twist_angle: { key: "twist_angle:0", words: /^rope: twist, turns$/ },
       twist_length: { key: "twist_length:0", words: /^rope: twisted length, mm$/ },
     };
@@ -80,12 +80,12 @@ describe("PLOTTED against the plot's menu (F.6)", () => {
   });
 });
 
-// Rung K.8 (1.10.0; the owner's ruling (a) on its question 4): a runner's
+// 1.10.0: a runner's
 // place, friction and normal force are plotted per runner and exported.
 // Their table, RUNNER_PLOTTED, is held here to the output crate's own list
 // (`RUNNER_FIELDS` in crates/output/src/tendon.rs, read as text: the Rust
 // test of PLOTTED does not read it yet) and to the menu.
-describe("RUNNER_PLOTTED against tendon.npz's runner arrays and the plot's menu (K.8)", () => {
+describe("RUNNER_PLOTTED against tendon.npz's runner arrays and the plot's menu (1.10.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const m = /pub const RUNNER_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
   const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
@@ -132,7 +132,7 @@ describe("RUNNER_PLOTTED against tendon.npz's runner arrays and the plot's menu 
   });
 });
 
-describe("a sleeve's several segments in the menu (K.8)", () => {
+describe("a sleeve's several segments in the menu (1.10.0)", () => {
   it("names each by its segment where its cord has more than one, by its cord alone where it has one", () => {
     const two = quantityOptions(bodies, [{ name: "rough" }, { name: "rope" }], null, null, [
       { name: "rough:0", cable: "rough" },
@@ -148,14 +148,14 @@ describe("a sleeve's several segments in the menu (K.8)", () => {
   });
 });
 
-// Rung U.7 (1.12.0): a coupling's force, d and loss are plotted per
+// 1.12.0: a coupling's force, d and loss are plotted per
 // coupling and exported, the spring's peer surfaces.  Their table,
 // COUPLING_PLOTTED, is held here to the output crate's own list
 // (`COUPLING_FIELDS` in crates/output/src/tendon.rs, read as text, as the
 // runners' are) and to the menu; each array's unit follows its driven
 // body's joint (a torque and an angle on a hinge, a force and a length on
 // a slide: PROTOCOL.md "The couplings' series").
-describe("COUPLING_PLOTTED against tendon.npz's coupling arrays and the plot's menu (U.7)", () => {
+describe("COUPLING_PLOTTED against tendon.npz's coupling arrays and the plot's menu (1.12.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const m = /pub const COUPLING_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
   const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
@@ -218,14 +218,14 @@ describe("COUPLING_PLOTTED against tendon.npz's coupling arrays and the plot's m
   });
 });
 
-// Rung W.7 (1.13.0): a pin's reaction (its two components along its
+// 1.13.0: a pin's reaction (its two components along its
 // normals) and a slot's (its one) are plotted per component and exported,
 // the spring's peer surfaces.  Their table, PIN_PLOTTED, is held here to
 // the output crate's own list (`REACTION_FIELDS` in
 // crates/output/src/tendon.rs, read as text, as the couplings' are), and
 // PIN_NOT_PLOTTED to `PIN_FIELDS` (the world sum the protocol does not
 // send); the values are read from the frame's own column, in N.
-describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (W.7)", () => {
+describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (1.13.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const listOf = (name: string): string[] | null => {
     const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
@@ -290,13 +290,13 @@ describe("PIN_PLOTTED against tendon.npz's reaction arrays and the plot's menu (
   });
 });
 
-// Rung X.7 (1.14.0): a screw's turn and friction torque and a joint
+// 1.14.0: a screw's turn and friction torque and a joint
 // spring's moment and its joint's coordinate are plotted and exported, the
 // slide's and the spring's peer surfaces.  Their table, SCREW_PLOTTED, is
 // held here to the output crate's own lists (`SCREW_FIELDS` and
 // `JOINT_SPRING_FIELDS` in crates/output/src/tendon.rs, read as text, as
 // the pins' are); the values are read from the frame's own columns.
-describe("SCREW_PLOTTED against tendon.npz's screw and joint spring arrays and the plot's menu (X.7)", () => {
+describe("SCREW_PLOTTED against tendon.npz's screw and joint spring arrays and the plot's menu (1.14.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const listOf = (name: string): string[] | null => {
     const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
@@ -362,14 +362,14 @@ describe("SCREW_PLOTTED against tendon.npz's screw and joint spring arrays and t
   });
 });
 
-// Rung Y.8 (1.15.0): a contact's normal force, friction and gap are
+// 1.15.0: a contact's normal force, friction and gap are
 // plotted and exported, the spring's peer surfaces.  Their table,
 // CONTACT_PLOTTED, is held here to the output crate's own list
 // (`CONTACT_FIELDS` in crates/output/src/tendon.rs, read as text, as the
 // pins' are), with `contact_point` in CONTACT_NOT_PLOTTED with its reason;
 // the values are read from the frame's own columns, the friction as its
 // world vector's size.
-describe("CONTACT_PLOTTED against tendon.npz's contact arrays and the plot's menu (Y.8)", () => {
+describe("CONTACT_PLOTTED against tendon.npz's contact arrays and the plot's menu (1.15.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const m = /pub const CONTACT_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
   const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : null;
@@ -419,14 +419,14 @@ describe("CONTACT_PLOTTED against tendon.npz's contact arrays and the plot's men
   });
 });
 
-// Rung Z.7 (1.16.0): a law's force, gap and friction are plotted and
+// 1.16.0: a law's force, gap and friction are plotted and
 // exported, the contact's peer surfaces.  Their table, LAW_PLOTTED, is held
 // here to the output crate's own lists (`LAW_FIELDS` and
 // `LAW_FRICTION_FIELDS` in crates/output/src/tendon.rs, read as text, as
 // the contacts' are), with the rest in LAW_NOT_PLOTTED with its reason.
 // The force and gap are in body_b's unit: a slide's force and length, a
 // hinge's moment and angle (`linear`, the joint spring's rule).
-describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (Z.7)", () => {
+describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (1.16.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const list = (name: string): string[] | null => {
     const m = new RegExp(`pub const ${name}: \\[&str; (\\d+)\\] = \\[([^\\]]*)\\];`).exec(src);
@@ -493,7 +493,7 @@ describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (Z.7)"
   });
 });
 
-// Rung AA.7 (1.17.0): each body's joint reaction, force and moment, is
+// 1.17.0: each body's joint reaction, force and moment, is
 // plotted at its size and exported, the cord's tension's and the
 // contact's peer surfaces.  Their table, REACTION_PLOTTED, is held here to
 // the output crate's own list (`JOINT_REACTION_FIELDS` in
@@ -501,7 +501,7 @@ describe("LAW_PLOTTED against tendon.npz's law arrays and the plot's menu (Z.7)"
 // are each world vector's length, read from the frame's own entry (a
 // contact's friction's rule); not a line's quantities: a body's, carried
 // in the read-out table with every body's (a screw's rule).
-describe("REACTION_PLOTTED against tendon.npz's joint reactions and the plot's menu (AA.7)", () => {
+describe("REACTION_PLOTTED against tendon.npz's joint reactions and the plot's menu (1.17.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const m = /pub const JOINT_REACTION_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
   const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : null;
@@ -580,12 +580,12 @@ describe("REACTION_PLOTTED against tendon.npz's joint reactions and the plot's m
   });
 });
 
-// A belt (rung AB.7, 1.18.0): its peer is the cable.  Its tension is a
+// A belt (1.18.0): its peer is the cable.  Its tension is a
 // cable's, the largest along it, the closing segment (node n - 1 back to
 // node 0) included, plotted and exported as a cord's; its slip over a
-// pulley is the `slide` column (AB's ruling 8 (a)), which keeps the reason
-// it is not plotted, naming the belt.
-describe("a belt's tension and slip (AB.7)", () => {
+// pulley is the `slide` column, not an array of its own, which keeps the
+// reason it is not plotted, naming the belt.
+describe("a belt's tension and slip (1.18.0)", () => {
   const cords = [{ name: "hold" }, { name: "slip" }];
   const opts = quantityOptions(bodies, cords, meta);
   it("offers each belt's tension as a cable's", () => {
@@ -615,15 +615,15 @@ describe("a belt's tension and slip (AB.7)", () => {
   });
 });
 
-// Rung AC.9 (1.19.0): a body of more than one coordinate's columns of q and
-// v (meta.coords, rung AC.7), each coordinate and its rate plotted and
-// exported (the hinge's peer surfaces), from `/api/turns?coords=1` (rung
-// AC.8), the file's own numbers; and each drive on one of its coordinates
-// a quantity of its own, named by it (AC.8's verify note 1: gimbal's two
-// drives on Platform were one key and one label).  The bodies are the
+// 1.19.0: a body of more than one coordinate's columns of q and v
+// (meta.coords), each coordinate and its rate plotted and exported (the
+// hinge's peer surfaces), from `/api/turns?coords=1`, the file's own
+// numbers; and each drive on one of its coordinates a quantity of its own,
+// named by it (gimbal's two drives on Platform were once one key and one
+// label).  The bodies are the
 // ladder's gimbal (a universal driven on a and b) and a cylindrical driven
 // on its travel; the frame is what the gimbal's run answered at frame 101.
-describe("COORDS_PLOTTED against the plot's menu and the CSV (AC.9)", () => {
+describe("COORDS_PLOTTED against the plot's menu and the CSV (1.19.0)", () => {
   const coordBodies: JointBody[] = [
     ...bodies,
     { name: "Platform", kind: "universal", axis: null, position: [0, 0, 0], quaternion: [0, 0, 0, 1], com: [0, 0.01, 0] },
@@ -703,14 +703,14 @@ describe("COORDS_PLOTTED against the plot's menu and the CSV (AC.9)", () => {
   });
 });
 
-// Rung AD.7 (1.20.0): a force law's force and length are plotted per force
+// 1.20.0: a force law's force and length are plotted per force
 // law and exported, the spring's peer surfaces.  FORCE_PLOTTED is held here
 // to the output crate's own list (`FORCE_FIELDS` in
 // crates/output/src/tendon.rs, read as text, as the laws' are): every array
 // of a force law is plotted, none left out.  The force in the settings'
 // force unit (N or lbf), the length in its length unit (mm or in), each the
 // file's number turned.
-describe("FORCE_PLOTTED against tendon.npz's force law arrays and the plot's menu (AD.7)", () => {
+describe("FORCE_PLOTTED against tendon.npz's force law arrays and the plot's menu (1.20.0)", () => {
   const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "crates", "output", "src", "tendon.rs"), "utf8");
   const m = /pub const FORCE_FIELDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(src);
   const fields = m ? [...m[2]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];

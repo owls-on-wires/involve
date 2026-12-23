@@ -1,5 +1,5 @@
-// Every array tendon.npz holds, and what the viewer does with it (rung
-// F.6, 1.7.0: the batch's test (b), the peer rule's output half).
+// Every array tendon.npz holds, and what the viewer does with it (1.7.0:
+// the output half of the peer rule, its test (b)).
 //
 // Why.  1.6.0 wrote a spring's force and length into tendon.npz and
 // nothing under ui/src read them: a spring could not be plotted or
@@ -8,8 +8,8 @@
 // `Quantity`'s kind) that shows it, or `NOT_PLOTTED`, with the reason it
 // is not.  `crates/involve/tests/outputs.rs` reads both from this file's
 // text and fails on an array of the output crate's own lists
-// (`involve_output::tendon::FIELDS`, `SPRING_FIELDS` and, since rung J.4
-// of 1.9.0, `TWIST_FIELDS`, plotted since rung J.7) in neither, or a
+// (`involve_output::tendon::FIELDS`, `SPRING_FIELDS` and, since 1.9.0,
+// `TWIST_FIELDS`, plotted since 1.9.0) in neither, or a
 // name here that is no array; `plotted.test.ts` holds `PLOTTED`'s kinds to
 // what `quantityOptions` offers.  So the next kind's arrays (a torsion
 // spring's, a damper's) cannot enter tendon.npz unseen.
@@ -25,7 +25,7 @@ import type { Quantity } from "./plot";
  *  cord: the same numbers, as float32); a body's coordinate and speed
  *  from its poses, the speed at the run's ends the solver's rate (`v`,
  *  readout.ts); a drive, a stop's force, a spring's force and length and
- *  (rung J.7, 1.9.0) a twisted segment's twist angle and helix length
+ *  (1.9.0) a twisted segment's twist angle and helix length
  *  from `/api/turns` (`joints=1`, `springs=1`, `twists=1`), the file's own
  *  numbers. */
 export const PLOTTED = {
@@ -44,7 +44,7 @@ export const PLOTTED = {
 export const NOT_PLOTTED: Readonly<Record<string, string>> = {
   t: "the time: the plot's horizontal axis and the timeline's, not a quantity over it",
   s: "a via's or a wrap's arc position along its cord: a node's, and the viewer has no node to choose; the cord is drawn through it",
-  slide: "how far a cord has slid at a via or a wrap, a belt's slip over its pulley included (rung AB.7; AB's ruling 8 (a): this column carries it): a node's, and the viewer has no node to choose; a belt's slip is its route_slip event, its dot at the pulley",
+  slide: "how far a cord has slid at a via or a wrap, a belt's slip over its pulley included: a node's, and the viewer has no node to choose; a belt's slip is its route_slip event, its dot at the pulley",
   length: "a cord segment's length: the plot shows one value a cord (its tension, the largest along it), and a segment is not an element the viewer names",
   rest: "a cord segment's rest length: a segment's, as for length",
   theta: "each node's turn: what the cord's wraps are drawn with (/api/turns), a shape, not a reading",
@@ -54,13 +54,12 @@ export const NOT_PLOTTED: Readonly<Record<string, string>> = {
   energy: "the run's energy record: the whole mechanism's bookkeeping, read for analysis (docs/outputs.md, Reading the balance), not an element's quantity",
 };
 
-/** A runner's arrays (rung K.6's `RUNNER_FIELDS`, 1.10.0) and the plot
- *  quantity that shows each (rung K.8; the owner's ruling (a) on K.8's
- *  question 4: plotted per runner and exported), from `/api/turns`
+/** A runner's arrays (1.10.0's `RUNNER_FIELDS`) and the plot
+ *  quantity that shows each (1.10.0: plotted per runner and exported), from `/api/turns`
  *  (`runners=1`), the file's own numbers.  A table of their own, not rows
  *  of `PLOTTED`: crates/involve/tests/outputs.rs reads `PLOTTED` against
  *  `FIELDS`, `SPRING_FIELDS` and `TWIST_FIELDS` only (it does not read
- *  `RUNNER_FIELDS` yet, outside rung K.8's paths), so a runner's array in
+ *  `RUNNER_FIELDS`), so a runner's array in
  *  `PLOTTED` would read there as no array of tendon.npz.  plotted.test.ts
  *  holds this table to `RUNNER_FIELDS`' own text and to what
  *  `quantityOptions` offers. */
@@ -70,8 +69,8 @@ export const RUNNER_PLOTTED = {
   runner_normal: "runner_normal",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A coupling's arrays (rung U.5's `COUPLING_FIELDS`, 1.12.0) and the
- *  plot quantity that shows each (rung U.7: plotted per coupling and
+/** A coupling's arrays (1.12.0's `COUPLING_FIELDS`) and the
+ *  plot quantity that shows each (1.12.0: plotted per coupling and
  *  exported, the spring's peer surfaces), from `/api/turns`
  *  (`couplings=1`), the file's own numbers.  A table of their own, as
  *  the runners' is and for its reason: crates/involve/tests/outputs.rs
@@ -84,8 +83,8 @@ export const COUPLING_PLOTTED = {
   coupling_loss: "coupling_loss",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A pin's and a slot's arrays (rung W.3/W.4's `REACTION_FIELDS`,
- *  1.13.0) and the plot quantity that shows each (rung W.7: plotted per
+/** A pin's and a slot's arrays (1.13.0's `REACTION_FIELDS`)
+ *  and the plot quantity that shows each (1.13.0: plotted per
  *  component and exported, the spring's peer surfaces), from `/api/turns`
  *  (`pins=1`), the file's own numbers.  A table of its own for the
  *  couplings' reason: crates/involve/tests/outputs.rs reads `PLOTTED`
@@ -98,14 +97,14 @@ export const PIN_PLOTTED = {
   slot_reaction: "slot_reaction",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A pin's array the plot does not show, and why (rung W.7). */
+/** A pin's array the plot does not show, and why (1.13.0). */
 export const PIN_NOT_PLOTTED: Readonly<Record<string, string>> = {
-  pin_force: "each loop's force in the world, the sum of its components along its normals: /api/turns sends the components and the normals (W.6), which the plot shows, not the sum",
+  pin_force: "each loop's force in the world, the sum of its components along its normals: /api/turns sends the components and the normals, which the plot shows, not the sum",
 };
 
-/** A screw's and a joint spring's arrays (rung X.3's `SCREW_FIELDS` and
- *  `JOINT_SPRING_FIELDS`, 1.14.0) and the plot quantity that shows each
- *  (rung X.7: plotted and exported, the slide's and the spring's peer
+/** A screw's and a joint spring's arrays (1.14.0's `SCREW_FIELDS` and
+ *  `JOINT_SPRING_FIELDS`) and the plot quantity that shows each
+ *  (1.14.0: plotted and exported, the slide's and the spring's peer
  *  surfaces), from `/api/turns` (`screws=1`, `joint_springs=1`), the
  *  file's own numbers.  A table of its own for the couplings' reason;
  *  plotted.test.ts holds it to `SCREW_FIELDS`' and `JOINT_SPRING_FIELDS`'
@@ -117,8 +116,8 @@ export const SCREW_PLOTTED = {
   joint_spring_q: "joint_spring_q",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A contact's arrays (rung Y.6's `CONTACT_FIELDS`, 1.15.0) and the plot
- *  quantity that shows each (rung Y.8: plotted and exported, the spring's
+/** A contact's arrays (1.15.0's `CONTACT_FIELDS`) and the plot
+ *  quantity that shows each (1.15.0: plotted and exported, the spring's
  *  peer surfaces), from `/api/turns` (`contacts=1`), the file's own
  *  numbers: its normal force and gap as they are, its friction (a world
  *  vector) as the vector's size, the one value a frame a plot strip
@@ -131,14 +130,14 @@ export const CONTACT_PLOTTED = {
   contact_gap: "contact_gap",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A contact's array the plot does not show, and why (rung Y.8). */
+/** A contact's array the plot does not show, and why (1.15.0). */
 export const CONTACT_NOT_PLOTTED: Readonly<Record<string, string>> = {
   contact_point: "each contact's point in the world: a place, not a reading over time; the view draws the contact's mark there each frame it is closed, and its events' dots",
 };
 
-/** A law's arrays (rung Z.3's `LAW_FIELDS` and Z.5's
- *  `LAW_FRICTION_FIELDS`, 1.16.0) and the plot quantity that shows each
- *  (rung Z.7: plotted and exported, the contact's peer surfaces), from
+/** A law's arrays (1.16.0's `LAW_FIELDS` and
+ *  `LAW_FRICTION_FIELDS`) and the plot quantity that shows each
+ *  (1.16.0: plotted and exported, the contact's peer surfaces), from
  *  `/api/turns` (`laws=1`), the file's own numbers: its force on
  *  `body_b`'s coordinate, its gap and its friction at the point.  A table
  *  of its own for the couplings' reason; plotted.test.ts holds it and
@@ -150,17 +149,17 @@ export const LAW_PLOTTED = {
   law_friction: "law_friction",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A law's arrays the plot does not show, and why (rung Z.7). */
+/** A law's arrays the plot does not show, and why (1.16.0). */
 export const LAW_NOT_PLOTTED: Readonly<Record<string, string>> = {
   law_reaction: "the law's force on body_a's coordinate, its force on body_b's through the table's slope: /api/turns?laws=1 answers the force on body_b, the follower's, which the view names and colours by",
   law_opens: "a count of the follower's lift-offs up to each frame, not a reading of the law: each is a law_open event in the events list, its dot at the follower's point",
   law_closes: "a count of the follower's landings (the pawl's clicks) up to each frame: each is a law_close event in the events list, with its tooth",
 };
 
-/** The joints' reactions (rung AA.3's `JOINT_REACTION_FIELDS`, 1.17.0)
- *  and the plot quantity that shows each (rung AA.7: plotted per body and
+/** The joints' reactions (1.17.0's `JOINT_REACTION_FIELDS`)
+ *  and the plot quantity that shows each (1.17.0: plotted per body and
  *  exported, the cord's tension's and the contact's peer surfaces), from
- *  `/api/turns` (`reactions=1`, rung AA.6), the file's own numbers: each
+ *  `/api/turns` (`reactions=1`), the file's own numbers: each
  *  world vector at its size, the one value a frame a strip holds, as a
  *  contact's friction is.  A table of its own for the couplings' reason;
  *  plotted.test.ts holds it to `JOINT_REACTION_FIELDS`' own text and to
@@ -170,11 +169,11 @@ export const REACTION_PLOTTED = {
   reaction_moment: "reaction_moment",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A body of more than one coordinate's columns of `q` and `v` (rung
- *  AC.7's n adjacent columns, named by `meta.coords`, 1.19.0) and the plot
- *  quantity that shows each (rung AC.9: each coordinate and its rate
+/** A body of more than one coordinate's columns of `q` and `v` (1.19.0's
+ *  n adjacent columns, named by `meta.coords`) and the plot
+ *  quantity that shows each (1.19.0: each coordinate and its rate
  *  plotted and exported, the hinge's peer surfaces), from `/api/turns`
- *  (`coords=1`, rung AC.8), the file's own numbers.  `q` and `v` are rows
+ *  (`coords=1`), the file's own numbers.  `q` and `v` are rows
  *  of `PLOTTED` too, a one-coordinate body's coordinate and speed read
  *  from its poses; a body of several has no one angle or travel the poses
  *  give, so its columns are read from the file, a quantity a coordinate.
@@ -185,8 +184,8 @@ export const COORDS_PLOTTED = {
   v: "coord_rate",
 } as const satisfies Record<string, Quantity["kind"]>;
 
-/** A force law's arrays (rung AD.4's `FORCE_FIELDS`, 1.20.0) and the plot
- *  quantity that shows each (rung AD.7: plotted and exported, the spring's
+/** A force law's arrays (1.20.0's `FORCE_FIELDS`) and the plot
+ *  quantity that shows each (1.20.0: plotted and exported, the spring's
  *  peer surfaces), from `/api/turns` (`forces=1`), the file's own numbers:
  *  its force along its line (a pull positive) and its length between its
  *  points.  A table of its own for the couplings' reason; plotted.test.ts
