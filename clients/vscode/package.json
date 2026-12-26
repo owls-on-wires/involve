@@ -5,6 +5,15 @@
   "version": "0.1.0",
   "publisher": "involve",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/owls-on-wires/involve.git",
+    "directory": "clients/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/owls-on-wires/involve/issues"
+  },
+  "homepage": "https://github.com/owls-on-wires/involve/tree/main/clients/vscode#readme",
   "private": true,
   "engines": {
     "vscode": "^1.85.0"
@@ -85,7 +94,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./ && node -e \"require('fs').copyFileSync('../../docs/scene.schema.json', 'out/scene.schema.json')\"",
     "test": "node --test out/test/serve.test.js out/test/schema.test.js",
-    "package": "vsce package --skip-license --allow-missing-repository --out involve-viewer.vsix",
+    "package": "vsce package --skip-license --out involve-viewer.vsix",
     "e2e": "node out/e2e/code-server.js"
   },
   "devDependencies": {
